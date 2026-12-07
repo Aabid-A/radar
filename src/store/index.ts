@@ -2,9 +2,23 @@ import type { Paper } from "@/sources/arxiv/types";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import type { Db, Store } from "./types";
+import type { Db, Enrichment, Store } from "./types";
 
 export type { Db, Store } from "./types";
+
+function toPaper(r: Record<string, unknown>): Paper {
+  return {
+    id: String(r.id),
+    title: String(r.title),
+    authors: JSON.parse(String(r.authors)) as string[],
+    abstract: String(r.abstract),
+    categories: JSON.parse(String(r.categories)) as string[],
+    publishedAt: String(r.published_at),
+    updatedAt: String(r.updated_at),
+    absUrl: String(r.abs_url),
+    pdfUrl: r.pdf_url === null ? null : String(r.pdf_url),
+  };
+}
 
 export function createStore(db: Db, now: () => Date = () => new Date()): Store {
   return {
@@ -43,20 +57,68 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     },
 
     async listPapers() {
-      const rows = await db.query("SELECT * FROM papers ORDER BY published_at DESC, id");
-      return rows.map(
-        (r): Paper => ({
-          id: String(r.id),
-          title: String(r.title),
-          authors: JSON.parse(String(r.authors)) as string[],
-          abstract: String(r.abstract),
-          categories: JSON.parse(String(r.categories)) as string[],
-          publishedAt: String(r.published_at),
-          updatedAt: String(r.updated_at),
-          absUrl: String(r.abs_url),
-          pdfUrl: r.pdf_url === null ? null : String(r.pdf_url),
-        }),
+      return (await db.query("SELECT * FROM papers ORDER BY published_at DESC, id")).map(toPaper);
+    },
+
+    async listPapersToEnrich(limit) {
+      const rows = await db.query(
+        `SELECT p.* FROM papers p LEFT JOIN paper_enrichment e ON e.paper_id = p.id
+         WHERE e.paper_id IS NULL OR e.status = 'not_enriched'
+         ORDER BY e.attempts IS NOT NULL, e.last_attempt_at, p.published_at DESC, p.id
+         LIMIT ?`,
+        [limit],
       );
+      return rows.map(toPaper);
+    },
+
+    async saveEnrichment(paperId, { citations, repos }) {
+      const status = citations ? "enriched" : "not_enriched";
+      const changed = await db.run(
+        `UPDATE paper_enrichment SET status = ?, citation_count = ?, cited = ?, citing = ?,
+           attempts = attempts + 1, last_attempt_at = ? WHERE paper_id = ?`,
+        [status, citations?.citationCount ?? null, JSON.stringify(citations?.cited ?? []), JSON.stringify(citations?.citing ?? []), now().toISOString(), paperId],
+      );
+      if (changed === 0) {
+        await db.run(
+          `INSERT INTO paper_enrichment (paper_id, status, citation_count, cited, citing, attempts, last_attempt_at)
+           VALUES (?, ?, ?, ?, ?, 1, ?)`,
+          [paperId, status, citations?.citationCount ?? null, JSON.stringify(citations?.cited ?? []), JSON.stringify(citations?.citing ?? []), now().toISOString()],
+        );
+      }
+      for (const r of repos) {
+        const updated = await db.run(
+          "UPDATE paper_repos SET stars = ?, pushed_at = ? WHERE paper_id = ? AND full_name = ?",
+          [r.stars, r.pushedAt, paperId, r.fullName],
+        );
+        if (updated === 0) {
+          await db.run("INSERT INTO paper_repos (paper_id, full_name, stars, pushed_at) VALUES (?, ?, ?, ?)", [
+            paperId,
+            r.fullName,
+            r.stars,
+            r.pushedAt,
+          ]);
+        }
+      }
+    },
+
+    async getEnrichment(paperId) {
+      const [row] = await db.query("SELECT * FROM paper_enrichment WHERE paper_id = ?", [paperId]);
+      if (!row) return undefined;
+      const repos = await db.query("SELECT * FROM paper_repos WHERE paper_id = ? ORDER BY stars DESC, full_name", [paperId]);
+      return {
+        paperId,
+        status: row.status as Enrichment["status"],
+        citations:
+          row.citation_count === null
+            ? null
+            : {
+                citationCount: Number(row.citation_count),
+                cited: JSON.parse(String(row.cited)) as string[],
+                citing: JSON.parse(String(row.citing)) as string[],
+              },
+        repos: repos.map((r) => ({ fullName: String(r.full_name), stars: Number(r.stars), pushedAt: String(r.pushed_at) })),
+        attempts: Number(row.attempts),
+      };
     },
 
     close: () => db.close(),

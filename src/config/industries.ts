@@ -21,3 +21,17 @@ export const IMPORT_CONFIG = {
 export function categoriesFor(industries: readonly Industry[] = Object.keys(INDUSTRIES) as Industry[]): string[] {
   return [...new Set(industries.flatMap((i) => INDUSTRIES[i]))];
 }
+
+export const ENRICH_CONFIG = {
+  /** Papers enriched per run (new ones first, then earlier misses). */
+  maxPapersPerRun: 200,
+  /** Citing papers stored per paper. */
+  maxCitingPerPaper: 25,
+  /** OpenAlex allows 10 requests per second. */
+  openAlexIntervalMs: 200,
+  /** GitHub allows 60 unauthenticated requests per hour, 5000 with a token. */
+  githubIntervalMs: 1000,
+  maxRetries: 4,
+  backoffBaseMs: 5000,
+  cacheTtlMs: 24 * 60 * 60 * 1000,
+} as const;

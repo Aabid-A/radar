@@ -1,4 +1,15 @@
 import type { Paper } from "@/sources/arxiv/types";
+import type { LinkedRepo } from "@/sources/github/client";
+import type { Citations } from "@/sources/openalex/client";
+
+/** "enriched": the citation source knew the paper. "not_enriched": it did not (yet); retried on a later run. */
+export type Enrichment = {
+  paperId: string;
+  status: "enriched" | "not_enriched";
+  citations: Citations | null;
+  repos: LinkedRepo[];
+  attempts: number;
+};
 
 export type Db = {
   /** Run SQL written with `?` placeholders. Returns rows for SELECTs. */
@@ -13,5 +24,10 @@ export type Store = {
   /** Insert papers not already stored. Returns how many were new and how many already existed. */
   savePapers(papers: Paper[]): Promise<{ added: number; skipped: number }>;
   listPapers(): Promise<Paper[]>;
+  /** Papers never enriched or marked not enriched, never-tried first. */
+  listPapersToEnrich(limit: number): Promise<Paper[]>;
+  /** Store the outcome of one enrichment attempt. A paper with no citations is kept and marked not enriched. */
+  saveEnrichment(paperId: string, result: { citations: Citations | null; repos: LinkedRepo[] }): Promise<void>;
+  getEnrichment(paperId: string): Promise<Enrichment | undefined>;
   close(): Promise<void>;
 };

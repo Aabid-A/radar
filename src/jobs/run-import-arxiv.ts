@@ -1,5 +1,5 @@
 import { createArxivClient } from "@/sources/arxiv/client";
-import { createFileCache } from "@/sources/arxiv/file-cache";
+import { createFileCache } from "@/sources/file-cache";
 import { openStoreFromEnv } from "@/store";
 import { importArxiv } from "./import-arxiv";
 

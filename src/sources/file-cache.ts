@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ResponseCache } from "./client";
+import type { ResponseCache } from "./polite-fetch";
 
 /** Response cache on disk, one file per URL. */
 export function createFileCache(dir: string): ResponseCache {

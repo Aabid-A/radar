@@ -16,4 +16,26 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
       imported_at TEXT NOT NULL
     )`,
   },
+  {
+    id: 2,
+    sql: `CREATE TABLE paper_enrichment (
+      paper_id TEXT PRIMARY KEY REFERENCES papers (id),
+      status TEXT NOT NULL,
+      citation_count INTEGER,
+      cited TEXT NOT NULL,
+      citing TEXT NOT NULL,
+      attempts INTEGER NOT NULL,
+      last_attempt_at TEXT NOT NULL
+    )`,
+  },
+  {
+    id: 3,
+    sql: `CREATE TABLE paper_repos (
+      paper_id TEXT NOT NULL REFERENCES papers (id),
+      full_name TEXT NOT NULL,
+      stars INTEGER NOT NULL,
+      pushed_at TEXT NOT NULL,
+      PRIMARY KEY (paper_id, full_name)
+    )`,
+  },
 ];
