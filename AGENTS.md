@@ -98,7 +98,10 @@ ruleset is satisfied. Safe means all of:
 - `/review-loop` passed, with no open bug findings;
 - the PR's merge danger is a two-way door;
 - the issue is not labelled `human-verified`;
-- the diff touches no path listed in `.github/CODEOWNERS`.
+- the diff touches no path listed in `.github/CODEOWNERS`;
+- if the diff touches `src/judge/` or `evals/`, the `eval` job passed on the
+  final commit. The ruleset doesn't require it yet (it is advisory), so check
+  it yourself before turning on auto-merge.
 
 Anything else is **parked**: label the issue `parked`, say why in a PR comment,
 and leave the merge to the user. If "Auto-merge" in Conventions is `off`, park
@@ -114,7 +117,9 @@ gets fixed at a higher level (structure, types, a check, a test).
 | No commits or pushes to `main` | GitHub ruleset, `.githooks/`, guardrail hook |
 | Checks pass before merge | GitHub ruleset (required `checks`), `pre-push` hook |
 | Only safe PRs merge without the user | merge policy, applied by `/ship` (review) |
-| <!-- project rule --> | <!-- check, type, test, review, or "nothing yet" --> |
+| Judge prompt changes merge only through the eval gate | `eval` workflow (advisory), merge policy |
+| Commits authored as the owner with a Claude co-author line | `factory-worker` git config and commit-msg hook; review elsewhere |
+| LLM output validated against a schema; no API keys stored or logged | review (`CODING_STANDARDS.md`) |
 
 ## Multi-agent rules
 
@@ -147,15 +152,31 @@ and ask before it removes comments or tests.
 
 ## Conventions
 
-<!-- Fill in per project: language/runtime, architecture, anything unusual. -->
+- Stack: TypeScript on Node 22, ESM, strict; Next.js (App Router, `src/`);
+  vitest; Postgres (SQLite allowed locally); Claude API, key from
+  `ANTHROPIC_API_KEY` at runtime. See `docs/adr/0001-stack.md`.
+- Check command: `scripts/check.sh` (npm ci, lint, typecheck, test, git diff --check).
+- Commit author: `Aabid-A <200428559+Aabid-A@users.noreply.github.com>`; every
+  commit message ends with a `Co-Authored-By: Claude ...` line.
 - Branch prefix: `agent/`
 - Review gate: A (two-axis review). See `skills/review-loop/SKILL.md`.
 - Auto-merge: on   <!-- on | off; see Merge policy -->
-- GitHub ruleset: <!-- applied | not available on this plan -->
-
-- Style mode: <!-- A quiet light | B cinematic dark; see design-references/STYLE.md -->
-- Main references: <!-- e.g. vortex-studio-hero, fastshot; see design-references/INDEX.md -->
+- GitHub ruleset: not applied yet. `github/setup.sh` couldn't run from the setup
+  session (its GitHub access refused repo settings and ruleset writes); labels
+  were created by hand. The owner runs `github/setup.sh Aabid-A/radar` once,
+  then changes this line to "applied". Until then the local hooks are the only brake.
+- Eval gate: `.github/workflows/eval.yml`, job `eval`, advisory (not in the
+  ruleset's required checks, which `setup.sh` fixes to `checks` and `pr-hygiene`).
+- Judge prompt changes merge only through the eval gate.
+- Cloud sessions: use `gh api` (REST) for PRs and issues.
+- Use `human-verified` only for: rating the eval set, approving the look of a
+  new page, and anything needing accounts or credentials.
+- Style mode: A quiet light (calm, editorial, readable like a good newsletter)
+- Main references: <!-- chosen with the first briefing page; see design-references/INDEX.md -->
 
 ## Checks in this repo
 
-- `scripts/check.sh` (fill in its install, lint, typecheck and test lines)
+- `scripts/check.sh`: whitespace (`git diff --check`), `npm ci`, `npm run lint`,
+  `npm run typecheck`, `npm test` (vitest).
+- `npm run eval`: scores the judge against the eval set (see `evals/README.md`).
+  Runs in CI through the eval gate; costs API credits, so don't run it in a loop.
