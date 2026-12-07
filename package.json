@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "eval": "node -e \"console.error('npm run eval: the eval is not built yet. Issue \\'Judge\\' adds it; see evals/README.md for the contract it must meet.'); process.exit(1)\"",
-    "import:arxiv": "tsx --tsconfig tsconfig.json src/jobs/run-import-arxiv.ts"
+    "import:arxiv": "tsx --tsconfig tsconfig.json src/jobs/run-import-arxiv.ts",
+    "enrich:papers": "tsx --tsconfig tsconfig.json src/jobs/run-enrich-papers.ts"
   },
   "dependencies": {
     "next": "16.5.1",

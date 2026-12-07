@@ -31,3 +31,8 @@ jobs:
         run: |
           test -n "$DATABASE_URL" || { echo "DATABASE_URL secret is not set"; exit 1; }
           npm run import:arxiv
+      - name: Enrich papers with citations and linked code
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run enrich:papers
