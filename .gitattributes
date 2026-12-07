@@ -1,0 +1,3 @@
+# Vendored factory design references keep their markdown line breaks
+# (trailing spaces); skip them in git diff --check.
+design-references/** -whitespace

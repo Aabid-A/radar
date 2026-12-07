@@ -1,0 +1,5 @@
+{
+  "threshold": 2,
+  "maxPapers": 30,
+  "ratings": "evals/ratings.csv"
+}

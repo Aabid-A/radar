@@ -1,0 +1,29 @@
+name: digest
+
+# Once a day, rewrite the pinned "Factory digest" issue: merged in the last 24
+# hours, parked or needs-human and why, and in progress. No model.
+
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update the Factory digest issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/digest.py --repo "${{ github.repository }}"

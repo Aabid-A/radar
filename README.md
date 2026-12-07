@@ -1,1 +1,82 @@
+# Radar
+
 Radar: a weekly research briefing for builders.
+
+You pick the industries you care about. Each week Radar takes the newest
+papers (arXiv first, plus citation data from OpenAlex or Semantic Scholar and
+any linked GitHub code), and an LLM judge ranks them by what is newly possible,
+commercial potential and build difficulty, with its reasons stated. Any item
+can become a "get up to speed" reading path built from its citations, with
+summaries and check questions.
+
+## Stack
+
+TypeScript on Node 22 (ESM, strict), Next.js (App Router), vitest, Postgres
+(SQLite is fine locally), and the Claude API for judging and summaries. Why:
+[docs/adr/0001-stack.md](docs/adr/0001-stack.md). Words used in the code:
+[GLOSSARY.md](GLOSSARY.md).
+
+## Setup
+
+Needs Node 22.
+
+```bash
+npm ci
+cp .env.example .env.local   # fill in ANTHROPIC_API_KEY and DATABASE_URL
+npm run dev                  # http://localhost:3000
+```
+
+| Command | What it does |
+|---|---|
+| `scripts/check.sh` | The one check: whitespace, install, lint, typecheck, tests. Runs in CI and before every push. |
+| `npm test` | vitest |
+| `npm run eval` | Scores the judge against the hand-rated eval set ([evals/README.md](evals/README.md)). Costs API credits. |
+
+## How work happens
+
+All work follows [AGENTS.md](AGENTS.md), the code factory: one issue, one
+branch, one PR, checks and a review loop before merge. The roadmap lives in
+GitHub issues. Agents can build it unattended; see below.
+
+## Running the factory
+
+The factory loop runs in GitHub Actions
+([docs/adr/0002-autonomy.md](docs/adr/0002-autonomy.md)):
+`factory-dispatch` picks the next unblocked issues, `factory-worker` runs one
+agent per issue, `eval` guards judge changes, and `digest` keeps a pinned
+"Factory digest" issue with what merged, what needs you and what is running.
+
+Once, from a machine where `gh` is logged in as the owner, with the
+[code factory](https://github.com/Aabid-A/code-factory) checked out:
+
+```bash
+<code-factory>/github/setup.sh Aabid-A/radar
+```
+
+That turns on squash and auto-merge, creates the labels and adds the "factory:
+protect main" ruleset. Do this before turning the loop on: auto-merge relies on
+the ruleset's required checks.
+
+Repository secrets (Settings > Secrets and variables > Actions > Secrets):
+
+| Secret | What it is | Where to get it |
+|---|---|---|
+| `CLAUDE_CODE_OAUTH_TOKEN` | Lets workers run Claude Code on your Claude subscription. | Run `claude setup-token` locally. |
+| `FACTORY_GH_TOKEN` | Lets workers push branches, open PRs and label issues (the built-in token can't start other workflows). | Fine-grained token for `Aabid-A/radar` only, with read/write on Contents, Issues, Pull requests and Workflows: GitHub > Settings > Developer settings > Fine-grained tokens. |
+| `ANTHROPIC_API_KEY` | Claude API key for the app and the eval gate. | console.anthropic.com > API keys. |
+
+Repository variables (same page, Variables tab):
+
+| Variable | Value | Meaning |
+|---|---|---|
+| `FACTORY_AGENTS` | `on` | Turns the loop on. Anything else turns it off. |
+| `FACTORY_MAX_WORKERS` | `1` | Workers at once. |
+| `FACTORY_MAX_BUDGET_USD` | e.g. `5` | Spend cap per worker run (default 5). |
+
+Then start it with `gh workflow run factory-dispatch`. To stop it, set
+`FACTORY_AGENTS` to `off`.
+
+What still needs you: PRs touching the factory itself (`.github/CODEOWNERS`),
+`human-verified` issues (rating the eval set, approving the look of a new page,
+accounts and credentials), and anything the digest lists as parked or
+needs-human.

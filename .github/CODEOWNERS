@@ -1,0 +1,13 @@
+# Paths where a change is a one-way door: the factory itself and its brakes.
+# Agents never turn on auto-merge for a PR that touches a path listed here; the
+# PR is parked for the owner instead.
+#
+# src/judge/ and evals/ are deliberately not listed: the eval gate
+# (.github/workflows/eval.yml) protects them, so judge changes can merge
+# without the owner.
+
+/.github/                @Aabid-A
+/scripts/check.sh        @Aabid-A
+/AGENTS.md               @Aabid-A
+/CODING_STANDARDS.md     @Aabid-A
+/.github/CODEOWNERS      @Aabid-A
