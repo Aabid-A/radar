@@ -15,8 +15,13 @@ on:
 permissions:
   contents: read
 
+# One group per issue and label. Dispatch adds `agent` and `in-progress` together,
+# which fires two `labeled` events; the in-progress run gets its own group and is
+# skipped by the job's `if` at once, instead of queueing behind the real worker
+# and showing up as a cancelled (failed-looking) run. Manual runs share the
+# `agent` group, so one issue never has two workers.
 concurrency:
-  group: factory-worker-${{ github.event.issue.number || inputs.issue }}
+  group: factory-worker-${{ github.event.issue.number || inputs.issue }}-${{ github.event.label.name || 'agent' }}
   cancel-in-progress: false
 
 jobs:
