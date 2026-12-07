@@ -153,8 +153,10 @@ and ask before it removes comments or tests.
 ## Conventions
 
 - Stack: TypeScript on Node 22, ESM, strict; Next.js (App Router, `src/`);
-  vitest; Postgres (SQLite allowed locally); Claude API, key from
-  `ANTHROPIC_API_KEY` at runtime. See `docs/adr/0001-stack.md`.
+  vitest; Postgres (SQLite allowed locally); Gemini API for the judge,
+  summaries and check questions, key from `GEMINI_API_KEY` at runtime. See
+  `docs/adr/0001-stack.md` and `docs/adr/0003-gemini.md`. (Factory workers
+  still run on Claude Code; that is separate.)
 - Check command: `scripts/check.sh` (npm ci, lint, typecheck, test, git diff --check).
 - Commit author: `Aabid-A <200428559+Aabid-A@users.noreply.github.com>`; every
   commit message ends with a `Co-Authored-By: Claude ...` line.

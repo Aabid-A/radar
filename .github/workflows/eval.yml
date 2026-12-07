@@ -80,14 +80,19 @@ jobs:
       - name: Score the PR and main
         if: steps.scope.outputs.run == 'yes' && steps.cfg.outputs.rated != '0'
         env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           EVAL_SET: ${{ steps.cfg.outputs.ratings }}
           EVAL_MAX_PAPERS: ${{ steps.cfg.outputs.max_papers }}
           THRESHOLD: ${{ steps.cfg.outputs.threshold }}
         run: |
           set -uo pipefail
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error title=eval gate::The ANTHROPIC_API_KEY repository secret is not set."; exit 1
+          placeholder() { grep -q '"eval": *"node -e' "$1" && grep -q 'not built yet' "$1"; }
+          if placeholder package.json; then
+            echo "::notice title=eval gate::Rated papers exist, but the judge's eval is not built yet (npm run eval is the placeholder). Passing without scoring."
+            exit 0
+          fi
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error title=eval gate::The GEMINI_API_KEY repository secret is not set."; exit 1
           fi
           score() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["score"])' "$1"; }
 
@@ -96,7 +101,7 @@ jobs:
 
           git worktree add /tmp/base "origin/$BASE_REF" >/dev/null
           base_score=""; base_note=""
-          if grep -q '"eval": *"node -e' /tmp/base/package.json 2>/dev/null && grep -q 'not built yet' /tmp/base/package.json; then
+          if placeholder /tmp/base/package.json; then
             base_note="main has no eval yet; this PR sets the first baseline."
           elif (cd /tmp/base && npm ci --no-audit --no-fund && EVAL_OUTPUT=/tmp/base.json npm run eval); then
             base_score="$(score /tmp/base.json)"

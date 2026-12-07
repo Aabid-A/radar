@@ -38,7 +38,7 @@ The gate calls `npm run eval` with these environment variables:
 | `EVAL_SET` | absolute path to the ratings file to score against |
 | `EVAL_MAX_PAPERS` | judge at most this many papers |
 | `EVAL_OUTPUT` | write the result here as JSON |
-| `ANTHROPIC_API_KEY` | Claude API key (never log or store it) |
+| `GEMINI_API_KEY` | Gemini API key (never log or store it) |
 
 It writes `{"score": <number 0-100>, "papers": <count judged>}` to
 `EVAL_OUTPUT`, where `score` is agreement with the owner's ratings (100 means
@@ -48,7 +48,8 @@ scale on every run, so scores are comparable between a PR and main.
 ## How the gate decides
 
 1. No change under `src/judge/` or `evals/`: pass, nothing run.
-2. No rated papers yet: pass with a notice.
+2. No rated papers yet, or the PR's `npm run eval` is still the placeholder
+   (ratings landed before the judge): pass with a notice.
 3. Score the PR, then main, both on the PR's eval set. `threshold` and
    `maxPapers` come from main's `config.json` when it has one, so a PR can't
    loosen its own gate.

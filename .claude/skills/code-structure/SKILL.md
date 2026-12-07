@@ -33,6 +33,8 @@ may call `judge`'s validated LLM helpers.
    Extend or reuse it. Agents duplicate code by default; don't.
 2. **Every LLM output is validated against a schema** before anything uses or
    stores it. Invalid output is an error you handle, never a value you pass on.
+   **All model calls go through one adapter module in `src/judge/`** (Gemini
+   today, see `docs/adr/0003-gemini.md`); nothing else imports the SDK.
 3. **Prompts live in files, not inline strings** (for example
    `src/judge/prompts/score.md`), loaded by the code that uses them.
 4. **Any change to `src/judge/` prompts runs the eval.** The eval gate does
