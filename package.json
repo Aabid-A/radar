@@ -13,19 +13,23 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "eval": "node -e \"console.error('npm run eval: the eval is not built yet. Issue \\'Judge\\' adds it; see evals/README.md for the contract it must meet.'); process.exit(1)\""
+    "eval": "node -e \"console.error('npm run eval: the eval is not built yet. Issue \\'Judge\\' adds it; see evals/README.md for the contract it must meet.'); process.exit(1)\"",
+    "import:arxiv": "tsx --tsconfig tsconfig.json src/jobs/run-import-arxiv.ts"
   },
   "dependencies": {
     "next": "16.5.1",
+    "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "^22",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5"
   }

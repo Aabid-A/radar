@@ -1,0 +1,17 @@
+import type { Paper } from "@/sources/arxiv/types";
+
+export type Db = {
+  /** Run SQL written with `?` placeholders. Returns rows for SELECTs. */
+  query(sql: string, params?: unknown[]): Promise<Record<string, unknown>[]>;
+  /** Run a write; returns the number of rows changed. */
+  run(sql: string, params?: unknown[]): Promise<number>;
+  close(): Promise<void>;
+};
+
+export type Store = {
+  migrate(): Promise<void>;
+  /** Insert papers not already stored. Returns how many were new and how many already existed. */
+  savePapers(papers: Paper[]): Promise<{ added: number; skipped: number }>;
+  listPapers(): Promise<Paper[]>;
+  close(): Promise<void>;
+};
