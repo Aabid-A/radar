@@ -13,10 +13,21 @@ merge without the owner, but only if they don't make the judge worse.
     the gate fails (default 2).
   - `maxPapers`: the most papers judged in one eval run (caps API spend).
   - `ratings`: path to the rated eval set.
-- `ratings.csv` (not there yet): the owner's ratings. The eval set tooling
-  issue defines its columns (at least a paper id or link, opportunity 1-5,
-  difficulty 1-5 and a one-line why). A file with no rated rows counts as "no
-  rated papers yet".
+- `to-rate.csv`: 30 recent papers to rate (`id,title,abstract,link`), made by
+  `npm run eval:sample` from the local store (`DATABASE_URL`, default
+  `sqlite:radar.db`). It spreads the papers across the configured industries.
+  Running it again rewrites only `to-rate.csv`, never `ratings.csv`, and skips
+  papers already rated, so ratings are safe.
+- `ratings.csv`: the owner's ratings, one row per paper, header
+  `id,opportunity,difficulty,why`:
+  - `id`: the paper id from `to-rate.csv`.
+  - `opportunity`: whole number 1-5.
+  - `difficulty`: whole number 1-5.
+  - `why`: one line saying why (quote it if it has a comma).
+
+  To rate, copy a paper's `id` from `to-rate.csv` into a new row and fill in the
+  rest. Only rows with all four filled in (scores 1-5) count as rated; the eval
+  gate counts those. No rated rows means "no rated papers yet".
 
 ## Contract for `npm run eval`
 
