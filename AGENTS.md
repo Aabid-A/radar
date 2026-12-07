@@ -161,10 +161,8 @@ and ask before it removes comments or tests.
 - Branch prefix: `agent/`
 - Review gate: A (two-axis review). See `skills/review-loop/SKILL.md`.
 - Auto-merge: on   <!-- on | off; see Merge policy -->
-- GitHub ruleset: not applied yet. `github/setup.sh` couldn't run from the setup
-  session (its GitHub access refused repo settings and ruleset writes); labels
-  were created by hand. The owner runs `github/setup.sh Aabid-A/radar` once,
-  then changes this line to "applied". Until then the local hooks are the only brake.
+- GitHub ruleset: applied ("factory: protect main", required checks `checks`
+  and `pr-hygiene`; squash, auto-merge and delete-branch-on-merge on).
 - Eval gate: `.github/workflows/eval.yml`, job `eval`, advisory (not in the
   ruleset's required checks, which `setup.sh` fixes to `checks` and `pr-hygiene`).
 - Judge prompt changes merge only through the eval gate.
