@@ -11,7 +11,12 @@ where the project has no convention.
 
 ## Taste
 
-Lives in `design-references/STYLE.md` (principles plus two modes: quiet light
+Radar: calm, editorial, readable like a good newsletter. Text first: a clear
+reading column, generous line height, a serif for headlines, quiet chrome, no
+dashboards-for-the-sake-of-it. A briefing should feel like something you read
+with coffee, not a feed you scroll. Style mode A (quiet light).
+
+The rest lives in `design-references/STYLE.md` (principles plus two modes: quiet light
 and cinematic dark). Before UI work:
 
 1. Read `design-references/INDEX.md` and `STYLE.md`.
