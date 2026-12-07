@@ -10,12 +10,20 @@ When a rule stops mattering, delete it.
 
 ## Project rules
 
-<!-- Your judgement-call rules. Examples:
-- Domain terms in code match GLOSSARY.md exactly.
-- Entry points (routes, handlers, jobs) orchestrate; services own the logic.
-- Every new service has a test through its public interface.
-- Errors are handled where they can be acted on; never swallowed silently.
--->
+- Domain terms in code match `GLOSSARY.md` exactly.
+- Every LLM output is validated against a schema before it is used or stored.
+  Invalid output is handled as an error, never passed on.
+- Prompts live in files, not inline strings.
+- Any change to `src/judge/` prompts runs the eval; the PR states the score change.
+- Sources are cached, rate-limited and polite to free APIs (published limits,
+  back-off on 429 and 5xx, a User-Agent with no personal details).
+- Papers judged per run are capped by config, not by a literal in code.
+- Never store or log API keys or other secrets: not in code, fixtures, the
+  database, error messages, test snapshots or CI output. Read them from the
+  environment at runtime.
+- Routes and pages orchestrate; business logic lives in `src/` modules (see
+  `code-structure`).
+- Every new module has a test through its public interface, with LLM calls mocked.
 
 ## Baseline smells (always on, always judgement calls)
 
