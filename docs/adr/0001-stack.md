@@ -16,8 +16,9 @@ quick to check in CI.
 - **vitest** for tests; ESLint with `eslint-config-next`.
 - **Postgres** for storage in production; **SQLite** is allowed locally. The
   connection comes from `DATABASE_URL`.
-- **Claude API** for judging, summaries and check questions. The key is read
-  from `ANTHROPIC_API_KEY` at runtime, never stored in the repo or the database.
+- ~~**Claude API** for judging, summaries and check questions~~. Superseded
+  by [ADR 3](0003-gemini.md): the **Gemini API**, key read from
+  `GEMINI_API_KEY` at runtime, never stored in the repo or the database.
 - `scripts/check.sh` (npm ci, lint, typecheck, test, whitespace) is the one
   command that proves a change, locally, in the pre-push hook and in CI.
 

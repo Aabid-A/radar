@@ -12,8 +12,9 @@ summaries and check questions.
 ## Stack
 
 TypeScript on Node 22 (ESM, strict), Next.js (App Router), vitest, Postgres
-(SQLite is fine locally), and the Claude API for judging and summaries. Why:
-[docs/adr/0001-stack.md](docs/adr/0001-stack.md). Words used in the code:
+(SQLite is fine locally), and the Gemini API for judging and summaries. Why:
+[docs/adr/0001-stack.md](docs/adr/0001-stack.md) and
+[docs/adr/0003-gemini.md](docs/adr/0003-gemini.md). Words used in the code:
 [GLOSSARY.md](GLOSSARY.md).
 
 ## Setup
@@ -22,7 +23,7 @@ Needs Node 22.
 
 ```bash
 npm ci
-cp .env.example .env.local   # fill in ANTHROPIC_API_KEY and DATABASE_URL
+cp .env.example .env.local   # fill in GEMINI_API_KEY and DATABASE_URL
 npm run dev                  # http://localhost:3000
 ```
 
@@ -63,7 +64,8 @@ Repository secrets (Settings > Secrets and variables > Actions > Secrets):
 |---|---|---|
 | `CLAUDE_CODE_OAUTH_TOKEN` | Lets workers run Claude Code on your Claude subscription. | Run `claude setup-token` locally. |
 | `FACTORY_GH_TOKEN` | Lets workers push branches, open PRs and label issues (the built-in token can't start other workflows). | Fine-grained token for `Aabid-A/radar` only, with read/write on Contents, Issues, Pull requests and Workflows: GitHub > Settings > Developer settings > Fine-grained tokens. |
-| `ANTHROPIC_API_KEY` | Claude API key for the app and the eval gate. | console.anthropic.com > API keys. |
+| `GEMINI_API_KEY` | Gemini API key for the app's judge and summaries, and the eval gate. | Google AI Studio > Get API key (aistudio.google.com/apikey). |
+| `DATABASE_URL` | Postgres connection string for the daily import and the app. | Neon (or any Postgres) > Connect. |
 
 Repository variables (same page, Variables tab):
 
