@@ -1,0 +1,16 @@
+/* Placeholder until design tokens land (see .claude/skills/ui-design). */
+:root {
+  color-scheme: light dark;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+main {
+  max-width: 65ch;
+  margin: 0 auto;
+  padding: 48px 16px;
+}
