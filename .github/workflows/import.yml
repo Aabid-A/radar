@@ -28,4 +28,6 @@ jobs:
       - name: Import arXiv papers
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: npm run import:arxiv
+        run: |
+          test -n "$DATABASE_URL" || { echo "DATABASE_URL secret is not set"; exit 1; }
+          npm run import:arxiv
