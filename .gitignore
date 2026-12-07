@@ -33,3 +33,7 @@ yarn-error.log*
 # misc
 .DS_Store
 .vercel
+
+# local import cache and database
+.cache/
+radar.db

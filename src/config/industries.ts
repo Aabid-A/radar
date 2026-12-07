@@ -1,0 +1,23 @@
+// Industry -> arXiv categories. Edit here to change what the daily import fetches.
+export const INDUSTRIES = {
+  robotics: ["cs.RO", "eess.SY"],
+  fintech: ["q-fin.TR", "q-fin.CP", "q-fin.RM"],
+  healthcare: ["q-bio.QM", "cs.CY"],
+  "ai-tools": ["cs.AI", "cs.CL", "cs.LG"],
+} as const satisfies Record<string, readonly string[]>;
+
+export type Industry = keyof typeof INDUSTRIES;
+
+export const IMPORT_CONFIG = {
+  /** Newest papers requested per category per run. */
+  maxResultsPerCategory: 100,
+  /** arXiv asks for at most one request every 3 seconds. */
+  minRequestIntervalMs: 3000,
+  maxRetries: 4,
+  backoffBaseMs: 5000,
+  cacheTtlMs: 6 * 60 * 60 * 1000,
+} as const;
+
+export function categoriesFor(industries: readonly Industry[] = Object.keys(INDUSTRIES) as Industry[]): string[] {
+  return [...new Set(industries.flatMap((i) => INDUSTRIES[i]))];
+}
