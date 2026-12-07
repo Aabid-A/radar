@@ -1,0 +1,129 @@
+name: eval
+
+# The eval gate: a PR that changes the judge or the eval set must not make the
+# judge agree less with the owner's ratings. See evals/README.md.
+#
+# The job starts on every PR and exits early unless src/judge/ or evals/
+# changed, so it always reports a status and can be made a required check.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: eval-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASE_REF: ${{ github.event.pull_request.base.ref }}
+      PR: ${{ github.event.pull_request.number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Did the judge or the eval set change?
+        id: scope
+        run: |
+          if git diff --name-only "origin/$BASE_REF...HEAD" | grep -qE '^(src/judge/|evals/)'; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "No change under src/judge/ or evals/; nothing to evaluate."
+            echo "run=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Read config and count rated papers
+        id: cfg
+        if: steps.scope.outputs.run == 'yes'
+        run: |
+          git show "origin/$BASE_REF:evals/config.json" > /tmp/base-config.json 2>/dev/null || cp evals/config.json /tmp/base-config.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import csv, json, os
+          base = json.load(open("/tmp/base-config.json"))
+          pr = json.load(open("evals/config.json"))
+          ratings = pr.get("ratings", "evals/ratings.csv")
+          rated = 0
+          if os.path.isfile(ratings):
+              with open(ratings, newline="") as f:
+                  rows = list(csv.reader(f))
+              rated = sum(1 for r in rows[1:] if any(c.strip() for c in r))
+          print(f"threshold={float(base.get('threshold', 2))}")
+          print(f"max_papers={int(base.get('maxPapers', 30))}")
+          print(f"ratings={os.path.abspath(ratings)}")
+          print(f"rated={rated}")
+          PY
+
+      - name: No rated papers yet
+        if: steps.scope.outputs.run == 'yes' && steps.cfg.outputs.rated == '0'
+        run: echo "::notice title=eval gate::No rated papers in evals/ yet, so the eval gate passes without scoring."
+
+      - uses: actions/setup-node@v4
+        if: steps.scope.outputs.run == 'yes' && steps.cfg.outputs.rated != '0'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Score the PR and main
+        if: steps.scope.outputs.run == 'yes' && steps.cfg.outputs.rated != '0'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVAL_SET: ${{ steps.cfg.outputs.ratings }}
+          EVAL_MAX_PAPERS: ${{ steps.cfg.outputs.max_papers }}
+          THRESHOLD: ${{ steps.cfg.outputs.threshold }}
+        run: |
+          set -uo pipefail
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error title=eval gate::The ANTHROPIC_API_KEY repository secret is not set."; exit 1
+          fi
+          score() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["score"])' "$1"; }
+
+          npm ci --no-audit --no-fund
+          if EVAL_OUTPUT=/tmp/pr.json npm run eval; then pr_score="$(score /tmp/pr.json)"; else pr_score=""; fi
+
+          git worktree add /tmp/base "origin/$BASE_REF" >/dev/null
+          base_score=""; base_note=""
+          if grep -q '"eval": *"node -e' /tmp/base/package.json 2>/dev/null && grep -q 'not built yet' /tmp/base/package.json; then
+            base_note="main has no eval yet; this PR sets the first baseline."
+          elif (cd /tmp/base && npm ci --no-audit --no-fund && EVAL_OUTPUT=/tmp/base.json npm run eval); then
+            base_score="$(score /tmp/base.json)"
+          else
+            base_note="main's judge could not be scored on this eval set."
+          fi
+
+          verdict="$(PR_SCORE="$pr_score" BASE_SCORE="$base_score" BASE_NOTE="$base_note" python3 - <<'PY'
+          import os
+          pr, base, note, t = os.environ["PR_SCORE"], os.environ["BASE_SCORE"], os.environ["BASE_NOTE"], float(os.environ["THRESHOLD"])
+          if not pr:
+              print("fail|The PR's eval did not run. See the job log.")
+          elif base:
+              ok = float(pr) >= float(base) - t
+              print(("pass" if ok else "fail") + f"|PR {float(pr):.1f} vs main {float(base):.1f} (allowed drop {t:g}).")
+          elif note.startswith("main has no eval"):
+              print(f"pass|PR {float(pr):.1f}. {note}")
+          else:
+              print(f"fail|PR {float(pr):.1f}. {note} Needs the owner.")
+          PY
+          )"
+          result="${verdict%%|*}"; detail="${verdict#*|}"
+
+          body="$(printf '<!-- radar-eval -->\n### Eval gate: %s\n\n| | Score |\n|---|---|\n| This PR | %s |\n| main | %s |\n\n%s\n\nEval set: %s rated papers, at most %s judged per run. Threshold: %s points. [Run log](%s)\n' \
+            "$result" "${pr_score:-n/a}" "${base_score:-n/a}" "$detail" "${{ steps.cfg.outputs.rated }}" "$EVAL_MAX_PAPERS" "$THRESHOLD" \
+            "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")"
+          id="$(gh api "repos/${{ github.repository }}/issues/$PR/comments?per_page=100" \
+            --jq '[.[] | select(.body | startswith("<!-- radar-eval -->"))][0].id // empty')"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -f body="$body" >/dev/null
+          else
+            gh api -X POST "repos/${{ github.repository }}/issues/$PR/comments" -f body="$body" >/dev/null
+          fi
+
+          echo "$detail"
+          [ "$result" = "pass" ]
