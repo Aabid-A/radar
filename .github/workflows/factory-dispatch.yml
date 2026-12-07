@@ -10,8 +10,8 @@ on:
     branches: [main]
   issues:
     types: [closed, unlabeled]
-  # schedule:
-  #   - cron: "0 * * * *"   # hourly sweep, optional
+  schedule:
+    - cron: "0 * * * *"   # hourly sweep: restarts the loop after usage limits reset
 
 permissions:
   contents: read
