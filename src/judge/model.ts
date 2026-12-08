@@ -20,7 +20,7 @@ export function geminiAdapter(opts: Options = {}): ModelAdapter {
   if (!apiKey) throw new Error("GEMINI_API_KEY is not set");
   const model = opts.model ?? process.env.GEMINI_MODEL ?? JUDGE_CONFIG.model;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
   return {
     async generateJson(prompt) {
       for (let attempt = 0; ; attempt++) {
