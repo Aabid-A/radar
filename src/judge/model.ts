@@ -21,8 +21,13 @@ export function geminiAdapter(opts: Options = {}): ModelAdapter {
   const model = opts.model ?? process.env.GEMINI_MODEL ?? JUDGE_CONFIG.model;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
+  let last = 0;
   return {
     async generateJson(prompt) {
+      // stay under the free-tier request rate
+      const wait = last + JUDGE_CONFIG.minRequestIntervalMs - Date.now();
+      if (wait > 0) await sleep(wait);
+      last = Date.now();
       for (let attempt = 0; ; attempt++) {
         try {
           const res = await ai.models.generateContent({

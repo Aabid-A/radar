@@ -42,6 +42,8 @@ export const JUDGE_CONFIG = {
   /** Papers judged per run. */
   maxPapersPerRun: 200,
   /** Free-tier limits are low: back off on 429 and 5xx. */
-  maxRetries: 4,
-  backoffBaseMs: 5000,
+  maxRetries: 5,
+  backoffBaseMs: 15000,
+  /** Gemini free tier allows about 10 requests per minute. */
+  minRequestIntervalMs: 7000,
 } as const;
