@@ -20,7 +20,7 @@ concurrency:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       BASE_REF: ${{ github.event.pull_request.base.ref }}
       PR: ${{ github.event.pull_request.number }}
@@ -44,27 +44,32 @@ jobs:
         id: cfg
         if: steps.scope.outputs.run == 'yes'
         run: |
-          git show "origin/$BASE_REF:evals/config.json" > /tmp/base-config.json 2>/dev/null || cp evals/config.json /tmp/base-config.json
+          git show "origin/$BASE_REF:evals/config.json" > /tmp/base-config.json 2>/dev/null || echo '{}' > /tmp/base-config.json
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import csv, json, os
           base = json.load(open("/tmp/base-config.json"))
           pr = json.load(open("evals/config.json"))
-          ratings = pr.get("ratings", "evals/ratings.csv")
-          rated = 0
-          if os.path.isfile(ratings):
-              with open(ratings, newline="") as f:
+          # main's value wins, so a PR can't loosen its own gate; the PR's fills keys main doesn't have yet
+          get = lambda k, d: base.get(k, pr.get(k, d))
+          def rated(path):
+              if not os.path.isfile(path):
+                  return 0
+              with open(path, newline="") as f:
                   rows = list(csv.reader(f))
               head = [h.strip() for h in rows[0]] if rows else []
               need = ["id", "opportunity", "difficulty", "why"]
-              if all(n in head for n in need):
-                  i, o, d, w = (head.index(n) for n in need)
-                  ok = lambda r, k: k < len(r) and r[k].strip()
-                  score = lambda r, k: ok(r, k) and r[k].strip() in "12345" and len(r[k].strip()) == 1
-                  rated = sum(1 for r in rows[1:] if ok(r, i) and score(r, o) and score(r, d) and ok(r, w))
-          print(f"threshold={float(base.get('threshold', 2))}")
-          print(f"max_papers={int(base.get('maxPapers', 30))}")
-          print(f"ratings={os.path.abspath(ratings)}")
-          print(f"rated={rated}")
+              if not all(n in head for n in need):
+                  return 0
+              i, o, d, w = (head.index(n) for n in need)
+              ok = lambda r, k: k < len(r) and r[k].strip()
+              score = lambda r, k: ok(r, k) and r[k].strip() in "12345" and len(r[k].strip()) == 1
+              return sum(1 for r in rows[1:] if ok(r, i) and score(r, o) and score(r, d) and ok(r, w))
+          print(f"runs={int(get('runs', 3))}")
+          print(f"multiplier={float(get('spreadMultiplier', 2))}")
+          print(f"min_threshold={float(get('minThreshold', 1))}")
+          print(f"max_papers={int(get('maxPapers', 40))}")
+          print(f"evals={os.path.abspath('evals')}")
+          print(f"rated={rated('evals/ratings.csv') + rated('evals/seeds.csv')}")
           PY
 
       - name: No rated papers yet
@@ -81,9 +86,11 @@ jobs:
         if: steps.scope.outputs.run == 'yes' && steps.cfg.outputs.rated != '0'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          EVAL_SET: ${{ steps.cfg.outputs.ratings }}
+          EVAL_SET: ${{ steps.cfg.outputs.evals }}
           EVAL_MAX_PAPERS: ${{ steps.cfg.outputs.max_papers }}
-          THRESHOLD: ${{ steps.cfg.outputs.threshold }}
+          EVAL_RUNS: ${{ steps.cfg.outputs.runs }}
+          MULTIPLIER: ${{ steps.cfg.outputs.multiplier }}
+          MIN_THRESHOLD: ${{ steps.cfg.outputs.min_threshold }}
         run: |
           set -uo pipefail
           placeholder() { grep -q '"eval": *"node -e' "$1" && grep -q 'not built yet' "$1"; }
@@ -94,39 +101,47 @@ jobs:
           if [ -z "$GEMINI_API_KEY" ]; then
             echo "::error title=eval gate::The GEMINI_API_KEY repository secret is not set."; exit 1
           fi
-          score() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["score"])' "$1"; }
 
           npm ci --no-audit --no-fund
-          if EVAL_OUTPUT=/tmp/pr.json npm run eval; then pr_score="$(score /tmp/pr.json)"; else pr_score=""; fi
+          EVAL_OUTPUT=/tmp/pr.json npm run eval || rm -f /tmp/pr.json
 
           git worktree add /tmp/base "origin/$BASE_REF" >/dev/null
-          base_score=""; base_note=""
+          base_note=""
           if placeholder /tmp/base/package.json; then
             base_note="main has no eval yet; this PR sets the first baseline."
-          elif (cd /tmp/base && npm ci --no-audit --no-fund && EVAL_OUTPUT=/tmp/base.json npm run eval); then
-            base_score="$(score /tmp/base.json)"
-          else
+          elif ! (cd /tmp/base && npm ci --no-audit --no-fund && EVAL_OUTPUT=/tmp/base.json npm run eval); then
+            rm -f /tmp/base.json
             base_note="main's judge could not be scored on this eval set."
           fi
 
-          verdict="$(PR_SCORE="$pr_score" BASE_SCORE="$base_score" BASE_NOTE="$base_note" python3 - <<'PY'
-          import os
-          pr, base, note, t = os.environ["PR_SCORE"], os.environ["BASE_SCORE"], os.environ["BASE_NOTE"], float(os.environ["THRESHOLD"])
+          BASE_NOTE="$base_note" python3 - <<'PY' > /tmp/verdict
+          import json, os
+          load = lambda p: json.load(open(p)) if os.path.isfile(p) else None
+          pr, base, note = load("/tmp/pr.json"), load("/tmp/base.json"), os.environ["BASE_NOTE"]
+          mult, floor = float(os.environ["MULTIPLIER"]), float(os.environ["MIN_THRESHOLD"])
+          cell = lambda r, k, f: f.format(r[k]) if r else "n/a"
+          spreads = [r["spread"] for r in (pr, base) if r]
+          t = max(floor, mult * max(spreads)) if spreads else floor
           if not pr:
-              print("fail|The PR's eval did not run. See the job log.")
+              result, detail = "fail", "The PR's eval did not run. See the job log."
           elif base:
-              ok = float(pr) >= float(base) - t
-              print(("pass" if ok else "fail") + f"|PR {float(pr):.1f} vs main {float(base):.1f} (allowed drop {t:g}).")
+              result = "pass" if pr["score"] >= base["score"] - t else "fail"
+              detail = f"Spearman: PR {pr['score']:.1f} vs main {base['score']:.1f}; allowed drop {t:.1f} ({mult:g} × the larger run-to-run spread, at least {floor:g})."
           elif note.startswith("main has no eval"):
-              print(f"pass|PR {float(pr):.1f}. {note}")
+              result, detail = "pass", f"Spearman: PR {pr['score']:.1f}. {note}"
           else:
-              print(f"fail|PR {float(pr):.1f}. {note} Needs the owner.")
+              result, detail = "fail", f"Spearman: PR {pr['score']:.1f}. {note} Needs the owner."
+          rows = [("This PR", pr), ("main", base)]
+          table = "| | Spearman ×100 | Top-5 overlap | Spread | Runs |\n|---|---|---|---|---|\n" + "".join(
+              f"| {name} | {cell(r, 'score', '{:.1f}')} | {cell(r, 'top5', '{:.2f}')} | {cell(r, 'spread', '{:.1f}')} | {len(r['runs']) if r else 'n/a'} |\n"
+              for name, r in rows)
+          print(json.dumps({"result": result, "detail": detail, "table": table, "threshold": round(t, 1)}))
           PY
-          )"
-          result="${verdict%%|*}"; detail="${verdict#*|}"
+          field() { python3 -c 'import json,sys; print(json.load(open("/tmp/verdict"))[sys.argv[1]])' "$1"; }
+          result="$(field result)"; detail="$(field detail)"
 
-          body="$(printf '<!-- radar-eval -->\n### Eval gate: %s\n\n| | Score |\n|---|---|\n| This PR | %s |\n| main | %s |\n\n%s\n\nEval set: %s rated papers, at most %s judged per run. Threshold: %s points. [Run log](%s)\n' \
-            "$result" "${pr_score:-n/a}" "${base_score:-n/a}" "$detail" "${{ steps.cfg.outputs.rated }}" "$EVAL_MAX_PAPERS" "$THRESHOLD" \
+          body="$(printf '<!-- radar-eval -->\n### Eval gate: %s\n\n%s\n\n%s\n\nEval set: %s rated papers (ratings and seeds), at most %s judged per run, %s runs each. The gate compares mean Spearman; top-5 overlap is reported, not gated. [Run log](%s)\n' \
+            "$result" "$(field table)" "$detail" "${{ steps.cfg.outputs.rated }}" "$EVAL_MAX_PAPERS" "$EVAL_RUNS" \
             "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}")"
           id="$(gh api "repos/${{ github.repository }}/issues/$PR/comments?per_page=100" \
             --jq '[.[] | select(.body | startswith("<!-- radar-eval -->"))][0].id // empty')"
