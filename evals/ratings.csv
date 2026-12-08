@@ -1,31 +1,31 @@
-id,opportunity,difficulty,why
-2612.07980,3,5,Robots that learn from their own mistakes in simulation; real value for robotics teams but needs a lab and hardware
-2612.06837,1,4,Niche exotic-derivatives pricing maths; little new to build for most builders
-2612.07960,4,2,Open Python docking engine screening hundreds of molecules per second on one GPU; a small biotech can use it now
-2612.07984,2,4,Predicts a model's final behaviour early to save pretraining cost; mainly useful to big labs
-2612.07966,3,3,Shows a simple recipe from frozen visual features works for robot policies; lowers the bar for robot learning
-2612.06476,4,3,Merchant-level fraud detection a fintech could productise; needs payment data to train
-2612.07896,2,4,Interpretability insight into protein models; research value more than a product
-2612.07950,1,5,Theory result about network weights; nothing to build yet
-2612.07941,2,5,World-model research that needs large video training runs
-2612.05866,2,2,Evidence that shared LLMs make trading strategies crowd together; informs strategy rather than a product
-2612.07882,2,2,Open knowledge graph for a niche domain; useful data but a small market
-2612.07943,4,2,Open-source library to audit AI model privacy; ready base for an AI compliance tool
-2612.07939,2,3,Better path planning for car-like robots; an incremental improvement
-2612.05357,2,3,Another volatility forecasting model; incremental for quant teams
-2612.07874,4,2,General LLMs match specialist models at predicting mutation effects; cheap protein-engineering tools through an API
-2612.07929,3,3,Parkinson's gait scoring from video; a clinical tool opportunity but regulated
-2612.07934,5,4,Agents that build simulations and train robot policies with no human demos; a big unlock if it holds up
-2612.05081,4,3,"Auditable credit scoring for thin-file borrowers, proven with a real bank; sellable to lenders"
-2612.07865,3,2,Practical recipe to mix black-box accuracy with explanations where decisions are high stakes
-2612.07926,2,2,Cost-capped agent harness for Lean proofs; niche target but reusable tricks
-2612.07930,3,3,Training-free drone tracking using multispectral sensors; inspection and defence uses
-2612.04902,1,4,Game-theory pricing for reinsurers; academic
-2612.07852,1,1,Policy analysis of US and China AI compute; nothing to build
-2612.07921,1,3,Research on whether models can report their own internal states; no product angle yet
-2612.07925,2,5,Reinforcement learning for stunt-level driving; needs real vehicles and safety testing
-2612.04137,2,3,Incremental reinforcement learning tweak for portfolio managers
-2612.07752,4,3,Design protein binders that meet two goals at once; useful for antibody and nanobody startups
-2612.07908,3,2,Governance tools that let agent swarms police themselves; early market for agent-safety infrastructure
-2612.07906,2,5,Long-horizon robot manipulation research; hardware heavy
-2612.03947,2,3,Symbolic volatility factors; incremental for quant funds
+id,opportunity,difficulty,barriers,why
+2612.07980,3,5,,Robots that learn from their own mistakes in simulation; real value for robotics teams but needs a lab and hardware
+2612.06837,1,4,,Niche exotic-derivatives pricing maths; little new to build for most builders
+2612.07960,4,2,,Open Python docking engine screening hundreds of molecules per second on one GPU; a small biotech can use it now
+2612.07984,2,4,,Predicts a model's final behaviour early to save pretraining cost; mainly useful to big labs
+2612.07966,3,3,,Shows a simple recipe from frozen visual features works for robot policies; lowers the bar for robot learning
+2612.06476,4,3,,Merchant-level fraud detection a fintech could productise; needs payment data to train
+2612.07896,2,4,,Interpretability insight into protein models; research value more than a product
+2612.07950,1,5,,Theory result about network weights; nothing to build yet
+2612.07941,2,5,,World-model research that needs large video training runs
+2612.05866,2,2,,Evidence that shared LLMs make trading strategies crowd together; informs strategy rather than a product
+2612.07882,2,2,,Open knowledge graph for a niche domain; useful data but a small market
+2612.07943,4,2,,Open-source library to audit AI model privacy; ready base for an AI compliance tool
+2612.07939,2,3,,Better path planning for car-like robots; an incremental improvement
+2612.05357,2,3,,Another volatility forecasting model; incremental for quant teams
+2612.07874,4,2,,General LLMs match specialist models at predicting mutation effects; cheap protein-engineering tools through an API
+2612.07929,3,3,,Parkinson's gait scoring from video; a clinical tool opportunity but regulated
+2612.07934,5,4,,Agents that build simulations and train robot policies with no human demos; a big unlock if it holds up
+2612.05081,4,3,,"Auditable credit scoring for thin-file borrowers, proven with a real bank; sellable to lenders"
+2612.07865,3,2,,Practical recipe to mix black-box accuracy with explanations where decisions are high stakes
+2612.07926,2,2,,Cost-capped agent harness for Lean proofs; niche target but reusable tricks
+2612.07930,3,3,,Training-free drone tracking using multispectral sensors; inspection and defence uses
+2612.04902,1,4,,Game-theory pricing for reinsurers; academic
+2612.07852,1,1,,Policy analysis of US and China AI compute; nothing to build
+2612.07921,1,3,,Research on whether models can report their own internal states; no product angle yet
+2612.07925,2,5,,Reinforcement learning for stunt-level driving; needs real vehicles and safety testing
+2612.04137,2,3,,Incremental reinforcement learning tweak for portfolio managers
+2612.07752,4,3,,Design protein binders that meet two goals at once; useful for antibody and nanobody startups
+2612.07908,3,2,,Governance tools that let agent swarms police themselves; early market for agent-safety infrastructure
+2612.07906,2,5,,Long-horizon robot manipulation research; hardware heavy
+2612.03947,2,3,,Symbolic volatility factors; incremental for quant funds
