@@ -1,5 +1,7 @@
 {
-  "threshold": 2,
-  "maxPapers": 30,
+  "runs": 3,
+  "spreadMultiplier": 2,
+  "minThreshold": 1,
+  "maxPapers": 40,
   "ratings": "evals/ratings.csv"
 }
