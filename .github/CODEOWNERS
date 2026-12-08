@@ -2,12 +2,23 @@
 # Agents never turn on auto-merge for a PR that touches a path listed here; the
 # PR is parked for the owner instead.
 #
-# src/judge/ and evals/ are deliberately not listed: the eval gate
-# (.github/workflows/eval.yml) protects them, so judge changes can merge
-# without the owner.
+# Deliberately not listed:
+# - src/judge/ and evals/: the eval gate (.github/workflows/eval.yml) protects them.
+# - feature workflows such as .github/workflows/import.yml: they merge through
+#   the normal checks and review, like any other feature code.
 
-/.github/                @Aabid-A
-/scripts/check.sh        @Aabid-A
-/AGENTS.md               @Aabid-A
-/CODING_STANDARDS.md     @Aabid-A
-/.github/CODEOWNERS      @Aabid-A
+# the factory loop and its gates
+/.github/workflows/factory-dispatch.yml   @Aabid-A
+/.github/workflows/factory-worker.yml     @Aabid-A
+/.github/workflows/checks.yml             @Aabid-A
+/.github/workflows/eval.yml               @Aabid-A
+/.github/workflows/digest.yml             @Aabid-A
+/.github/scripts/                         @Aabid-A
+/.github/CODEOWNERS                       @Aabid-A
+
+# checks, hooks and agent instructions
+/scripts/check.sh                         @Aabid-A
+/.githooks/                               @Aabid-A
+/.claude/                                 @Aabid-A
+/AGENTS.md                                @Aabid-A
+/CODING_STANDARDS.md                      @Aabid-A

@@ -19,9 +19,12 @@ the merge policy says the PR is safe. Commits are authored as the owner with a
 Claude co-author line. A daily `digest` workflow keeps one pinned "Factory
 digest" issue up to date, so the owner reads one page instead of the board.
 
-**The eval gate.** `.github/CODEOWNERS` lists only the factory itself
-(`.github/`, `scripts/check.sh`, `AGENTS.md`, `CODING_STANDARDS.md`), not
-`src/judge/` or `evals/`. Instead, the `eval` workflow scores the judge on the
+**The eval gate.** `.github/CODEOWNERS` lists only the factory itself (its
+workflows `factory-*`, `checks`, `eval` and `digest`, `.github/scripts/`,
+`scripts/check.sh`, `.githooks/`, `.claude/`, `AGENTS.md`,
+`CODING_STANDARDS.md` and CODEOWNERS), not `src/judge/` or `evals/`, and not
+feature workflows such as the daily import: those merge through the normal
+checks like other feature code. Instead, the `eval` workflow scores the judge on the
 PR and on main against the owner's hand-rated eval set and fails if agreement
 drops by more than `evals/config.json`'s threshold (2 points). So judge changes
 can merge without the owner, but not if they make the judge worse. The gate's
@@ -31,7 +34,8 @@ and the merge policy makes agents check it before turning on auto-merge.
 
 ## What still needs the owner
 
-- Merging any PR that touches a CODEOWNERS path (the factory, CI, checks).
+- Merging any PR that touches a CODEOWNERS path (the factory loop, its gates,
+  checks, hooks and agent instructions).
 - `human-verified` issues, used only for: rating the eval set, approving the
   look of a new page, and anything needing accounts or credentials.
 - Issues labelled `needs-human` or `parked`, listed in the Factory digest.
