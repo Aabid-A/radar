@@ -25,11 +25,16 @@ workflows `factory-*`, `checks`, `eval` and `digest`, `.github/scripts/`,
 `CODING_STANDARDS.md` and CODEOWNERS), not `src/judge/` or `evals/`, and not
 feature workflows such as the daily import: those merge through the normal
 checks like other feature code. Instead, the `eval` workflow scores the judge on the
-PR and on main against the owner's hand-rated eval set and fails if agreement
-drops by more than `evals/config.json`'s threshold (2 points). So judge changes
-can merge without the owner, but not if they make the judge worse. The gate's
-threshold and paper cap come from main's config, so a PR can't loosen its own
-gate. Until `github/setup.sh`'s ruleset includes it, the `eval` job is advisory
+PR and on main against the owner's hand-rated eval set, three runs each, and
+fails if the mean Spearman rank correlation with the owner's opportunity
+scores drops by more than the threshold. The threshold is not a fixed number
+of points: it is `spreadMultiplier` (2) times the larger run-to-run spread
+(standard deviation over runs), never below `minThreshold` (1), because a
+model judge is noisy and a fixed margin is either too tight (flaky) or too
+loose (lets real regressions through). Top-5 overlap is reported but not
+gated. So judge changes can merge without the owner, but not if they make the
+judge worse. The gate's settings come from main's `evals/config.json`, so a PR
+can't loosen its own gate. Until `github/setup.sh`'s ruleset includes it, the `eval` job is advisory
 and the merge policy makes agents check it before turning on auto-merge.
 
 ## What still needs the owner
@@ -46,4 +51,5 @@ and the merge policy makes agents check it before turning on auto-merge.
 - The eval set is the owner's main lever on quality; it should be re-rated as
   taste changes. Until it has rated papers, the gate passes with a notice and
   judge changes rely on review alone.
-- Every eval run costs API credits; the per-run paper cap bounds it.
+- Every eval run costs API credits; the per-run paper cap and the run count
+  bound it (two judges × `runs` × `maxPapers` calls per gated PR).

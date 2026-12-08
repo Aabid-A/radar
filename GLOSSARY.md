@@ -14,5 +14,8 @@ idea needs a name; change one only in a PR that renames it everywhere.
 | **score** | A number the judge gives a paper on one axis: newly possible (opportunity), commercial potential, build difficulty. Ranking combines scores with feedback. |
 | **reason** | The judge's short stated justification for a score, shown to the user next to the item. |
 | **reading path** | A "get up to speed" sequence built from an item's citation graph: ordered papers, each with a summary and check questions. Lives in `src/learn/`. |
-| **eval set** | The papers the owner rated by hand (opportunity 1-5, difficulty 1-5, one-line why), kept in `evals/`. The judge is measured against it. |
-| **eval gate** | The `eval` CI job: on PRs that change `src/judge/` or `evals/`, scores the judge on the PR and on main against the eval set and fails if the PR's agreement drops by more than the threshold. |
+| **barriers** | What stands outside a builder's control for a paper, 1-5: regulation, data access, hardware. Rated and scored separately from opportunity and difficulty. |
+| **rubric** | `src/judge/prompts/rubric.md`: the owner's rating rules in words (what marks a paper up or down). The judge prompt loads it. |
+| **seed paper** | A high-opportunity paper the owner adds by hand to `evals/seeds.csv`, with its own text and rating, so the eval set has strong positives. |
+| **eval set** | The papers the owner rated by hand (opportunity, difficulty and barriers 1-5, one-line why): rated rows of `evals/ratings.csv` plus seed papers. The judge is measured against it. |
+| **eval gate** | The `eval` CI job: on PRs that change `src/judge/` or `evals/`, scores the judge on the PR and on main against the eval set, several runs each, and fails if the PR's mean Spearman correlation with the owner's opportunity scores drops by more than the threshold, which comes from the run-to-run spread. |
