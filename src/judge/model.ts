@@ -35,7 +35,7 @@ export function geminiAdapter(opts: Options = {}): ModelAdapter {
         } catch (e) {
           if (!retryable(e) || attempt >= JUDGE_CONFIG.maxRetries) {
             const status = (e as { status?: number }).status;
-            throw new Error(`Gemini call failed${status ? ` (HTTP ${status})` : ""}: ${e instanceof Error ? e.name : "error"}`);
+            throw new Error(`Gemini call failed${status ? ` (HTTP ${status})` : ""}: ${e instanceof Error ? e.message.slice(0, 300) : "error"}`);
           }
           await sleep(JUDGE_CONFIG.backoffBaseMs * 2 ** attempt);
         }
