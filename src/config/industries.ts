@@ -38,7 +38,7 @@ export const ENRICH_CONFIG = {
 
 export const JUDGE_CONFIG = {
   /** Gemini model; the GEMINI_MODEL environment variable overrides it. */
-  model: "gemini-2.5-flash",
+  model: "gemini-flash-latest",
   /** Papers judged per run. */
   maxPapersPerRun: 200,
   /** Free-tier limits are low: back off on 429 and 5xx. */
