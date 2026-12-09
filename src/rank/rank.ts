@@ -11,6 +11,9 @@ export function weekOf(date: Date): string {
 
 export const isWeek = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && weekOf(new Date(`${s}T00:00:00Z`)) === s;
 
+/** The week before the one `date` falls in: the week that just ended. */
+export const previousWeek = (date: Date): string => weekOf(new Date(date.getTime() - 7 * DAY_MS));
+
 export const isIndustry = (s: string): s is Industry => Object.hasOwn(INDUSTRIES, s);
 
 export function combinedScore(j: Item["judged"]): number {

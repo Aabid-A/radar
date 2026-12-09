@@ -2,7 +2,7 @@ import type { Paper } from "@/sources/arxiv/types";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import type { Judged } from "@/judge/judge";
+import type { Judged } from "./types";
 import type { Briefing, Db, Enrichment, Item, RankedItem, Store } from "./types";
 
 export type { Db, Store } from "./types";
@@ -199,6 +199,5 @@ export function openStoreFromEnv(url = process.env.DATABASE_URL): Store {
   const target = url ?? "sqlite:radar.db";
   if (/^postgres(ql)?:\/\//.test(target)) return createStore(openPostgres(target));
   if (target.startsWith("sqlite:")) return createStore(openSqlite(target.slice("sqlite:".length)));
-  if (/^postgres(ql)?:\/\//.test(target)) return createStore(openPostgres(target));
   throw new Error("DATABASE_URL must start with postgres://, postgresql:// or sqlite:");
 }

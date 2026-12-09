@@ -8,6 +8,14 @@ export const INDUSTRIES = {
 
 export type Industry = keyof typeof INDUSTRIES;
 
+/** How each industry is named on the site. */
+export const INDUSTRY_LABELS: Record<Industry, string> = {
+  robotics: "Robotics",
+  fintech: "Fintech",
+  healthcare: "Healthcare",
+  "ai-tools": "AI tools",
+};
+
 export const IMPORT_CONFIG = {
   /** Newest papers requested per category per run. */
   maxResultsPerCategory: 100,

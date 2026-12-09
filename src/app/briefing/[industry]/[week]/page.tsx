@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { INDUSTRY_LABELS } from "@/config/industries";
 import { isIndustry, isWeek } from "@/rank/rank";
 import { openStoreFromEnv } from "@/store";
 import type { RankedItem } from "@/store/types";
@@ -72,10 +73,10 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
   return (
     <main>
       <p className="label">
-        <Link href="/">Radar</Link> / {industry}
+        <Link href="/">Radar</Link> / {INDUSTRY_LABELS[industry]}
       </p>
       <h1>Week of {week}</h1>
-      <p className="lede">The best papers for {industry} this week, with the judge&apos;s reasons.</p>
+      <p className="lede">The best papers for {INDUSTRY_LABELS[industry]} this week, with the judge&apos;s reasons.</p>
       {weeks.length > 1 && (
         <nav aria-label="Other weeks">
           <ul className="weeks">
@@ -91,7 +92,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
         <div className="notice">
           <h2>No briefing for this week</h2>
           <p>
-            Nothing was published for {industry} in the week of {week}.
+            Nothing was published for {INDUSTRY_LABELS[industry]} in the week of {week}.
             {weeks[0] ? <> Try <Link href={`/briefing/${industry}/${weeks[0]}`}>the week of {weeks[0]}</Link>.</> : " Check back after the next Monday run."}
           </p>
         </div>

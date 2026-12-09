@@ -1,8 +1,18 @@
-import type { Judged } from "@/judge/judge";
 import type { Paper } from "@/sources/arxiv/types";
 import type { LinkedRepo } from "@/sources/github/client";
 import type { Citations } from "@/sources/openalex/client";
 
+/** The judge's four scores (1-5), each with a reason. Lives here so the store needn't import the judge. */
+export type Judged = {
+  opportunity: number;
+  opportunityReason: string;
+  commercial: number;
+  commercialReason: string;
+  difficulty: number;
+  difficultyReason: string;
+  barriers: number;
+  barriersReason: string;
+};
 /** "enriched": the citation source knew the paper. "not_enriched": it did not (yet); retried on a later run. */
 export type Enrichment = {
   paperId: string;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { INDUSTRIES, type Industry } from "@/config/industries";
+import { INDUSTRIES, INDUSTRY_LABELS, type Industry } from "@/config/industries";
 import { openStoreFromEnv } from "@/store";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +21,11 @@ export default async function Home() {
       <ul className="industries">
         {[...latest].map(([industry, week]) => (
           <li key={industry}>
-            {week ? <Link href={`/briefing/${industry}/${week}`}>{industry}, week of {week}</Link> : <span>{industry}: no briefing yet</span>}
+            {week ? (
+              <Link href={`/briefing/${industry}/${week}`}>{INDUSTRY_LABELS[industry]}, week of {week}</Link>
+            ) : (
+              <span>{INDUSTRY_LABELS[industry]}: no briefing yet. The first one appears after the Monday run.</span>
+            )}
           </li>
         ))}
       </ul>
