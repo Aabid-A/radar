@@ -10,6 +10,7 @@ idea needs a name; change one only in a PR that renames it everywhere.
 | **item** | A paper as it appears in a briefing: the paper plus its scores, reasons and enrichment (citations, linked code). |
 | **industry** | A user-facing area of interest (for example "robotics" or "fintech"), mapped to arXiv categories and keywords. Users pick industries; each briefing is per industry. |
 | **briefing** | The weekly ranked list of items for one industry (top 10), with reasons. Shown on the site and sent as the Monday email. |
+| **candidate** | One of the 30 items frozen with a briefing: the official top 10 plus the next 20 by default weights. A reader's own score weights pick their top 10 from the candidates (ADR 0004). |
 | **judge** | The LLM step that scores a paper and writes its reasons. Lives in `src/judge/`; its output is always schema-validated. |
 | **score** | A number the judge gives a paper on one axis: newly possible (opportunity), commercial potential, build difficulty. Ranking combines scores with feedback. |
 | **reason** | The judge's short stated justification for a score, shown to the user next to the item. |
