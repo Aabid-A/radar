@@ -236,6 +236,15 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return added > 0;
     },
 
+    async countAttempt(key, expiresAt) {
+      await db.run("DELETE FROM rate_counts WHERE expires_at < ?", [now().toISOString()]);
+      const [row] = await db.query(
+        "INSERT INTO rate_counts (key, n, expires_at) VALUES (?, 1, ?) ON CONFLICT (key) DO UPDATE SET n = rate_counts.n + 1 RETURNING n",
+        [key, expiresAt.toISOString()],
+      );
+      return Number(row?.n ?? 0);
+    },
+
     async getReader(id) {
       const [row] = await db.query("SELECT * FROM readers WHERE id = ?", [id]);
       return row ? toReader(row) : undefined;

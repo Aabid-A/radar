@@ -1,11 +1,17 @@
-import { isEmail } from "@/auth/auth";
+import { normalizeEmail } from "@/auth/email-address";
+import { underCap } from "@/store/rate-cap";
+import { WAITLIST_CONFIG } from "@/config/industries";
 import type { Store } from "@/store/types";
 
-export type WaitlistResult = "joined" | "already";
+export type WaitlistResult = "joined" | "already" | "busy";
 
-/** Put an address on the waitlist. Throws a message the visitor can act on if it is not an email. */
-export async function joinWaitlist(store: Store, email: string): Promise<WaitlistResult> {
-  const clean = email.trim().toLowerCase();
-  if (!isEmail(clean)) throw new Error("Enter a valid email address");
-  return (await store.addToWaitlist(clean)) ? "joined" : "already";
+/**
+ * Put an address on the waitlist. Throws InvalidEmailError if it is not an email.
+ * Returns "busy" after `maxJoinsPerWindow` join attempts in the current window: a cap
+ * on bot floods, since the form has no other friction.
+ */
+export async function joinWaitlist(store: Store, raw: string, now: Date = new Date()): Promise<WaitlistResult> {
+  const email = normalizeEmail(raw);
+  if (!(await underCap(store, "waitlist", WAITLIST_CONFIG.maxJoinsPerWindow, WAITLIST_CONFIG.windowMs, now))) return "busy";
+  return (await store.addToWaitlist(email)) ? "joined" : "already";
 }

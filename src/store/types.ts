@@ -101,5 +101,10 @@ export type Store = {
   claimAnonymousFeedback(anonId: string, readerId: string): Promise<number>;
   /** Add an address to the waitlist (already lower-cased). Returns false if it was already there. */
   addToWaitlist(email: string): Promise<boolean>;
+  /**
+   * Count one attempt against `key` and return the attempts so far, this one included.
+   * Atomic, so concurrent callers each get a different number. The count lives until `expiresAt`.
+   */
+  countAttempt(key: string, expiresAt: Date): Promise<number>;
   close(): Promise<void>;
 };

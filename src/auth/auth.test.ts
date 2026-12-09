@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Email } from "@/email/send";
+import { InvalidEmailError } from "./email-address";
 import { completeLogin, readerForSession, requestLogin } from "./auth";
 import { chooseIndustries } from "./industries";
 import { hashToken, isValidUnsubscribe, unsubscribeSignature } from "./tokens";
@@ -36,18 +37,58 @@ describe("magic link sign-in", () => {
     await requestLogin(deps, "a@b.co");
     clock.at = new Date("2026-12-09T11:00:00Z");
     expect(await completeLogin(deps, tokenFrom())).toBeUndefined();
-    await expect(requestLogin(deps, "not an email")).rejects.toThrow("valid email");
+    await expect(requestLogin(deps, "not an email")).rejects.toThrow(InvalidEmailError);
   });
 
   it("moves anonymous feedback to the reader on sign-in", async () => {
     const { store, deps, tokenFrom } = await setup();
     await store.saveFeedback({ anonId: "anon-1" }, "2601.00001", "thumbs_up");
     await store.saveFeedback({ anonId: "anon-2" }, "2601.00002", "save");
-    await requestLogin(deps, "a@b.co");
-    const done = await completeLogin(deps, tokenFrom(), "anon-1");
+    const binding = await requestLogin(deps, "a@b.co");
+    const done = await completeLogin(deps, tokenFrom(), "anon-1", binding);
     expect(await store.listFeedback({ readerId: done!.reader.id })).toEqual([{ paperId: "2601.00001", kind: "thumbs_up" }]);
     expect(await store.listFeedback({ anonId: "anon-1" })).toEqual([]);
     expect(await store.listFeedback({ anonId: "anon-2" })).toHaveLength(1);
+  });
+
+  it("does not move a victim's feedback to an attacker whose link the victim opens", async () => {
+    const { store, deps, tokenFrom } = await setup();
+    await store.saveFeedback({ anonId: "victim" }, "2601.00001", "save");
+    await requestLogin(deps, "attacker@evil.test"); // the attacker's browser keeps the binding
+    const done = await completeLogin(deps, tokenFrom(), "victim", undefined); // the victim's browser has none
+    expect(done?.reader.email).toBe("attacker@evil.test");
+    expect(await store.listFeedback({ readerId: done!.reader.id })).toEqual([]);
+    expect(await store.listFeedback({ anonId: "victim" })).toHaveLength(1);
+    // a binding for a different link does not count either
+    const other = await requestLogin(deps, "attacker@evil.test");
+    await requestLogin(deps, "attacker@evil.test");
+    expect(await completeLogin(deps, tokenFrom(), "victim", other)).toBeDefined();
+    expect(await store.listFeedback({ anonId: "victim" })).toHaveLength(1);
+  });
+
+  it("sends at most three links per address in a link's lifetime", async () => {
+    const { deps, sent, clock } = await setup();
+    for (let i = 0; i < 5; i++) await requestLogin(deps, "victim@x.test");
+    expect(sent).toHaveLength(3);
+    clock.at = new Date("2026-12-09T10:20:00Z"); // the first links expired
+    expect(await requestLogin(deps, " Victim@X.test ")).toBeDefined();
+    expect(sent).toHaveLength(4);
+  });
+
+  it("signs IDN and punycode readers stored before stricter checks into the same account", async () => {
+    const { deps, store, tokenFrom } = await setup();
+    const old = await store.upsertReader("jose@münchen.de");
+    await requestLogin(deps, "Jose@München.de");
+    expect((await completeLogin(deps, tokenFrom()))?.reader.id).toBe(old.id);
+    const puny = await store.upsertReader("user@example.xn--p1ai");
+    await requestLogin(deps, "user@example.xn--p1ai");
+    expect((await completeLogin(deps, tokenFrom()))?.reader.id).toBe(puny.id);
+  });
+
+  it("holds the link cap when requests arrive at the same time", async () => {
+    const { deps, sent } = await setup();
+    await Promise.all(Array.from({ length: 20 }, () => requestLogin(deps, "victim@x.test")));
+    expect(sent).toHaveLength(3);
   });
 });
 

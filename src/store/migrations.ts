@@ -140,4 +140,30 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
       created_at TEXT NOT NULL
     )`,
   },
+  {
+    id: 15,
+    // Before the one-thumb indexes: a race could leave both thumbs on a paper. Keep the thumbs up.
+    sql: `DELETE FROM feedback WHERE kind = 'thumbs_down' AND EXISTS (
+      SELECT 1 FROM feedback u WHERE u.kind = 'thumbs_up' AND u.paper_id = feedback.paper_id
+        AND (u.reader_id = feedback.reader_id OR (u.reader_id IS NULL AND feedback.reader_id IS NULL AND u.anon_id = feedback.anon_id)))`,
+  },
+  {
+    id: 16,
+    // One thumb per owner and paper, enforced by the database so concurrent clicks cannot leave both.
+    sql: `CREATE UNIQUE INDEX feedback_reader_thumb ON feedback (reader_id, paper_id) WHERE reader_id IS NOT NULL AND kind IN ('thumbs_up', 'thumbs_down')`,
+  },
+  {
+    id: 17,
+    sql: `CREATE UNIQUE INDEX feedback_anon_thumb ON feedback (anon_id, paper_id) WHERE anon_id IS NOT NULL AND kind IN ('thumbs_up', 'thumbs_down')`,
+  },
+  {
+    id: 18,
+    // Attempt counters for rate caps, one row per key and time window. Incremented in one
+    // statement so concurrent requests can't all read the same count.
+    sql: `CREATE TABLE rate_counts (
+      key TEXT PRIMARY KEY,
+      n INTEGER NOT NULL,
+      expires_at TEXT NOT NULL
+    )`,
+  },
 ];

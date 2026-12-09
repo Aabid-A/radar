@@ -18,6 +18,13 @@ async function fresh() {
 }
 
 describe("feedback store", () => {
+  it("keeps one thumb when up and down arrive at the same time", async () => {
+    const store = await fresh();
+    const me = { anonId: "a1" };
+    await Promise.all([store.saveFeedback(me, "p1", "thumbs_up"), store.saveFeedback(me, "p1", "thumbs_down")]);
+    expect((await store.listFeedback(me)).filter((f) => f.kind.startsWith("thumbs"))).toHaveLength(1);
+  });
+
   it("keeps one thumb per paper and one save", async () => {
     const store = await fresh();
     const me = { anonId: "a" };

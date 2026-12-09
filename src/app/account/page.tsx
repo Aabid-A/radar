@@ -3,11 +3,13 @@ import { INDUSTRIES, INDUSTRY_LABELS, type Industry } from "@/config/industries"
 import { openStoreFromEnv } from "@/store";
 import { saveIndustries, sendLink, signOut } from "./actions";
 import { currentReader } from "./session";
+import { errorMessage } from "@/app/messages";
 
 export const dynamic = "force-dynamic";
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string; saved?: string }> }) {
   const { sent, error, saved } = await searchParams;
+  const message = errorMessage(error);
   const store = openStoreFromEnv();
   let reader;
   try {
@@ -49,7 +51,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <>
           <h1>Sign in</h1>
           <p className="lede">Enter your email and we send you a link. No password to remember.</p>
-          {error && <p role="alert">{error}</p>}
+          {message && <p role="alert">{message}</p>}
           {sent ? (
             <p role="status">Check your inbox for the sign-in link. It works once and expires in 15 minutes.</p>
           ) : (
