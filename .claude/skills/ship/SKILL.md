@@ -1,6 +1,6 @@
 ---
 name: ship
-description: Use when a code change is done and proven and the task calls for a pull request. Commits, rebases, pushes, opens the PR with evidence, runs the review loop, and ends by giving the PR URL. Never merges.
+description: Use when a code change is done and proven and the task calls for a pull request. Commits, rebases, pushes, opens the PR with evidence, runs the review loop, and ends by giving the PR URL. Merges it when the merge policy allows.
 ---
 
 # Ship
@@ -29,19 +29,25 @@ not imply publishing.
    Write the title and body with the `pr` skill: a sketch of the change, the
    before/after evidence from `prove`, the criteria, and the merge danger.
 7. Run `/review-loop` for code or executable-workflow changes.
-8. **Apply the merge policy** (`AGENTS.md`). Check the PR is safe: review
-   passed with no open bug findings, two-way door, issue not `human-verified`,
-   no path from `.github/CODEOWNERS` in `gh pr diff <n> --name-only`, and
-   Auto-merge is `on`.
-   - Safe: `gh pr merge <n> --auto --squash`. GitHub merges it when the
-     ruleset's checks pass.
-   - Not safe: label the issue `parked` and comment on the PR with the reason.
-9. Present the PR URL, the review result, and whether auto-merge is on or why
-   it was parked.
+8. **Apply the merge policy** (`AGENTS.md`). The PR may merge when review
+   passed with no open bug findings, the checks passed (and `eval`, if the diff
+   touches `src/judge/` or `evals/`), no path from `.github/CODEOWNERS` is in
+   `gh pr diff <n> --name-only`, and Auto-merge is `on`.
+   - May merge: `gh pr merge <n> --auto --squash`. If GitHub refuses because
+     the PR is already mergeable ("clean status"), merge it now with
+     `gh pr merge <n> --squash` (cloud session:
+     `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=squash`).
+   - Touches a CODEOWNERS path: label the issue `parked` and comment on the PR
+     with the reason.
+   - Blocked by something outside the code (quota, secret): comment, label
+     the issue `needs-human`, and stop.
+9. Present the PR URL, the review result, and whether it merged, will
+   auto-merge, or why it was parked.
 
 ## Never
 
-- Merge by hand (`gh pr merge` without `--auto`), or turn on auto-merge for a
-  PR the policy parks, unless the user explicitly asks.
+- Merge a PR that touches a CODEOWNERS path, or one whose checks, eval or
+  review haven't passed, unless the user explicitly asks.
+- Bypass the ruleset (admin merge, disabling checks).
 - Push to `main` or use plain `--force`.
 - Report a review pass that didn't happen.

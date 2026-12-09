@@ -78,7 +78,8 @@ Repository variables (same page, Variables tab):
 Then start it with `gh workflow run factory-dispatch`. To stop it, set
 `FACTORY_AGENTS` to `off`.
 
-What still needs you: PRs touching the factory itself (`.github/CODEOWNERS`),
-`human-verified` issues (rating the eval set, approving the look of a new page,
-accounts and credentials), and anything the digest lists as parked or
-needs-human.
+What still needs you: PRs touching the factory's rules (paths in
+`.github/CODEOWNERS`), checking `human-verified` issues after their PR merges
+(the eval set's ratings, the look of a new page, accounts and credentials), and
+anything the digest lists as parked or needs-human. Agents merge everything
+else once checks, the eval gate and review pass.
