@@ -13,6 +13,7 @@ export async function react(formData: FormData): Promise<void> {
   const store = openStoreFromEnv();
   try {
     await store.migrate();
+    if (!(await store.hasPaper(paperId))) return;
     const owner = (await feedbackOwner(store, true))!;
     const has = (await store.listFeedback(owner)).some((f) => f.paperId === paperId && f.kind === kind);
     if (has) await store.removeFeedback(owner, paperId, kind);

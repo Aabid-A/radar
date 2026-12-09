@@ -71,6 +71,10 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return { added, skipped: papers.length - added };
     },
 
+    async hasPaper(id) {
+      return (await db.query("SELECT 1 AS x FROM papers WHERE id = ?", [id])).length > 0;
+    },
+
     async listPapers() {
       return (await db.query("SELECT * FROM papers ORDER BY published_at DESC, id")).map(toPaper);
     },
@@ -293,7 +297,7 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       // A reader holds one thumb per paper: a new thumb replaces the other one. Saving twice keeps one row.
       const clear = kind === "thumbs_up" ? ["thumbs_up", "thumbs_down"] : kind === "thumbs_down" ? ["thumbs_up", "thumbs_down"] : [kind];
       await db.run(`DELETE FROM feedback WHERE ${col} = ? AND paper_id = ? AND kind IN (${clear.map(() => "?").join(", ")})`, [id, paperId, ...clear]);
-      await db.run(`INSERT INTO feedback (paper_id, kind, ${col}, created_at) VALUES (?, ?, ?, ?)`, [paperId, kind, id, now().toISOString()]);
+      await db.run(`INSERT INTO feedback (paper_id, kind, ${col}, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`, [paperId, kind, id, now().toISOString()]);
     },
 
     async removeFeedback(owner, paperId, kind) {
@@ -302,7 +306,8 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     },
 
     async feedbackTotals() {
-      const rows = await db.query("SELECT paper_id, kind, COUNT(*) AS n FROM feedback WHERE kind IN ('thumbs_up', 'thumbs_down') GROUP BY paper_id, kind");
+      // Only signed-in readers count: an anonymous id costs nothing to make, so it must not move the ranking.
+      const rows = await db.query("SELECT paper_id, kind, COUNT(*) AS n FROM feedback WHERE reader_id IS NOT NULL AND kind IN ('thumbs_up', 'thumbs_down') GROUP BY paper_id, kind");
       const totals = new Map<string, number>();
       for (const r of rows) {
         const id = String(r.paper_id);
@@ -318,6 +323,13 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     },
 
     async claimAnonymousFeedback(anonId, readerId) {
+      // The reader's own answer wins: drop anonymous rows that clash with it, so a paper keeps one thumb.
+      await db.run(
+        `DELETE FROM feedback WHERE anon_id = ? AND EXISTS (
+           SELECT 1 FROM feedback r WHERE r.reader_id = ? AND r.paper_id = feedback.paper_id
+             AND (r.kind = feedback.kind OR (r.kind IN ('thumbs_up', 'thumbs_down') AND feedback.kind IN ('thumbs_up', 'thumbs_down'))))`,
+        [anonId, readerId],
+      );
       return db.run("UPDATE feedback SET reader_id = ?, anon_id = NULL WHERE anon_id = ?", [readerId, anonId]);
     },
 

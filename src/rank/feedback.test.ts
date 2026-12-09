@@ -39,13 +39,25 @@ describe("feedback store", () => {
     expect(await store.listFeedback({ anonId: "b" })).toHaveLength(1);
   });
 
-  it("totals net thumbs over owners, ignoring saves", async () => {
+  it("totals net thumbs over signed-in readers, ignoring saves and anonymous browsers", async () => {
     const store = await fresh();
-    await store.saveFeedback({ anonId: "a" }, "p1", "thumbs_up");
-    await store.saveFeedback({ anonId: "b" }, "p1", "thumbs_up");
-    await store.saveFeedback({ anonId: "c" }, "p1", "thumbs_down");
-    await store.saveFeedback({ anonId: "a" }, "p2", "save");
+    const [a, b, c] = await Promise.all(["a@x.co", "b@x.co", "c@x.co"].map((e) => store.upsertReader(e)));
+    await store.saveFeedback({ readerId: a!.id }, "p1", "thumbs_up");
+    await store.saveFeedback({ readerId: b!.id }, "p1", "thumbs_up");
+    await store.saveFeedback({ readerId: c!.id }, "p1", "thumbs_down");
+    await store.saveFeedback({ readerId: a!.id }, "p2", "save");
+    for (let n = 0; n < 5; n++) await store.saveFeedback({ anonId: `bot${n}` }, "p1", "thumbs_up");
     expect(await store.feedbackTotals()).toEqual(new Map([["p1", 1]]));
+  });
+
+  it("keeps the reader's thumb when an anonymous one clashes at sign-in", async () => {
+    const store = await fresh();
+    const r = await store.upsertReader("a@x.co");
+    await store.saveFeedback({ readerId: r.id }, "p1", "thumbs_up");
+    await store.saveFeedback({ anonId: "x" }, "p1", "thumbs_down");
+    await store.saveFeedback({ anonId: "x" }, "p2", "save");
+    await store.claimAnonymousFeedback("x", r.id);
+    expect((await store.listFeedback({ readerId: r.id })).map((f) => `${f.paperId}:${f.kind}`).sort()).toEqual(["p1:thumbs_up", "p2:save"]);
   });
 });
 

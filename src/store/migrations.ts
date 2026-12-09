@@ -123,4 +123,13 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
       PRIMARY KEY (reader_id, week)
     )`,
   },
+  {
+    id: 12,
+    // One row per owner, paper and kind, so a double-click cannot count twice.
+    sql: `CREATE UNIQUE INDEX feedback_anon_unique ON feedback (anon_id, paper_id, kind) WHERE anon_id IS NOT NULL`,
+  },
+  {
+    id: 13,
+    sql: `CREATE UNIQUE INDEX feedback_reader_unique ON feedback (reader_id, paper_id, kind) WHERE reader_id IS NOT NULL`,
+  },
 ];
