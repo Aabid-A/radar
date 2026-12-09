@@ -1,0 +1,86 @@
+/*
+ * Design tokens: the only file that holds raw values (colours, fonts, sizes,
+ * spacing, radii, motion). globals.css and the pages use var(--...) only.
+ * Style mode A (quiet light), with a dark set below.
+ *
+ * To change...
+ *   the overall look      --bg (page), --ink (text), --muted, --line (hairlines)
+ *   links and highlights  --accent, --focus (keyboard focus ring)
+ *   typefaces             --font-display (headings), --font-body, --font-label
+ *   text sizes            --text-label ... --text-display
+ *   spacing and rhythm    --s1 ... --s8 (4px steps, doubling toward --s8)
+ *   corner roundness      --radius-pill (buttons)
+ *   feel of motion        --ease, --duration-ui, --duration-enter, --duration-shimmer
+ *   page width            --measure
+ * Dark colours: edit the prefers-color-scheme block at the bottom.
+ * Media query widths cannot use variables; they live in globals.css.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* colour (light) */
+  --bg: #f6f7f4;
+  --ink: #151413;
+  --muted: #5c5b57;
+  --line: #c8c8c4;
+  --accent: #1d4f8c;
+  --focus: #1d4f8c;
+
+  /* fonts */
+  --font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --font-body: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-label: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* font sizes and text rhythm */
+  --text-label: 0.75rem;
+  --text-small: 0.875rem;
+  --text-body: 1rem;
+  --text-title: 1.5rem;
+  --text-display: clamp(2rem, 6vw, 3.25rem);
+  --leading-body: 1.5;
+  --leading-heading: 1.15;
+  --tracking-display: -0.01em;
+  --tracking-label: 0.14em;
+  --weight-normal: 400;
+  --weight-strong: 600;
+  --opacity-muted: 0.6;
+
+  /* spacing */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+  --measure: 72ch;
+  --rank-col: 2.5rem;
+  --skeleton-height: 7rem;
+  --tap-target: 44px;
+  --link-offset: 3px;
+
+  /* lines and radii */
+  --border-width: 1px;
+  --focus-width: 2px;
+  --radius-pill: 99px;
+  --shimmer-tint: 40%;
+
+  /* motion */
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-ui: 200ms;
+  --duration-enter: 200ms;
+  --duration-shimmer: 1.6s;
+  --rise-distance: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121311;
+    --ink: #f1efe9;
+    --muted: #a9a8a1;
+    --line: #3a3b37;
+    --accent: #8fb6ec;
+    --focus: #8fb6ec;
+  }
+}
