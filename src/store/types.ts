@@ -86,7 +86,6 @@ export type Store = {
   saveLoginToken(tokenHash: string, email: string, expiresAt: Date): Promise<void>;
   /** Use a login token once. Returns the email it was made for, or undefined if unknown, used or expired. */
   consumeLoginToken(tokenHash: string): Promise<string | undefined>;
-  /** Sign-in links for an address that have not expired yet (used or not). */
   saveSession(tokenHash: string, readerId: string, expiresAt: Date): Promise<void>;
   /** The reader for a live session. */
   getSessionReader(tokenHash: string): Promise<Reader | undefined>;

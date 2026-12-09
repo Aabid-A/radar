@@ -1,5 +1,5 @@
 import { normalizeEmail } from "@/auth/email-address";
-import { underCap } from "@/auth/rate-cap";
+import { underCap } from "@/store/rate-cap";
 import { WAITLIST_CONFIG } from "@/config/industries";
 import type { Store } from "@/store/types";
 

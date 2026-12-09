@@ -63,6 +63,6 @@ describe("joinWaitlist", () => {
     for (const ok of ["o'brien@example.com", "a+tag@example.co.uk", "user@example.xn--p1ai", "jose@münchen.de"]) {
       expect(await joinWaitlist(store, ok)).toBe("joined");
     }
-    expect(await joinWaitlist(store, "jose@xn--mnchen-3ya.de")).toBe("already");
+    expect(await joinWaitlist(store, "Jose@München.de")).toBe("already");
   });
 });

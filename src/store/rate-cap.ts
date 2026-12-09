@@ -1,4 +1,4 @@
-import type { Store } from "@/store/types";
+import type { Store } from "./types";
 
 /**
  * True while `scope` has had fewer than `max` attempts in the current fixed window of `windowMs`.

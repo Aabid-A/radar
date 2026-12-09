@@ -3,7 +3,7 @@ import type { EmailSender } from "@/email/send";
 import type { Reader, Store } from "@/store/types";
 import { timingSafeEqual } from "node:crypto";
 import { normalizeEmail } from "./email-address";
-import { underCap } from "./rate-cap";
+import { underCap } from "@/store/rate-cap";
 import { hashToken, newToken } from "./tokens";
 
 const safeEqual = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
