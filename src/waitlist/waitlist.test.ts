@@ -42,6 +42,9 @@ describe("joinWaitlist", () => {
     await joinWaitlist(store, "ada@example.com");
     expect(await joinWaitlist(store, "ａｄａ@example.com")).toBe("already");
     expect(await joinWaitlist(store, "a\u200Bda@example.com")).toBe("already");
+    for (const hidden of ["\u00AD", "\uFE0F", "\u034F"]) {
+      expect(await joinWaitlist(store, `ada@exam${hidden}ple.com`)).toBe("already");
+    }
   });
 
   it("asks people to wait once the list grows too fast", async () => {
