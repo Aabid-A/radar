@@ -1,7 +1,7 @@
 import type { Db } from "./types";
 
-// Loaded at runtime: neither Vite nor Next's bundler knows the `node:sqlite` builtin.
-const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+// Loaded as a builtin at runtime: neither Vite nor the Next.js bundler resolves `node:sqlite`.
+const { DatabaseSync } = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
 
 /** `path` is a file path or ":memory:". */
 export function openSqlite(path: string): Db {

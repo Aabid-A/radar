@@ -16,6 +16,8 @@
     "eval": "tsx --tsconfig tsconfig.json src/jobs/run-eval.ts",
     "eval:sample": "tsx --tsconfig tsconfig.json src/jobs/run-eval-sample.ts",
     "import:arxiv": "tsx --tsconfig tsconfig.json src/jobs/run-import-arxiv.ts",
+    "judge:papers": "tsx --tsconfig tsconfig.json src/jobs/run-judge-papers.ts",
+    "publish:briefings": "tsx --tsconfig tsconfig.json src/jobs/run-publish-briefings.ts",
     "enrich:papers": "tsx --tsconfig tsconfig.json src/jobs/run-enrich-papers.ts"
   },
   "dependencies": {

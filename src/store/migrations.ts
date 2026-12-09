@@ -46,4 +46,31 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
       created_at TEXT NOT NULL
     )`,
   },
+  {
+    id: 5,
+    sql: `CREATE TABLE paper_scores (
+      paper_id TEXT PRIMARY KEY REFERENCES papers (id),
+      opportunity INTEGER NOT NULL,
+      opportunity_reason TEXT NOT NULL,
+      commercial INTEGER NOT NULL,
+      commercial_reason TEXT NOT NULL,
+      difficulty INTEGER NOT NULL,
+      difficulty_reason TEXT NOT NULL,
+      barriers INTEGER NOT NULL,
+      barriers_reason TEXT NOT NULL,
+      judged_at TEXT NOT NULL
+    )`,
+  },
+  {
+    id: 6,
+    // One row per published briefing. `items` is a frozen JSON snapshot, so later
+    // re-scoring or new enrichment never changes a briefing that was published.
+    sql: `CREATE TABLE briefings (
+      industry TEXT NOT NULL,
+      week TEXT NOT NULL,
+      items TEXT NOT NULL,
+      published_at TEXT NOT NULL,
+      PRIMARY KEY (industry, week)
+    )`,
+  },
 ];

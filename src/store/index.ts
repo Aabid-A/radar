@@ -3,7 +3,7 @@ import type { Paper } from "@/sources/arxiv/types";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import type { Db, Enrichment, Store } from "./types";
+import type { Briefing, Db, Enrichment, Item, Judged, RankedItem, Store } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -120,6 +120,74 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
         repos: repos.map((r) => ({ fullName: String(r.full_name), stars: Number(r.stars), pushedAt: String(r.pushed_at) })),
         attempts: Number(row.attempts),
       };
+    },
+
+    async saveScores(paperId, j) {
+      await db.run("DELETE FROM paper_scores WHERE paper_id = ?", [paperId]);
+      await db.run(
+        `INSERT INTO paper_scores (paper_id, opportunity, opportunity_reason, commercial, commercial_reason,
+           difficulty, difficulty_reason, barriers, barriers_reason, judged_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [paperId, j.opportunity, j.opportunityReason, j.commercial, j.commercialReason, j.difficulty, j.difficultyReason, j.barriers, j.barriersReason, now().toISOString()],
+      );
+    },
+
+    async listPapersToJudge(limit) {
+      const rows = await db.query(
+        `SELECT p.* FROM papers p LEFT JOIN paper_scores s ON s.paper_id = p.id
+         WHERE s.paper_id IS NULL ORDER BY p.published_at DESC, p.id LIMIT ?`,
+        [limit],
+      );
+      return rows.map(toPaper);
+    },
+
+    async listItems() {
+      const rows = await db.query(
+        `SELECT p.*, s.opportunity, s.opportunity_reason, s.commercial, s.commercial_reason, s.difficulty,
+           s.difficulty_reason, s.barriers, s.barriers_reason, e.citation_count
+         FROM papers p JOIN paper_scores s ON s.paper_id = p.id
+         LEFT JOIN paper_enrichment e ON e.paper_id = p.id
+         ORDER BY p.published_at DESC, p.id`,
+      );
+      const items: Item[] = [];
+      for (const r of rows) {
+        const paper = toPaper(r);
+        const repos = await db.query("SELECT * FROM paper_repos WHERE paper_id = ? ORDER BY stars DESC, full_name", [paper.id]);
+        const judged: Judged = {
+          opportunity: Number(r.opportunity),
+          opportunityReason: String(r.opportunity_reason),
+          commercial: Number(r.commercial),
+          commercialReason: String(r.commercial_reason),
+          difficulty: Number(r.difficulty),
+          difficultyReason: String(r.difficulty_reason),
+          barriers: Number(r.barriers),
+          barriersReason: String(r.barriers_reason),
+        };
+        items.push({
+          paper,
+          judged,
+          citationCount: r.citation_count === null ? null : Number(r.citation_count),
+          repos: repos.map((x) => ({ fullName: String(x.full_name), stars: Number(x.stars), pushedAt: String(x.pushed_at) })),
+        });
+      }
+      return items;
+    },
+
+    async publishBriefing(industry, week, items: RankedItem[]) {
+      const added = await db.run(
+        "INSERT INTO briefings (industry, week, items, published_at) VALUES (?, ?, ?, ?) ON CONFLICT (industry, week) DO NOTHING",
+        [industry, week, JSON.stringify(items), now().toISOString()],
+      );
+      return added > 0;
+    },
+
+    async getBriefing(industry, week): Promise<Briefing | undefined> {
+      const [r] = await db.query("SELECT * FROM briefings WHERE industry = ? AND week = ?", [industry, week]);
+      if (!r) return undefined;
+      return { industry, week, items: JSON.parse(String(r.items)) as RankedItem[], publishedAt: String(r.published_at) };
+    },
+
+    async listBriefingWeeks(industry) {
+      return (await db.query("SELECT week FROM briefings WHERE industry = ? ORDER BY week DESC", [industry])).map((r) => String(r.week));
     },
 
     async getReadingPath(paperId) {

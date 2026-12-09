@@ -1,0 +1,47 @@
+import { INDUSTRIES, RANK_CONFIG, type Industry } from "@/config/industries";
+import type { Item, RankedItem } from "@/store/types";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The briefing week a date falls in, named by its Monday (UTC): "2026-12-07". */
+export function weekOf(date: Date): string {
+  const day = (date.getUTCDay() + 6) % 7; // Monday = 0
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - day)).toISOString().slice(0, 10);
+}
+
+export const isWeek = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && weekOf(new Date(`${s}T00:00:00Z`)) === s;
+
+/** The week before the one `date` falls in: the week that just ended. */
+export const previousWeek = (date: Date): string => weekOf(new Date(date.getTime() - 7 * DAY_MS));
+
+export const isIndustry = (s: string): s is Industry => Object.hasOwn(INDUSTRIES, s);
+
+export function combinedScore(j: Item["judged"]): number {
+  const w = RANK_CONFIG.weights;
+  return w.opportunity * j.opportunity + w.commercial * j.commercial + w.difficulty * j.difficulty + w.barriers * j.barriers;
+}
+
+/** The items of one industry published in one week. */
+export function itemsFor(items: Item[], industry: Industry, week: string): Item[] {
+  const start = Date.parse(`${week}T00:00:00Z`);
+  const cats: readonly string[] = INDUSTRIES[industry];
+  return items.filter((i) => {
+    const t = Date.parse(i.paper.publishedAt);
+    return t >= start && t < start + 7 * DAY_MS && i.paper.categories.some((c) => cats.includes(c));
+  });
+}
+
+/** Top items by combined score. Ties: more citations, then newer, then id, so the order is stable. */
+export function rankItems(items: Item[], size: number = RANK_CONFIG.briefingSize): RankedItem[] {
+  return items
+    .map((i) => ({ ...i, combined: combinedScore(i.judged) }))
+    .sort(
+      (a, b) =>
+        b.combined - a.combined ||
+        (b.citationCount ?? 0) - (a.citationCount ?? 0) ||
+        b.paper.publishedAt.localeCompare(a.paper.publishedAt) ||
+        a.paper.id.localeCompare(b.paper.id),
+    )
+    .slice(0, Math.max(0, size))
+    .map((i, n) => ({ ...i, rank: n + 1 }));
+}

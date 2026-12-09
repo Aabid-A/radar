@@ -8,6 +8,14 @@ export const INDUSTRIES = {
 
 export type Industry = keyof typeof INDUSTRIES;
 
+/** How each industry is named on the site. */
+export const INDUSTRY_LABELS: Record<Industry, string> = {
+  robotics: "Robotics",
+  fintech: "Fintech",
+  healthcare: "Healthcare",
+  "ai-tools": "AI tools",
+};
+
 export const IMPORT_CONFIG = {
   /** Newest papers requested per category per run. */
   maxResultsPerCategory: 100,
@@ -46,6 +54,13 @@ export const JUDGE_CONFIG = {
   backoffBaseMs: 15000,
   /** Gemini free tier allows about 10 requests per minute. */
   minRequestIntervalMs: 7000,
+} as const;
+
+export const RANK_CONFIG = {
+  /** Items in one weekly briefing. */
+  briefingSize: 10,
+  /** Combined score = sum of weight x score. Opportunity leads; difficulty and barriers count against. */
+  weights: { opportunity: 3, commercial: 2, difficulty: -1, barriers: -1 },
 } as const;
 
 export const LEARN_CONFIG = {
