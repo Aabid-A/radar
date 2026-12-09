@@ -6,6 +6,7 @@ export const metadata = { title: "Join the Radar waitlist" };
 
 export default async function WaitlistPage({ searchParams }: { searchParams: Promise<{ joined?: string; error?: string }> }) {
   const { joined, error } = await searchParams;
+  const message = errorMessage(error);
   return (
     <main>
       <p className="label">
@@ -17,7 +18,7 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
         <p role="status">You are on the list. When Radar opens we send one email with a sign-in link. Until then we send nothing else.</p>
       ) : (
         <>
-          {errorMessage(error) && <p role="alert">{errorMessage(error)}</p>}
+          {message && <p role="alert">{message}</p>}
           <form action={joinWaitlistAction} className="stack">
             <label htmlFor="email">Email</label>
             <input id="email" name="email" type="email" required autoComplete="email" />

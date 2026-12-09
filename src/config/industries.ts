@@ -93,5 +93,5 @@ export const AUTH_CONFIG = {
   /** Ties a sign-in link to the browser that asked for it, so only that browser's anonymous feedback moves. */
   loginBindCookie: "radar_login",
   /** Sign-in emails per address while earlier links are still live; more requests send nothing. */
-  maxLiveLinksPerEmail: 3,
+  maxLinksPerEmail: 3,
 } as const;

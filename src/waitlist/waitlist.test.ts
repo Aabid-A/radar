@@ -51,4 +51,18 @@ describe("joinWaitlist", () => {
     const later = new Date(Date.now() + WAITLIST_CONFIG.windowMs + 1000);
     expect(await joinWaitlist(store, "late@example.com", later)).toBe("joined");
   });
+
+  it("holds the cap when joins arrive at the same time", async () => {
+    const store = await freshStore();
+    const results = await Promise.all(Array.from({ length: 60 }, (_, i) => joinWaitlist(store, `p${i}@example.com`)));
+    expect(results.filter((r) => r === "joined")).toHaveLength(WAITLIST_CONFIG.maxJoinsPerWindow);
+  });
+
+  it("accepts every valid address an existing reader may have", async () => {
+    const store = await freshStore();
+    for (const ok of ["o'brien@example.com", "a+tag@example.co.uk", "user@example.xn--p1ai", "jose@münchen.de"]) {
+      expect(await joinWaitlist(store, ok)).toBe("joined");
+    }
+    expect(await joinWaitlist(store, "jose@xn--mnchen-3ya.de")).toBe("already");
+  });
 });

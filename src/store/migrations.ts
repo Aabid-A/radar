@@ -156,4 +156,14 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
     id: 17,
     sql: `CREATE UNIQUE INDEX feedback_anon_thumb ON feedback (anon_id, paper_id) WHERE anon_id IS NOT NULL AND kind IN ('thumbs_up', 'thumbs_down')`,
   },
+  {
+    id: 18,
+    // Attempt counters for rate caps, one row per key and time window. Incremented in one
+    // statement so concurrent requests can't all read the same count.
+    sql: `CREATE TABLE rate_counts (
+      key TEXT PRIMARY KEY,
+      n INTEGER NOT NULL,
+      expires_at TEXT NOT NULL
+    )`,
+  },
 ];

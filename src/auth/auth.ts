@@ -3,10 +3,10 @@ import type { EmailSender } from "@/email/send";
 import type { Reader, Store } from "@/store/types";
 import { timingSafeEqual } from "node:crypto";
 import { normalizeEmail } from "./email-address";
+import { underCap } from "./rate-cap";
 import { hashToken, newToken } from "./tokens";
 
 const safeEqual = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-
 
 type Deps = { store: Store; secret: string; now?: () => Date };
 
@@ -16,12 +16,12 @@ export const loginBinding = (token: string, secret: string): string => hashToken
 /**
  * Email a one-time sign-in link. Same outcome whether or not the address is known.
  * Returns the browser binding for the link, or undefined when nothing was sent because
- * the address already has `maxLiveLinksPerEmail` live links (stops inbox flooding).
+ * the address has already had `maxLinksPerEmail` links in this link-lifetime window (stops inbox flooding).
  */
 export async function requestLogin(deps: Deps & { send: EmailSender; baseUrl: string }, rawEmail: string): Promise<string | undefined> {
   const email = normalizeEmail(rawEmail);
-  if ((await deps.store.countLiveLoginTokens(email)) >= AUTH_CONFIG.maxLiveLinksPerEmail) return undefined;
   const now = deps.now?.() ?? new Date();
+  if (!(await underCap(deps.store, `login:${email}`, AUTH_CONFIG.maxLinksPerEmail, AUTH_CONFIG.loginLinkTtlMs, now))) return undefined;
   const token = newToken();
   await deps.store.saveLoginToken(hashToken(token, deps.secret), email, new Date(now.getTime() + AUTH_CONFIG.loginLinkTtlMs));
   const link = `${deps.baseUrl}/account/verify?token=${token}`;

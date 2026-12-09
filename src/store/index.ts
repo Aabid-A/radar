@@ -236,8 +236,12 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return added > 0;
     },
 
-    async countWaitlistSince(since) {
-      const [row] = await db.query("SELECT COUNT(*) AS n FROM waitlist WHERE created_at > ?", [since.toISOString()]);
+    async countAttempt(key, expiresAt) {
+      await db.run("DELETE FROM rate_counts WHERE expires_at < ?", [now().toISOString()]);
+      const [row] = await db.query(
+        "INSERT INTO rate_counts (key, n, expires_at) VALUES (?, 1, ?) ON CONFLICT (key) DO UPDATE SET n = rate_counts.n + 1 RETURNING n",
+        [key, expiresAt.toISOString()],
+      );
       return Number(row?.n ?? 0);
     },
 
@@ -273,11 +277,6 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
 
     async saveLoginToken(tokenHash, email, expiresAt) {
       await db.run("INSERT INTO login_tokens (token_hash, email, expires_at) VALUES (?, ?, ?)", [tokenHash, email.trim().toLowerCase(), expiresAt.toISOString()]);
-    },
-
-    async countLiveLoginTokens(email) {
-      const [row] = await db.query("SELECT COUNT(*) AS n FROM login_tokens WHERE email = ? AND expires_at > ?", [email.trim().toLowerCase(), now().toISOString()]);
-      return Number(row?.n ?? 0);
     },
 
     async consumeLoginToken(tokenHash) {

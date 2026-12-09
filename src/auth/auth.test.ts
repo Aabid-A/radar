@@ -66,13 +66,19 @@ describe("magic link sign-in", () => {
     expect(await store.listFeedback({ anonId: "victim" })).toHaveLength(1);
   });
 
-  it("stops sending once an address has three live links", async () => {
+  it("sends at most three links per address in a link's lifetime", async () => {
     const { deps, sent, clock } = await setup();
     for (let i = 0; i < 5; i++) await requestLogin(deps, "victim@x.test");
     expect(sent).toHaveLength(3);
     clock.at = new Date("2026-12-09T10:20:00Z"); // the first links expired
     expect(await requestLogin(deps, " Victim@X.test ")).toBeDefined();
     expect(sent).toHaveLength(4);
+  });
+
+  it("holds the link cap when requests arrive at the same time", async () => {
+    const { deps, sent } = await setup();
+    await Promise.all(Array.from({ length: 20 }, () => requestLogin(deps, "victim@x.test")));
+    expect(sent).toHaveLength(3);
   });
 });
 

@@ -87,7 +87,6 @@ export type Store = {
   /** Use a login token once. Returns the email it was made for, or undefined if unknown, used or expired. */
   consumeLoginToken(tokenHash: string): Promise<string | undefined>;
   /** Sign-in links for an address that have not expired yet (used or not). */
-  countLiveLoginTokens(email: string): Promise<number>;
   saveSession(tokenHash: string, readerId: string, expiresAt: Date): Promise<void>;
   /** The reader for a live session. */
   getSessionReader(tokenHash: string): Promise<Reader | undefined>;
@@ -103,6 +102,10 @@ export type Store = {
   claimAnonymousFeedback(anonId: string, readerId: string): Promise<number>;
   /** Add an address to the waitlist (already lower-cased). Returns false if it was already there. */
   addToWaitlist(email: string): Promise<boolean>;
-  countWaitlistSince(since: Date): Promise<number>;
+  /**
+   * Count one attempt against `key` and return the attempts so far, this one included.
+   * Atomic, so concurrent callers each get a different number. The count lives until `expiresAt`.
+   */
+  countAttempt(key: string, expiresAt: Date): Promise<number>;
   close(): Promise<void>;
 };
