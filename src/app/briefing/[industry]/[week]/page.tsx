@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { INDUSTRY_LABELS } from "@/config/industries";
 import { isIndustry, isWeek } from "@/rank/rank";
 import { openStoreFromEnv } from "@/store";
+import { react } from "@/app/feedback/actions";
+import { feedbackOwner } from "@/app/feedback/owner";
 import type { RankedItem } from "@/store/types";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +16,29 @@ const AXES = [
   ["barriers", "Barriers"],
 ] as const;
 
-function ItemCard({ item }: { item: RankedItem }) {
+const REACTIONS = [
+  ["thumbs_up", "Useful"],
+  ["thumbs_down", "Not useful"],
+  ["save", "Save"],
+] as const;
+
+function Reactions({ paperId, given }: { paperId: string; given: Set<string> }) {
+  return (
+    <div className="reactions">
+      {REACTIONS.map(([kind, label]) => (
+        <form key={kind} action={react}>
+          <input type="hidden" name="paper" value={paperId} />
+          <input type="hidden" name="kind" value={kind} />
+          <button type="submit" aria-pressed={given.has(`${paperId}:${kind}`)}>
+            {label}
+          </button>
+        </form>
+      ))}
+    </div>
+  );
+}
+
+function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
   const { paper, judged, repos } = item;
   return (
     <li className="item">
@@ -50,6 +74,7 @@ function ItemCard({ item }: { item: RankedItem }) {
             </div>
           ))}
         </dl>
+        <Reactions paperId={paper.id} given={given} />
       </article>
     </li>
   );
@@ -62,10 +87,13 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
   const store = openStoreFromEnv();
   let items: RankedItem[] | undefined;
   let weeks: string[];
+  const given = new Set<string>();
   try {
     await store.migrate();
     items = (await store.getBriefing(industry, week))?.items;
     weeks = await store.listBriefingWeeks(industry);
+    const owner = await feedbackOwner(store, false);
+    if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
   } finally {
     await store.close();
   }
@@ -73,7 +101,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
   return (
     <main>
       <p className="label">
-        <Link href="/">Radar</Link> / {INDUSTRY_LABELS[industry]}
+        <Link href="/">Radar</Link> / {INDUSTRY_LABELS[industry]} / <Link href="/feedback">Saved</Link>
       </p>
       <h1>Week of {week}</h1>
       <p className="lede">The best papers for {INDUSTRY_LABELS[industry]} this week, with the judge&apos;s reasons.</p>
@@ -87,7 +115,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
         </nav>
       )}
       {items ? (
-        <ol className="items">{items.map((i) => <ItemCard key={i.paper.id} item={i} />)}</ol>
+        <ol className="items">{items.map((i) => <ItemCard key={i.paper.id} item={i} given={given} />)}</ol>
       ) : (
         <div className="notice">
           <h2>No briefing for this week</h2>

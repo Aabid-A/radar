@@ -61,6 +61,8 @@ export const RANK_CONFIG = {
   briefingSize: 10,
   /** Combined score = sum of weight x score. Opportunity leads; difficulty and barriers count against. */
   weights: { opportunity: 3, commercial: 2, difficulty: -1, barriers: -1 },
+  /** Added to the combined score for each net thumb (thumbs up minus thumbs down) an item has had from readers. 0 turns feedback off. */
+  feedbackWeight: 0.5,
 } as const;
 
 export const LEARN_CONFIG = {
@@ -73,4 +75,13 @@ export const LEARN_CONFIG = {
   maxCandidates: 25,
   /** Items listed on /learn: the newest papers that have citation data. */
   indexSize: 30,
+} as const;
+
+export const AUTH_CONFIG = {
+  /** A magic link works once, for this long. */
+  loginLinkTtlMs: 15 * 60 * 1000,
+  sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
+  sessionCookie: "radar_session",
+  /** Browser id for feedback given before sign-in. */
+  anonCookie: "radar_anon",
 } as const;

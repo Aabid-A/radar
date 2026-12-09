@@ -216,3 +216,77 @@ button:focus-visible {
 .path summary {
   cursor: pointer;
 }
+
+.stack {
+  display: grid;
+  gap: var(--s3);
+  max-width: 24rem;
+  margin-top: var(--s5);
+}
+
+input[type="email"] {
+  font: inherit;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.choice {
+  display: block;
+  padding: var(--s2) 0;
+}
+
+.reactions {
+  display: flex;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+
+.reactions button,
+.saved button {
+  font: inherit;
+  font-size: var(--text-small);
+  padding: var(--s1) var(--s3);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.reactions button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.reactions button:focus-visible,
+.saved button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.saved {
+  list-style: none;
+  padding: 0;
+}
+
+.saved li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s4);
+  align-items: center;
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--line);
+}
