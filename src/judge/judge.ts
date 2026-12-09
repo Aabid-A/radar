@@ -1,10 +1,17 @@
 import { readFileSync } from "node:fs";
 import { JUDGE_CONFIG } from "@/config/industries";
-import type { Judged } from "@/store/types";
 import type { ModelAdapter } from "./model";
 
-export type { Judged };
-
+export type Judged = {
+  opportunity: number;
+  opportunityReason: string;
+  commercial: number;
+  commercialReason: string;
+  difficulty: number;
+  difficultyReason: string;
+  barriers: number;
+  barriersReason: string;
+};
 
 export type JudgeInput = { id: string; title: string; abstract: string };
 

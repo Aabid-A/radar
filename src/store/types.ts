@@ -3,7 +3,10 @@ import type { LinkedRepo } from "@/sources/github/client";
 import type { ReadingPath } from "@/learn/types";
 import type { Citations } from "@/sources/openalex/client";
 
-/** The judge's four scores (1-5), each with a reason. Lives here so the store needn't import the judge. */
+/**
+ * The judge's four scores (1-5), each with a reason. Kept here so the store needn't import the judge.
+ * src/judge/judge.ts still declares the same type; see the follow-up issue to make it import this one.
+ */
 export type Judged = {
   opportunity: number;
   opportunityReason: string;
