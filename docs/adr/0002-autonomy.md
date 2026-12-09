@@ -14,8 +14,9 @@ make rankings worse while every unit test still passes.
 `factory-dispatch` labels the next unblocked issues `agent` (when a PR merges,
 an issue closes, a worker frees its slot, and hourly so the loop restarts after
 usage limits reset). `factory-worker` runs one Claude Code agent per issue in
-GitHub Actions; it follows `AGENTS.md`, opens a PR and turns on auto-merge when
-the merge policy says the PR is safe. Commits are authored as the owner with a
+GitHub Actions; it follows `AGENTS.md`, opens a PR and merges it (auto-merge,
+or a direct squash merge if the PR is already green) when the merge policy
+allows. Commits are authored as the owner with a
 Claude co-author line. A daily `digest` workflow keeps one pinned "Factory
 digest" issue up to date, so the owner reads one page instead of the board.
 
@@ -35,16 +36,30 @@ loose (lets real regressions through). Top-5 overlap is reported but not
 gated. So judge changes can merge without the owner, but not if they make the
 judge worse. The gate's settings come from main's `evals/config.json`, so a PR
 can't loosen its own gate. Until `github/setup.sh`'s ruleset includes it, the `eval` job is advisory
-and the merge policy makes agents check it before turning on auto-merge.
+and the merge policy makes agents check it before merging.
 
 ## What still needs the owner
 
 - Merging any PR that touches a CODEOWNERS path (the factory loop, its gates,
   checks, hooks and agent instructions).
-- `human-verified` issues, used only for: rating the eval set, approving the
-  look of a new page, and anything needing accounts or credentials.
+- Checking `human-verified` issues, used only for: rating the eval set,
+  approving the look of a new page, and anything needing accounts or
+  credentials. Their PRs merge like any other (`Refs`, not `Closes`); the
+  issue stays open until the owner has checked.
 - Issues labelled `needs-human` or `parked`, listed in the Factory digest.
 - Secrets, repository variables, the ruleset, and turning the loop on or off.
+
+## Update (2026-12-09): agents merge
+
+At first agents could only turn on auto-merge, and parked anything
+`human-verified` or a one-way door. In practice the owner merged without
+reading the branches, so those stops added delay and no safety. Two of the
+first four parked PRs were gaps (GitHub refuses auto-merge on an already-green
+PR; a PR parked on an API quota was never unparked). Now agents merge every PR
+whose checks, eval gate and review pass, merging directly when auto-merge is
+refused. Only changes to the factory's own rules (CODEOWNERS paths) wait for
+the owner, because an agent that can loosen its own gates and then merge
+through them has no brake.
 
 ## Consequences
 

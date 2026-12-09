@@ -86,8 +86,8 @@ open PR with `needs-review`.
 - Keep a short ledger: issue, worker, branch, PR, state.
 - When a PR opens, run `review-loop` on it **from a context that is not the
   worker**: a separate reviewer, not the one that wrote it.
-  When it passes, apply the merge policy (`ship` step 8): auto-merge if safe,
-  otherwise label the issue `parked` with the reason.
+  When it passes, apply the merge policy (`ship` step 8): merge it, or park
+  it if it touches a CODEOWNERS path.
 - If a worker is stuck or widens scope, stop it, comment on the issue, and put
   the label back to `ready` or `blocked`.
 - When the batch is done, run `board.py` again: merged work may unblock more.
@@ -99,7 +99,7 @@ Then suggest the next batch. Run `retro` if a worker went wrong.
 
 ## Never
 
-- Merge by hand, or auto-merge a PR the merge policy parks.
+- Merge a PR the merge policy parks, or bypass the ruleset.
 - Launch workers without the user's yes for that batch.
 - Give two workers overlapping files.
 - Hand a worker the whole conversation; give it the packet.

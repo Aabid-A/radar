@@ -92,20 +92,32 @@ Run `/unslop` over commit messages, PR text and docs before posting them.
 
 ## Merge policy
 
-Agents never merge by hand. When a PR is **safe**, the agent turns on GitHub
-auto-merge (`gh pr merge <n> --auto --squash`) and GitHub merges it once the
-ruleset is satisfied. Safe means all of:
+Agents merge their own PRs, except changes to the factory's rules. The owner
+doesn't read most branches, so a human click adds delay, not safety. The
+safety is in the checks, the eval gate and the review. An agent merges a PR
+when all of these hold on the final commit:
 - `/review-loop` passed, with no open bug findings;
-- the PR's merge danger is a two-way door;
-- the issue is not labelled `human-verified`;
-- the diff touches no path listed in `.github/CODEOWNERS`;
-- if the diff touches `src/judge/` or `evals/`, the `eval` job passed on the
-  final commit. The ruleset doesn't require it yet (it is advisory), so check
-  it yourself before turning on auto-merge.
+- the ruleset's checks (`checks`, `pr-hygiene`) passed;
+- if the diff touches `src/judge/` or `evals/`, the `eval` job passed. The
+  ruleset doesn't require it (it is advisory), so check it yourself;
+- the diff touches no path listed in `.github/CODEOWNERS` (the factory's
+  rules: its workflows, gates, checks, hooks and agent instructions).
 
-Anything else is **parked**: label the issue `parked`, say why in a PR comment,
-and leave the merge to the user. If "Auto-merge" in Conventions is `off`, park
-every PR.
+How: turn on auto-merge (`gh pr merge <n> --auto --squash`) so GitHub merges
+once the checks pass. If GitHub refuses because the PR is already mergeable
+("clean status"), merge it directly: `gh pr merge <n> --squash`, or in a cloud
+session `gh api -X PUT repos/{owner}/{repo}/pulls/<n>/merge -f merge_method=squash`.
+Never bypass the ruleset (no admin merges, no disabling checks).
+
+- `human-verified` issues: merge as usual. The PR says `Refs #<n>`, so the
+  issue stays open until the owner has checked the result.
+- A PR that touches a CODEOWNERS path is **parked**: label the issue
+  `parked`, say why in a PR comment, and leave the merge to the owner.
+- A PR stuck on something outside the code (an API quota, a missing secret)
+  is `needs-human`, not parked. Whoever re-runs it after the fix applies this
+  policy again and merges it if it passes.
+
+If "Auto-merge" in Conventions is `off`, park every PR.
 
 ## Rules and what enforces them
 
@@ -116,7 +128,7 @@ gets fixed at a higher level (structure, types, a check, a test).
 |---|---|
 | No commits or pushes to `main` | GitHub ruleset, `.githooks/`, guardrail hook |
 | Checks pass before merge | GitHub ruleset (required `checks`), `pre-push` hook |
-| Only safe PRs merge without the user | merge policy, applied by `/ship` (review) |
+| Factory-rule changes (CODEOWNERS paths) merge only by the owner | merge policy, applied by `/ship` (review) |
 | Judge prompt changes merge only through the eval gate | `eval` workflow (advisory), merge policy |
 | Commits authored as the owner with a Claude co-author line | `factory-worker` git config and commit-msg hook; review elsewhere |
 | LLM output validated against a schema; no API keys stored or logged | review (`CODING_STANDARDS.md`) |
@@ -162,7 +174,7 @@ and ask before it removes comments or tests.
   commit message ends with a `Co-Authored-By: Claude ...` line.
 - Branch prefix: `agent/`
 - Review gate: A (two-axis review). See `skills/review-loop/SKILL.md`.
-- Auto-merge: on   <!-- on | off; see Merge policy -->
+- Auto-merge: on   <!-- on: agents merge per Merge policy | off: park every PR -->
 - GitHub ruleset: applied ("factory: protect main", required checks `checks`
   and `pr-hygiene`; squash, auto-merge and delete-branch-on-merge on).
 - Eval gate: `.github/workflows/eval.yml`, job `eval`, advisory (not in the
