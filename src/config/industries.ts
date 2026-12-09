@@ -74,3 +74,12 @@ export const LEARN_CONFIG = {
   /** Items listed on /learn: the newest papers that have citation data. */
   indexSize: 30,
 } as const;
+
+export const AUTH_CONFIG = {
+  /** A magic link works once, for this long. */
+  loginLinkTtlMs: 15 * 60 * 1000,
+  sessionTtlMs: 30 * 24 * 60 * 60 * 1000,
+  sessionCookie: "radar_session",
+  /** Browser id for feedback given before sign-in. */
+  anonCookie: "radar_anon",
+} as const;

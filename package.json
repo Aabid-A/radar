@@ -18,6 +18,7 @@
     "import:arxiv": "tsx --tsconfig tsconfig.json src/jobs/run-import-arxiv.ts",
     "judge:papers": "tsx --tsconfig tsconfig.json src/jobs/run-judge-papers.ts",
     "publish:briefings": "tsx --tsconfig tsconfig.json src/jobs/run-publish-briefings.ts",
+    "send:monday": "tsx --tsconfig tsconfig.json src/jobs/run-send-monday-email.ts",
     "enrich:papers": "tsx --tsconfig tsconfig.json src/jobs/run-enrich-papers.ts"
   },
   "dependencies": {
