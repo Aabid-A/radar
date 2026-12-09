@@ -75,11 +75,14 @@ describe("magic link sign-in", () => {
     expect(sent).toHaveLength(4);
   });
 
-  it("signs an IDN reader stored before stricter checks into the same account", async () => {
+  it("signs IDN and punycode readers stored before stricter checks into the same account", async () => {
     const { deps, store, tokenFrom } = await setup();
     const old = await store.upsertReader("jose@münchen.de");
     await requestLogin(deps, "Jose@München.de");
     expect((await completeLogin(deps, tokenFrom()))?.reader.id).toBe(old.id);
+    const puny = await store.upsertReader("user@example.xn--p1ai");
+    await requestLogin(deps, "user@example.xn--p1ai");
+    expect((await completeLogin(deps, tokenFrom()))?.reader.id).toBe(puny.id);
   });
 
   it("holds the link cap when requests arrive at the same time", async () => {
