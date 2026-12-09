@@ -132,4 +132,12 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
     id: 13,
     sql: `CREATE UNIQUE INDEX feedback_reader_unique ON feedback (reader_id, paper_id, kind) WHERE reader_id IS NOT NULL`,
   },
+  {
+    id: 14,
+    // Early readers who asked to be told when Radar opens. One row per address.
+    sql: `CREATE TABLE waitlist (
+      email TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL
+    )`,
+  },
 ];

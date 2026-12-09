@@ -99,5 +99,7 @@ export type Store = {
   listFeedback(owner: { anonId: string } | { readerId: string }): Promise<{ paperId: string; kind: string }[]>;
   /** Move an anonymous browser's feedback to a reader. Returns how many rows moved. */
   claimAnonymousFeedback(anonId: string, readerId: string): Promise<number>;
+  /** Add an address to the waitlist (already lower-cased). Returns false if it was already there. */
+  addToWaitlist(email: string): Promise<boolean>;
   close(): Promise<void>;
 };
