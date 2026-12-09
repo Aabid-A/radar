@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import type { ReadingPath } from "@/learn/types";
 import type { Paper } from "@/sources/arxiv/types";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import type { Briefing, Db, Enrichment, Item, Judged, RankedItem, Store } from "./types";
+import type { Briefing, Db, Enrichment, Item, Judged, RankedItem, Reader, Store } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -18,6 +19,15 @@ function toPaper(r: Record<string, unknown>): Paper {
     updatedAt: String(r.updated_at),
     absUrl: String(r.abs_url),
     pdfUrl: r.pdf_url === null ? null : String(r.pdf_url),
+  };
+}
+
+function toReader(r: Record<string, unknown>): Reader {
+  return {
+    id: String(r.id),
+    email: String(r.email),
+    industries: JSON.parse(String(r.industries)) as string[],
+    unsubscribed: r.unsubscribed_at !== null,
   };
 }
 
@@ -200,6 +210,99 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
         "INSERT INTO reading_paths (paper_id, steps, created_at) VALUES (?, ?, ?) ON CONFLICT (paper_id) DO NOTHING",
         [paperId, JSON.stringify(path), now().toISOString()],
       );
+    },
+
+    async upsertReader(email) {
+      const clean = email.trim().toLowerCase();
+      await db.run("INSERT INTO readers (id, email, industries, created_at) VALUES (?, ?, '[]', ?) ON CONFLICT (email) DO NOTHING", [
+        randomUUID(),
+        clean,
+        now().toISOString(),
+      ]);
+      const [row] = await db.query("SELECT * FROM readers WHERE email = ?", [clean]);
+      return toReader(row!);
+    },
+
+    async getReader(id) {
+      const [row] = await db.query("SELECT * FROM readers WHERE id = ?", [id]);
+      return row ? toReader(row) : undefined;
+    },
+
+    async setIndustries(readerId, industries) {
+      await db.run("UPDATE readers SET industries = ?, unsubscribed_at = NULL WHERE id = ?", [JSON.stringify([...new Set(industries)]), readerId]);
+    },
+
+    async unsubscribe(readerId) {
+      await db.run("UPDATE readers SET unsubscribed_at = ? WHERE id = ?", [now().toISOString(), readerId]);
+    },
+
+    async listReadersToEmail(week) {
+      const rows = await db.query(
+        `SELECT r.* FROM readers r LEFT JOIN email_sends s ON s.reader_id = r.id AND s.week = ?
+         WHERE r.unsubscribed_at IS NULL AND r.industries <> '[]' AND s.reader_id IS NULL ORDER BY r.created_at, r.id`,
+        [week],
+      );
+      return rows.map(toReader);
+    },
+
+    async markEmailed(readerId, week) {
+      await db.run("INSERT INTO email_sends (reader_id, week, sent_at) VALUES (?, ?, ?) ON CONFLICT (reader_id, week) DO NOTHING", [
+        readerId,
+        week,
+        now().toISOString(),
+      ]);
+    },
+
+    async saveLoginToken(tokenHash, email, expiresAt) {
+      await db.run("INSERT INTO login_tokens (token_hash, email, expires_at) VALUES (?, ?, ?)", [tokenHash, email.trim().toLowerCase(), expiresAt.toISOString()]);
+    },
+
+    async consumeLoginToken(tokenHash) {
+      const used = await db.run("UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?", [
+        now().toISOString(),
+        tokenHash,
+        now().toISOString(),
+      ]);
+      if (used === 0) return undefined;
+      const [row] = await db.query("SELECT email FROM login_tokens WHERE token_hash = ?", [tokenHash]);
+      return row ? String(row.email) : undefined;
+    },
+
+    async saveSession(tokenHash, readerId, expiresAt) {
+      await db.run("INSERT INTO sessions (token_hash, reader_id, expires_at) VALUES (?, ?, ?)", [tokenHash, readerId, expiresAt.toISOString()]);
+    },
+
+    async getSessionReader(tokenHash) {
+      const [row] = await db.query(
+        "SELECT r.* FROM sessions s JOIN readers r ON r.id = s.reader_id WHERE s.token_hash = ? AND s.expires_at > ?",
+        [tokenHash, now().toISOString()],
+      );
+      return row ? toReader(row) : undefined;
+    },
+
+    async deleteSession(tokenHash) {
+      await db.run("DELETE FROM sessions WHERE token_hash = ?", [tokenHash]);
+    },
+
+    async saveFeedback(owner, paperId, kind) {
+      const [anonId, readerId] = "anonId" in owner ? [owner.anonId, null] : [null, owner.readerId];
+      await db.run("INSERT INTO feedback (paper_id, kind, anon_id, reader_id, created_at) VALUES (?, ?, ?, ?, ?)", [
+        paperId,
+        kind,
+        anonId,
+        readerId,
+        now().toISOString(),
+      ]);
+    },
+
+    async listFeedback(owner) {
+      const [col, id] = "anonId" in owner ? ["anon_id", owner.anonId] : ["reader_id", owner.readerId];
+      const rows = await db.query(`SELECT paper_id, kind FROM feedback WHERE ${col} = ? ORDER BY created_at, paper_id, kind`, [id]);
+      return rows.map((r) => ({ paperId: String(r.paper_id), kind: String(r.kind) }));
+    },
+
+    async claimAnonymousFeedback(anonId, readerId) {
+      return db.run("UPDATE feedback SET reader_id = ?, anon_id = NULL WHERE anon_id = ?", [readerId, anonId]);
     },
 
     close: () => db.close(),

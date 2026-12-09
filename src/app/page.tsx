@@ -29,6 +29,9 @@ export default async function Home() {
           </li>
         ))}
       </ul>
+      <p>
+        <Link href="/account">Sign in to choose your industries and get the Monday email</Link>
+      </p>
     </main>
   );
 }

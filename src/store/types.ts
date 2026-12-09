@@ -38,6 +38,8 @@ export type RankedItem = Item & { rank: number; combined: number };
 
 export type Briefing = { industry: string; week: string; items: RankedItem[]; publishedAt: string };
 
+export type Reader = { id: string; email: string; industries: string[]; unsubscribed: boolean };
+
 export type Db = {
   /** Run SQL written with `?` placeholders. Returns rows for SELECTs. */
   query(sql: string, params?: unknown[]): Promise<Record<string, unknown>[]>;
@@ -70,5 +72,28 @@ export type Store = {
   /** A cached reading path for an item, if one was built. */
   getReadingPath(paperId: string): Promise<ReadingPath | undefined>;
   saveReadingPath(paperId: string, path: ReadingPath): Promise<void>;
+  /** The reader with this email, created with no industries if new. */
+  upsertReader(email: string): Promise<Reader>;
+  getReader(id: string): Promise<Reader | undefined>;
+  /** Replace a reader's industries. Choosing any industry also turns the email back on. */
+  setIndustries(readerId: string, industries: string[]): Promise<void>;
+  unsubscribe(readerId: string): Promise<void>;
+  /** Readers who should get this week's email: subscribed, with industries, not yet sent. */
+  listReadersToEmail(week: string): Promise<Reader[]>;
+  markEmailed(readerId: string, week: string): Promise<void>;
+  /** Store the hash of a login token (hash of a random token, never the token itself). */
+  saveLoginToken(tokenHash: string, email: string, expiresAt: Date): Promise<void>;
+  /** Use a login token once. Returns the email it was made for, or undefined if unknown, used or expired. */
+  consumeLoginToken(tokenHash: string): Promise<string | undefined>;
+  saveSession(tokenHash: string, readerId: string, expiresAt: Date): Promise<void>;
+  /** The reader for a live session. */
+  getSessionReader(tokenHash: string): Promise<Reader | undefined>;
+  deleteSession(tokenHash: string): Promise<void>;
+  /** Record a thumb or save for an anonymous browser (`anon`) or a reader. */
+  saveFeedback(owner: { anonId: string } | { readerId: string }, paperId: string, kind: string): Promise<void>;
+  /** Everything an owner has given. */
+  listFeedback(owner: { anonId: string } | { readerId: string }): Promise<{ paperId: string; kind: string }[]>;
+  /** Move an anonymous browser's feedback to a reader. Returns how many rows moved. */
+  claimAnonymousFeedback(anonId: string, readerId: string): Promise<number>;
   close(): Promise<void>;
 };

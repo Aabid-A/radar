@@ -73,4 +73,54 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
       PRIMARY KEY (industry, week)
     )`,
   },
+  {
+    id: 7,
+    // Readers sign in by email only; no passwords. `industries` is a JSON list.
+    sql: `CREATE TABLE readers (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      industries TEXT NOT NULL,
+      unsubscribed_at TEXT,
+      created_at TEXT NOT NULL
+    )`,
+  },
+  {
+    id: 8,
+    // Only hashes of tokens are stored, so a copy of the database cannot be used to sign in.
+    sql: `CREATE TABLE login_tokens (
+      token_hash TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used_at TEXT
+    )`,
+  },
+  {
+    id: 9,
+    sql: `CREATE TABLE sessions (
+      token_hash TEXT PRIMARY KEY,
+      reader_id TEXT NOT NULL REFERENCES readers (id),
+      expires_at TEXT NOT NULL
+    )`,
+  },
+  {
+    id: 10,
+    // A reader's thumbs and saves. Before sign-in a row belongs to an anonymous browser id;
+    // signing in moves it to the reader.
+    sql: `CREATE TABLE feedback (
+      paper_id TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      anon_id TEXT,
+      reader_id TEXT REFERENCES readers (id),
+      created_at TEXT NOT NULL
+    )`,
+  },
+  {
+    id: 11,
+    sql: `CREATE TABLE email_sends (
+      reader_id TEXT NOT NULL REFERENCES readers (id),
+      week TEXT NOT NULL,
+      sent_at TEXT NOT NULL,
+      PRIMARY KEY (reader_id, week)
+    )`,
+  },
 ];
