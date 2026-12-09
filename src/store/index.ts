@@ -231,6 +231,11 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return toReader(row!);
     },
 
+    async addToWaitlist(email) {
+      const added = await db.run("INSERT INTO waitlist (email, created_at) VALUES (?, ?) ON CONFLICT (email) DO NOTHING", [email, now().toISOString()]);
+      return added > 0;
+    },
+
     async getReader(id) {
       const [row] = await db.query("SELECT * FROM readers WHERE id = ?", [id]);
       return row ? toReader(row) : undefined;
