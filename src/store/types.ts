@@ -33,8 +33,5 @@ export type Store = {
   /** A cached reading path for an item, if one was built. */
   getReadingPath(paperId: string): Promise<ReadingPath | undefined>;
   saveReadingPath(paperId: string, path: ReadingPath): Promise<void>;
-  /** A cached reading path for an item, if one was built. */
-  getReadingPath(paperId: string): Promise<ReadingPath | undefined>;
-  saveReadingPath(paperId: string, path: ReadingPath): Promise<void>;
   close(): Promise<void>;
 };

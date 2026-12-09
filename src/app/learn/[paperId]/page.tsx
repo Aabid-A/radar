@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { geminiAdapter } from "@/judge/model";
-import { getReadingPath } from "@/learn/path";
+import { getReadingPath, ReadingPathError } from "@/learn/path";
 import { createOpenAlexClient } from "@/sources/openalex/client";
 import { openStoreFromEnv } from "@/store";
 
 export const dynamic = "force-dynamic";
 
 export default async function ReadingPathPage({ params }: { params: Promise<{ paperId: string }> }) {
-  const paperId = decodeURIComponent((await params).paperId);
+  const paperId = (await params).paperId;
   const store = openStoreFromEnv();
   try {
     await store.migrate();
@@ -17,7 +17,7 @@ export default async function ReadingPathPage({ params }: { params: Promise<{ pa
     try {
       path = await getReadingPath({ store, openAlex: createOpenAlexClient(), model: geminiAdapter(), paperId });
     } catch (e) {
-      return <Message title={paper.title}>{e instanceof Error ? e.message : "Could not build the reading path."}</Message>;
+      return <Message title={paper.title}>{e instanceof ReadingPathError ? e.message : "Could not build the reading path. Try again later."}</Message>;
     }
     return (
       <main>
@@ -28,8 +28,8 @@ export default async function ReadingPathPage({ params }: { params: Promise<{ pa
             <li key={s.paperId}>
               <h2>{s.title} <span className="muted">({s.year})</span></h2>
               <p>{s.summary}</p>
-              {s.questions.map((q) => (
-                <details key={q.question}>
+              {s.questions.map((q, i) => (
+                <details key={i}>
                   <summary>{q.question}</summary>
                   <p>{q.answer}</p>
                 </details>

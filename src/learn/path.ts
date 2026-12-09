@@ -16,13 +16,15 @@ export function selectPathPapers(candidates: GraphPaper[], max: number = LEARN_C
 }
 
 export function buildStepPrompt(target: string, paper: GraphPaper): string {
-  // replacer functions, so "$&" in an abstract is not read as a pattern
-  return promptFile("step.md")
-    .replace("{{target}}", () => target)
-    .replace("{{min}}", String(LEARN_CONFIG.minQuestions))
-    .replace("{{max}}", String(LEARN_CONFIG.maxQuestions))
-    .replace("{{title}}", () => paper.title)
-    .replace("{{abstract}}", () => paper.abstract);
+  // one pass, so text filled in for one placeholder is never scanned for the others
+  const values: Record<string, string> = {
+    target,
+    min: String(LEARN_CONFIG.minQuestions),
+    max: String(LEARN_CONFIG.maxQuestions),
+    title: paper.title,
+    abstract: paper.abstract,
+  };
+  return promptFile("step.md").replace(/\{\{(\w+)\}\}/g, (m, key: string) => values[key] ?? m);
 }
 
 /** Check the model's reply against the schema. Anything else is an error, never stored. */

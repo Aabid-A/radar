@@ -59,7 +59,7 @@ export function createOpenAlexClient(deps: OpenAlexDeps = {}) {
         citing: citing.map((w) => shortId(w.id)),
       };
     },
-    /** Title, abstract, year and citation count for OpenAlex work ids. Works without an abstract are left out. */
+    /** Title, abstract, year and citation count for OpenAlex work ids. Works without an abstract or year are left out. */
     async fetchWorks(ids: string[]): Promise<GraphPaper[]> {
       if (ids.length === 0) return [];
       const params = new URLSearchParams({
@@ -73,13 +73,14 @@ export function createOpenAlexClient(deps: OpenAlexDeps = {}) {
         : [];
       return results.flatMap((w) => {
         const abstract = abstractFromIndex(w.abstract_inverted_index as Record<string, number[]> | null);
-        if (!abstract || typeof w.title !== "string") return [];
+        const year = Number(w.publication_year);
+        if (!abstract || typeof w.title !== "string" || !Number.isInteger(year) || year <= 0) return [];
         return [
           {
             id: shortId(String(w.id)),
             title: w.title,
             abstract,
-            year: Number(w.publication_year ?? 0),
+            year,
             citationCount: Number(w.cited_by_count ?? 0),
           },
         ];

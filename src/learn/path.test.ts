@@ -82,3 +82,8 @@ describe("getReadingPath", () => {
     expect(model.generateJson).not.toHaveBeenCalled();
   });
 });
+
+it("does not expand placeholders found in a title", () => {
+  const p = buildStepPrompt("On {{abstract}} models", g("W1", 2012, 1));
+  expect(p).toContain("On {{abstract}} models");
+});
