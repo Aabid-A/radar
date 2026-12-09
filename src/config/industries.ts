@@ -62,3 +62,15 @@ export const RANK_CONFIG = {
   /** Combined score = sum of weight x score. Opportunity leads; difficulty and barriers count against. */
   weights: { opportunity: 3, commercial: 2, difficulty: -1, barriers: -1 },
 } as const;
+
+export const LEARN_CONFIG = {
+  /** Papers in one reading path. */
+  maxPathPapers: 5,
+  /** Check questions asked per step: the model must give between these two numbers. */
+  minQuestions: 2,
+  maxQuestions: 3,
+  /** Cited papers looked up per request, from the citation graph. */
+  maxCandidates: 25,
+  /** Items listed on /learn: the newest papers that have citation data. */
+  indexSize: 30,
+} as const;

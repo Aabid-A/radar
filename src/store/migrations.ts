@@ -40,6 +40,14 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
   },
   {
     id: 4,
+    sql: `CREATE TABLE reading_paths (
+      paper_id TEXT PRIMARY KEY REFERENCES papers (id),
+      steps TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+  },
+  {
+    id: 5,
     sql: `CREATE TABLE paper_scores (
       paper_id TEXT PRIMARY KEY REFERENCES papers (id),
       opportunity INTEGER NOT NULL,
@@ -54,7 +62,7 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
     )`,
   },
   {
-    id: 5,
+    id: 6,
     // One row per published briefing. `items` is a frozen JSON snapshot, so later
     // re-scoring or new enrichment never changes a briefing that was published.
     sql: `CREATE TABLE briefings (

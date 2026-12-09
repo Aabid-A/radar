@@ -1,5 +1,6 @@
 import type { Paper } from "@/sources/arxiv/types";
 import type { LinkedRepo } from "@/sources/github/client";
+import type { ReadingPath } from "@/learn/types";
 import type { Citations } from "@/sources/openalex/client";
 
 /** The judge's four scores (1-5), each with a reason. Lives here so the store needn't import the judge. */
@@ -63,5 +64,8 @@ export type Store = {
   getBriefing(industry: string, week: string): Promise<Briefing | undefined>;
   /** Weeks with a published briefing for an industry, newest first. */
   listBriefingWeeks(industry: string): Promise<string[]>;
+  /** A cached reading path for an item, if one was built. */
+  getReadingPath(paperId: string): Promise<ReadingPath | undefined>;
+  saveReadingPath(paperId: string, path: ReadingPath): Promise<void>;
   close(): Promise<void>;
 };

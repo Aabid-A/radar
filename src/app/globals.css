@@ -237,3 +237,21 @@ button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+.muted {
+  opacity: 0.6;
+  font-weight: normal;
+}
+
+.path > li {
+  margin-bottom: 32px;
+}
+
+.path details {
+  border-top: 1px solid #c8c8c8;
+  padding: 8px 0;
+}
+
+.path summary {
+  cursor: pointer;
+}

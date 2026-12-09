@@ -1,9 +1,9 @@
+import type { ReadingPath } from "@/learn/types";
 import type { Paper } from "@/sources/arxiv/types";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import type { Judged } from "./types";
-import type { Briefing, Db, Enrichment, Item, RankedItem, Store } from "./types";
+import type { Briefing, Db, Enrichment, Item, Judged, RankedItem, Store } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -188,6 +188,18 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
 
     async listBriefingWeeks(industry) {
       return (await db.query("SELECT week FROM briefings WHERE industry = ? ORDER BY week DESC", [industry])).map((r) => String(r.week));
+    },
+
+    async getReadingPath(paperId) {
+      const [row] = await db.query("SELECT steps FROM reading_paths WHERE paper_id = ?", [paperId]);
+      return row ? (JSON.parse(String(row.steps)) as ReadingPath) : undefined;
+    },
+
+    async saveReadingPath(paperId, path) {
+      await db.run(
+        "INSERT INTO reading_paths (paper_id, steps, created_at) VALUES (?, ?, ?) ON CONFLICT (paper_id) DO NOTHING",
+        [paperId, JSON.stringify(path), now().toISOString()],
+      );
     },
 
     close: () => db.close(),
