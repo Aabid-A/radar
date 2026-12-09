@@ -227,14 +227,14 @@ button:focus-visible {
 input[type="email"] {
   font: inherit;
   padding: var(--s2) var(--s3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: transparent;
   color: var(--ink);
 }
 
 input:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
 }
 
 fieldset {
@@ -259,7 +259,7 @@ fieldset {
   font: inherit;
   font-size: var(--text-small);
   padding: var(--s1) var(--s3);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -268,13 +268,13 @@ fieldset {
 .reactions button[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .reactions button:focus-visible,
 .saved button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
 }
 
 .saved {
@@ -288,5 +288,5 @@ fieldset {
   gap: var(--s4);
   align-items: center;
   padding: var(--s3) 0;
-  border-top: 1px solid var(--line);
+  border-top: var(--border-width) solid var(--line);
 }
