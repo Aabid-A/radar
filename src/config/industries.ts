@@ -47,3 +47,15 @@ export const JUDGE_CONFIG = {
   /** Gemini free tier allows about 10 requests per minute. */
   minRequestIntervalMs: 7000,
 } as const;
+
+export const LEARN_CONFIG = {
+  /** Papers in one reading path. */
+  maxPathPapers: 5,
+  /** Check questions asked per step: the model must give between these two numbers. */
+  minQuestions: 2,
+  maxQuestions: 3,
+  /** Cited papers looked up per request, from the citation graph. */
+  maxCandidates: 25,
+  /** Items listed on /learn: the newest papers that have citation data. */
+  indexSize: 30,
+} as const;

@@ -38,4 +38,12 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
       PRIMARY KEY (paper_id, full_name)
     )`,
   },
+  {
+    id: 4,
+    sql: `CREATE TABLE reading_paths (
+      paper_id TEXT PRIMARY KEY REFERENCES papers (id),
+      steps TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )`,
+  },
 ];

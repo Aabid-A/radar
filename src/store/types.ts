@@ -1,5 +1,6 @@
 import type { Paper } from "@/sources/arxiv/types";
 import type { LinkedRepo } from "@/sources/github/client";
+import type { ReadingPath } from "@/learn/types";
 import type { Citations } from "@/sources/openalex/client";
 
 /** "enriched": the citation source knew the paper. "not_enriched": it did not (yet); retried on a later run. */
@@ -29,5 +30,8 @@ export type Store = {
   /** Store the outcome of one enrichment attempt. A paper with no citations is kept and marked not enriched. */
   saveEnrichment(paperId: string, result: { citations: Citations | null; repos: LinkedRepo[] }): Promise<void>;
   getEnrichment(paperId: string): Promise<Enrichment | undefined>;
+  /** A cached reading path for an item, if one was built. */
+  getReadingPath(paperId: string): Promise<ReadingPath | undefined>;
+  saveReadingPath(paperId: string, path: ReadingPath): Promise<void>;
   close(): Promise<void>;
 };

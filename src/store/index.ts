@@ -1,3 +1,4 @@
+import type { ReadingPath } from "@/learn/types";
 import type { Paper } from "@/sources/arxiv/types";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
@@ -119,6 +120,18 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
         repos: repos.map((r) => ({ fullName: String(r.full_name), stars: Number(r.stars), pushedAt: String(r.pushed_at) })),
         attempts: Number(row.attempts),
       };
+    },
+
+    async getReadingPath(paperId) {
+      const [row] = await db.query("SELECT steps FROM reading_paths WHERE paper_id = ?", [paperId]);
+      return row ? (JSON.parse(String(row.steps)) as ReadingPath) : undefined;
+    },
+
+    async saveReadingPath(paperId, path) {
+      await db.run(
+        "INSERT INTO reading_paths (paper_id, steps, created_at) VALUES (?, ?, ?) ON CONFLICT (paper_id) DO NOTHING",
+        [paperId, JSON.stringify(path), now().toISOString()],
+      );
     },
 
     close: () => db.close(),
