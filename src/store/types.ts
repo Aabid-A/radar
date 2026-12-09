@@ -1,3 +1,4 @@
+import type { Judged } from "@/judge/judge";
 import type { Paper } from "@/sources/arxiv/types";
 import type { LinkedRepo } from "@/sources/github/client";
 import type { Citations } from "@/sources/openalex/client";
@@ -10,6 +11,18 @@ export type Enrichment = {
   repos: LinkedRepo[];
   attempts: number;
 };
+
+/** A paper as it appears in a briefing: the paper plus its scores, reasons and enrichment. */
+export type Item = {
+  paper: Paper;
+  judged: Judged;
+  citationCount: number | null;
+  repos: LinkedRepo[];
+};
+
+export type RankedItem = Item & { rank: number; combined: number };
+
+export type Briefing = { industry: string; week: string; items: RankedItem[]; publishedAt: string };
 
 export type Db = {
   /** Run SQL written with `?` placeholders. Returns rows for SELECTs. */
@@ -29,5 +42,16 @@ export type Store = {
   /** Store the outcome of one enrichment attempt. A paper with no citations is kept and marked not enriched. */
   saveEnrichment(paperId: string, result: { citations: Citations | null; repos: LinkedRepo[] }): Promise<void>;
   getEnrichment(paperId: string): Promise<Enrichment | undefined>;
+  /** Store (or replace) the judge's scores and reasons for a paper. */
+  saveScores(paperId: string, judged: Judged): Promise<void>;
+  /** Papers the judge has not scored yet, newest first. */
+  listPapersToJudge(limit: number): Promise<Paper[]>;
+  /** Every scored paper as an item, with its enrichment. */
+  listItems(): Promise<Item[]>;
+  /** Store a briefing unless one exists for that industry and week. Returns false if it already existed. */
+  publishBriefing(industry: string, week: string, items: RankedItem[]): Promise<boolean>;
+  getBriefing(industry: string, week: string): Promise<Briefing | undefined>;
+  /** Weeks with a published briefing for an industry, newest first. */
+  listBriefingWeeks(industry: string): Promise<string[]>;
   close(): Promise<void>;
 };

@@ -1,16 +1,238 @@
-/* Placeholder until design tokens land (see .claude/skills/ui-design). */
+/* Design tokens: style mode A (quiet light), with a dark counterpart. */
 :root {
   color-scheme: light dark;
+  --bg: #f6f7f4;
+  --ink: #151413;
+  --muted: #5c5b57;
+  --line: #c8c8c4;
+  --accent: #1d4f8c;
+  --focus: #1d4f8c;
+  --font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --font-body: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-label: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --s8: 64px;
+  --text-label: 0.75rem;
+  --text-small: 0.875rem;
+  --text-body: 1rem;
+  --text-title: 1.5rem;
+  --text-display: clamp(2rem, 6vw, 3.25rem);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121311;
+    --ink: #f1efe9;
+    --muted: #a9a8a1;
+    --line: #3a3b37;
+    --accent: #8fb6ec;
+    --focus: #8fb6ec;
+  }
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-body);
   line-height: 1.5;
 }
 
 main {
-  max-width: 65ch;
+  max-width: 72ch;
   margin: 0 auto;
-  padding: 48px 16px;
+  padding: var(--s7) var(--s4) var(--s8);
+}
+
+h1,
+h2 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1.15;
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--text-display);
+  letter-spacing: -0.01em;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.label {
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.lede {
+  color: var(--muted);
+  margin: var(--s3) 0 var(--s6);
+}
+
+.weeks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin: 0 0 var(--s6);
+  padding: 0;
+  list-style: none;
+}
+
+.weeks a,
+.industries a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.industries {
+  list-style: none;
+  padding: 0;
+  margin: var(--s6) 0 0;
+  border-top: 1px solid var(--line);
+}
+
+.industries li {
+  border-bottom: 1px solid var(--line);
+}
+
+.items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.item {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr;
+  gap: var(--s4);
+  padding: var(--s5) 0;
+  border-bottom: 1px solid var(--line);
+  animation: rise 600ms var(--ease) both;
+}
+
+.item h2 {
+  font-size: var(--text-title);
+}
+
+.rank {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  color: var(--muted);
+}
+
+.scores {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--s3);
+  margin: var(--s4) 0 0;
+}
+
+@media (min-width: 640px) {
+  .scores {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--s4) var(--s5);
+  }
+}
+
+.scores dt {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.scores dd {
+  margin: var(--s1) 0 0;
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
+.meta {
+  margin: var(--s2) 0 0;
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
+.notice {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: var(--s6) 0;
+}
+
+.notice h2 {
+  font-size: var(--text-title);
+  margin-bottom: var(--s2);
+}
+
+.skeleton {
+  height: 7rem;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--line) 40%, transparent), transparent) 0 0 / 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item,
+  .skeleton {
+    animation: none;
+  }
+}
+
+button {
+  min-height: 44px;
+  padding: 0 var(--s5);
+  border: 1px solid var(--ink);
+  border-radius: 99px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: background 200ms var(--ease), color 200ms var(--ease);
+}
+
+button:hover {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }

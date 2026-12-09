@@ -47,3 +47,10 @@ export const JUDGE_CONFIG = {
   /** Gemini free tier allows about 10 requests per minute. */
   minRequestIntervalMs: 7000,
 } as const;
+
+export const RANK_CONFIG = {
+  /** Items in one weekly briefing. */
+  briefingSize: 10,
+  /** Combined score = sum of weight x score. Opportunity leads; difficulty and barriers count against. */
+  weights: { opportunity: 3, commercial: 2, difficulty: -1, barriers: -1 },
+} as const;
