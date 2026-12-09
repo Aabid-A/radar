@@ -14,3 +14,21 @@ main {
   margin: 0 auto;
   padding: 48px 16px;
 }
+
+.muted {
+  opacity: 0.6;
+  font-weight: normal;
+}
+
+.path > li {
+  margin-bottom: 32px;
+}
+
+.path details {
+  border-top: 1px solid #c8c8c8;
+  padding: 8px 0;
+}
+
+.path summary {
+  cursor: pointer;
+}
