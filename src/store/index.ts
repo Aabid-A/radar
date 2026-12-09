@@ -31,6 +31,10 @@ function toReader(r: Record<string, unknown>): Reader {
   };
 }
 
+function ownerColumn(owner: { anonId: string } | { readerId: string }): [string, string] {
+  return "anonId" in owner ? ["anon_id", owner.anonId] : ["reader_id", owner.readerId];
+}
+
 export function createStore(db: Db, now: () => Date = () => new Date()): Store {
   return {
     async migrate() {
@@ -285,18 +289,30 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     },
 
     async saveFeedback(owner, paperId, kind) {
-      const [anonId, readerId] = "anonId" in owner ? [owner.anonId, null] : [null, owner.readerId];
-      await db.run("INSERT INTO feedback (paper_id, kind, anon_id, reader_id, created_at) VALUES (?, ?, ?, ?, ?)", [
-        paperId,
-        kind,
-        anonId,
-        readerId,
-        now().toISOString(),
-      ]);
+      const [col, id] = ownerColumn(owner);
+      // A reader holds one thumb per paper: a new thumb replaces the other one. Saving twice keeps one row.
+      const clear = kind === "thumbs_up" ? ["thumbs_up", "thumbs_down"] : kind === "thumbs_down" ? ["thumbs_up", "thumbs_down"] : [kind];
+      await db.run(`DELETE FROM feedback WHERE ${col} = ? AND paper_id = ? AND kind IN (${clear.map(() => "?").join(", ")})`, [id, paperId, ...clear]);
+      await db.run(`INSERT INTO feedback (paper_id, kind, ${col}, created_at) VALUES (?, ?, ?, ?)`, [paperId, kind, id, now().toISOString()]);
+    },
+
+    async removeFeedback(owner, paperId, kind) {
+      const [col, id] = ownerColumn(owner);
+      await db.run(`DELETE FROM feedback WHERE ${col} = ? AND paper_id = ? AND kind = ?`, [id, paperId, kind]);
+    },
+
+    async feedbackTotals() {
+      const rows = await db.query("SELECT paper_id, kind, COUNT(*) AS n FROM feedback WHERE kind IN ('thumbs_up', 'thumbs_down') GROUP BY paper_id, kind");
+      const totals = new Map<string, number>();
+      for (const r of rows) {
+        const id = String(r.paper_id);
+        totals.set(id, (totals.get(id) ?? 0) + (r.kind === "thumbs_up" ? 1 : -1) * Number(r.n));
+      }
+      return totals;
     },
 
     async listFeedback(owner) {
-      const [col, id] = "anonId" in owner ? ["anon_id", owner.anonId] : ["reader_id", owner.readerId];
+      const [col, id] = ownerColumn(owner);
       const rows = await db.query(`SELECT paper_id, kind FROM feedback WHERE ${col} = ? ORDER BY created_at, paper_id, kind`, [id]);
       return rows.map((r) => ({ paperId: String(r.paper_id), kind: String(r.kind) }));
     },

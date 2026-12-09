@@ -31,10 +31,15 @@ export function itemsFor(items: Item[], industry: Industry, week: string): Item[
   });
 }
 
-/** Top items by combined score. Ties: more citations, then newer, then id, so the order is stable. */
-export function rankItems(items: Item[], size: number = RANK_CONFIG.briefingSize): RankedItem[] {
+/** Top items by combined score plus `feedbackWeight` per net thumb in `feedback` (paper id -> net thumbs). Ties: more citations, then newer, then id, so the order is stable. */
+export function rankItems(
+  items: Item[],
+  size: number = RANK_CONFIG.briefingSize,
+  feedback: ReadonlyMap<string, number> = new Map(),
+  feedbackWeight: number = RANK_CONFIG.feedbackWeight,
+): RankedItem[] {
   return items
-    .map((i) => ({ ...i, combined: combinedScore(i.judged) }))
+    .map((i) => ({ ...i, combined: combinedScore(i.judged) + feedbackWeight * (feedback.get(i.paper.id) ?? 0) }))
     .sort(
       (a, b) =>
         b.combined - a.combined ||
