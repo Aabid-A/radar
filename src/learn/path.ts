@@ -52,6 +52,7 @@ export function parseStep(text: string): Pick<ReadingStep, "summary" | "question
   return { summary: o.summary.trim(), questions };
 }
 
+/** A reason the reader can see: the message is written for them. Anything else is an internal failure. */
 export class ReadingPathError extends Error {}
 
 /** The reading path for an item. Built once from its citation graph, then served from the store with no API calls. */
@@ -67,13 +68,13 @@ export async function getReadingPath(deps: {
   if (cached) return cached;
 
   const paper = (await store.listPapers()).find((p) => p.id === paperId);
-  if (!paper) throw new ReadingPathError(`no paper ${paperId}`);
+  if (!paper) throw new ReadingPathError("We don't have that paper.");
   const enrichment = await store.getEnrichment(paperId);
-  if (!enrichment?.citations) throw new ReadingPathError(`paper ${paperId} has no citation data yet`);
+  if (!enrichment?.citations) throw new ReadingPathError("We don't have this paper's citations yet, so there is no reading path. Citations are fetched daily; try again tomorrow.");
 
   const candidates = await openAlex.fetchWorks(enrichment.citations.cited.slice(0, LEARN_CONFIG.maxCandidates));
   const chosen = selectPathPapers(candidates, deps.maxPapers);
-  if (chosen.length === 0) throw new ReadingPathError(`paper ${paperId} cites no papers with an abstract`);
+  if (chosen.length === 0) throw new ReadingPathError("None of the papers this one cites has an abstract we can read, so there is no reading path.");
 
   const path: ReadingPath = [];
   for (const c of chosen) {
@@ -81,7 +82,8 @@ export async function getReadingPath(deps: {
       const step = parseStep(await model.generateJson(buildStepPrompt(paper.title, c)));
       path.push({ paperId: c.id, title: c.title, year: c.year, ...step });
     } catch (e) {
-      throw new ReadingPathError(`step ${c.id}: ${e instanceof Error ? e.message : "failed"}`);
+      // internal: model or schema failures are logged by the caller, never shown to the reader
+      throw new Error(`reading path for ${paperId}, step ${c.id}: ${e instanceof Error ? e.message : "failed"}`, { cause: e });
     }
   }
   await store.saveReadingPath(paperId, path);

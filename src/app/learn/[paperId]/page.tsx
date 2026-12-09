@@ -17,7 +17,9 @@ export default async function ReadingPathPage({ params }: { params: Promise<{ pa
     try {
       path = await getReadingPath({ store, openAlex: createOpenAlexClient(), model: geminiAdapter(), paperId });
     } catch (e) {
-      return <Message title={paper.title}>{e instanceof ReadingPathError ? e.message : "Could not build the reading path. Try again later."}</Message>;
+      if (e instanceof ReadingPathError) return <Message title={paper.title}>{e.message}</Message>;
+      console.error(e instanceof Error ? e.message : e);
+      return <Message title={paper.title}>Could not build the reading path. Try again later.</Message>;
     }
     return (
       <main>

@@ -81,6 +81,14 @@ describe("getReadingPath", () => {
     await expect(getReadingPath({ store, openAlex, model, paperId: "2501.2" })).rejects.toBeInstanceOf(ReadingPathError);
     expect(model.generateJson).not.toHaveBeenCalled();
   });
+
+  it("keeps provider errors away from the reader", async () => {
+    const { store, openAlex, model } = await setup();
+    model.generateJson.mockRejectedValue(new Error('Gemini call failed (HTTP 429): {"error":"Quota exceeded for project 123"}'));
+    const err = await getReadingPath({ store, openAlex, model, paperId: "2501.1" }).catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(ReadingPathError);
+    expect((err as Error).message).toContain("HTTP 429");
+  });
 });
 
 it("does not expand placeholders found in a title", () => {

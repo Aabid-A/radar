@@ -56,4 +56,6 @@ export const LEARN_CONFIG = {
   maxQuestions: 3,
   /** Cited papers looked up per request, from the citation graph. */
   maxCandidates: 25,
+  /** Items listed on /learn: the newest papers that have citation data. */
+  indexSize: 30,
 } as const;
