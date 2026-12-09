@@ -2,6 +2,11 @@ name: factory-worker
 
 # One worker per issue labelled `agent`, in a fresh runner, unattended.
 # Off unless the repo variable FACTORY_AGENTS is "on". See the factory README.
+#
+# Two agents, two contexts: the worker builds and opens the PR but never
+# merges; a separate reviewer run then reviews the PR on two axes and is the
+# only one that may merge, per AGENTS.md's merge policy. A last step flags any
+# PR that was merged before the reviewer ran.
 
 on:
   issues:
@@ -71,10 +76,11 @@ jobs:
         run: |
           PROMPT="You are a factory worker running unattended in GitHub Actions on issue #$ISSUE of $REPO.
           Follow AGENTS.md. Work on issue #$ISSUE only; it is already labelled in-progress, so don't pick another.
-          Steps: read the issue (gh issue view $ISSUE --comments), then new-feature (branch agent/$ISSUE-<slug>; a worktree is optional in CI), build, prove, ship and review-loop, then apply the merge policy.
+          Steps: read the issue (gh issue view $ISSUE --comments), then new-feature (branch agent/$ISSUE-<slug>; a worktree is optional in CI), build, prove and ship (open the PR, label the issue needs-review).
+          Do NOT merge the PR and do NOT turn on auto-merge: a separate reviewer run reviews it after you and decides the merge. Skip review-loop; the reviewer does it.
           Commit as the configured git identity; every commit message ends with a Co-Authored-By: Claude line.
           Never ask questions. If you are blocked, or the work is bigger than the issue: comment on the issue with what you found, run gh issue edit $ISSUE --add-label needs-human --remove-label in-progress --remove-label agent, and stop.
-          Stop once the PR is open and the merge policy is applied. Finish with one line: the PR URL, or why you stopped."
+          Stop once the PR is open. Finish with one line: the PR URL, or why you stopped."
           export PROMPT
           # a subscription token (claude setup-token) wins over an API key when both are set
           if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then unset ANTHROPIC_API_KEY; else unset CLAUDE_CODE_OAUTH_TOKEN; fi
@@ -87,8 +93,47 @@ jobs:
             claude -p "$PROMPT" --max-budget-usd "$MAX_BUDGET_USD" --dangerously-skip-permissions ${MODEL:+--model "$MODEL"}
           fi
 
+      - name: Find the worker's PR
+        id: pr
+        run: |
+          pr="$(gh api "repos/$REPO/pulls?state=all&per_page=100" \
+            --jq "[.[] | select(.head.ref | startswith(\"agent/$ISSUE-\"))] | sort_by(.created_at) | last | \"\\(.number) \\(.merged_at != null)\"" 2>/dev/null)"
+          if [ -z "$pr" ] || [ "$pr" = "null" ] || [ "${pr% *}" = "null" ]; then echo "No PR for issue #$ISSUE; nothing to review."; exit 0; fi
+          echo "number=${pr% *}" >> "$GITHUB_OUTPUT"
+          echo "merged=${pr#* }" >> "$GITHUB_OUTPUT"
+
+      - name: Flag a PR merged without review
+        if: steps.pr.outputs.merged == 'true'
+        run: |
+          gh issue comment "$ISSUE" --body "PR #${{ steps.pr.outputs.number }} was merged before the reviewer ran, against the merge policy. Labelled needs-human so the owner can get it reviewed after the fact."
+          gh issue edit "$ISSUE" --add-label needs-human
+          exit 1
+
+      - name: Review the PR in a fresh context, then apply the merge policy
+        if: steps.pr.outputs.number != '' && steps.pr.outputs.merged == 'false'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          REVIEW_CMD: ${{ vars.FACTORY_REVIEW_CMD }}
+          MODEL: ${{ vars.FACTORY_MODEL }}
+          MAX_BUDGET_USD: ${{ vars.FACTORY_MAX_BUDGET_USD || '5' }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          PROMPT="You are the factory reviewer, running unattended in GitHub Actions. You did not write PR #$PR of $REPO (issue #$ISSUE); another agent did.
+          Follow AGENTS.md. Check out the PR branch, then run review-loop with gate A: a standards review and a spec review, each in its own subagent with a fresh context, kept separate. A bug finding counts only with a run that shows it.
+          Fix real findings on the PR branch (never on main), rerun scripts/check.sh, push, and repeat within the review-loop cap. Post the review result as one PR comment.
+          Then apply AGENTS.md's merge policy yourself: wait for the PR's checks (and the eval job if it touches src/judge/ or evals/) to finish on the final commit. Merge (squash) only if every condition holds. Otherwise comment why and run gh issue edit $ISSUE --add-label needs-human.
+          Never ask questions. Finish with one line: merged, or why not."
+          export PROMPT
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then unset ANTHROPIC_API_KEY; else unset CLAUDE_CODE_OAUTH_TOKEN; fi
+          if [ -n "$REVIEW_CMD" ]; then
+            bash -c "$REVIEW_CMD"
+          else
+            claude -p "$PROMPT" --max-budget-usd "$MAX_BUDGET_USD" --dangerously-skip-permissions ${MODEL:+--model "$MODEL"}
+          fi
+
       - name: Release the issue if the worker crashed
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && steps.pr.outputs.merged != 'true'
         run: |
           gh issue comment "$ISSUE" --body "factory-worker stopped without finishing (run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}). Labelled needs-human."
           gh issue edit "$ISSUE" --add-label needs-human --remove-label in-progress --remove-label agent
