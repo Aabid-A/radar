@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { joinWaitlistAction } from "./actions";
+import { errorMessage } from "@/app/messages";
 
 export const metadata = { title: "Join the Radar waitlist" };
 
@@ -16,7 +17,7 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
         <p role="status">You are on the list. When Radar opens we send one email with a sign-in link. Until then we send nothing else.</p>
       ) : (
         <>
-          {error && <p role="alert">{error}</p>}
+          {errorMessage(error) && <p role="alert">{errorMessage(error)}</p>}
           <form action={joinWaitlistAction} className="stack">
             <label htmlFor="email">Email</label>
             <input id="email" name="email" type="email" required autoComplete="email" />

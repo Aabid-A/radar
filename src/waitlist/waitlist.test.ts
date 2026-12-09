@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
+import { InvalidEmailError } from "@/auth/email-address";
+import { WAITLIST_CONFIG } from "@/config/industries";
 import { joinWaitlist } from "./waitlist";
 
 async function freshStore() {
@@ -23,8 +25,30 @@ describe("joinWaitlist", () => {
 
   it("rejects things that are not emails", async () => {
     const store = await freshStore();
-    await expect(joinWaitlist(store, "nope")).rejects.toThrow("Enter a valid email");
-    await expect(joinWaitlist(store, "")).rejects.toThrow("Enter a valid email");
-    await expect(joinWaitlist(store, "a b@example.com")).rejects.toThrow("Enter a valid email");
+    await expect(joinWaitlist(store, "nope")).rejects.toThrow(InvalidEmailError);
+    await expect(joinWaitlist(store, "")).rejects.toThrow(InvalidEmailError);
+    await expect(joinWaitlist(store, "a b@example.com")).rejects.toThrow(InvalidEmailError);
+  });
+
+  it("rejects look-alike, invisible and malformed addresses", async () => {
+    const store = await freshStore();
+    for (const bad of ["ada@example.com.", "ａｄａ＠example.com".replace("ａｄａ", "ádá"), "<b>x</b>@example.com", "ada@@example.com", "ada@example"]) {
+      await expect(joinWaitlist(store, bad)).rejects.toThrow(InvalidEmailError);
+    }
+  });
+
+  it("treats full-width and zero-width variants as the same address", async () => {
+    const store = await freshStore();
+    await joinWaitlist(store, "ada@example.com");
+    expect(await joinWaitlist(store, "ａｄａ@example.com")).toBe("already");
+    expect(await joinWaitlist(store, "a\u200Bda@example.com")).toBe("already");
+  });
+
+  it("asks people to wait once the list grows too fast", async () => {
+    const store = await freshStore();
+    for (let i = 0; i < WAITLIST_CONFIG.maxJoinsPerWindow; i++) await joinWaitlist(store, `p${i}@example.com`);
+    expect(await joinWaitlist(store, "late@example.com")).toBe("busy");
+    const later = new Date(Date.now() + WAITLIST_CONFIG.windowMs + 1000);
+    expect(await joinWaitlist(store, "late@example.com", later)).toBe("joined");
   });
 });

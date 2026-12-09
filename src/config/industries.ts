@@ -77,6 +77,12 @@ export const LEARN_CONFIG = {
   indexSize: 30,
 } as const;
 
+export const WAITLIST_CONFIG = {
+  /** New waitlist addresses accepted per window across the whole site; more are asked to try later. */
+  maxJoinsPerWindow: 30,
+  windowMs: 10 * 60 * 1000,
+} as const;
+
 export const AUTH_CONFIG = {
   /** A magic link works once, for this long. */
   loginLinkTtlMs: 15 * 60 * 1000,
@@ -84,4 +90,8 @@ export const AUTH_CONFIG = {
   sessionCookie: "radar_session",
   /** Browser id for feedback given before sign-in. */
   anonCookie: "radar_anon",
+  /** Ties a sign-in link to the browser that asked for it, so only that browser's anonymous feedback moves. */
+  loginBindCookie: "radar_login",
+  /** Sign-in emails per address while earlier links are still live; more requests send nothing. */
+  maxLiveLinksPerEmail: 3,
 } as const;

@@ -236,6 +236,11 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return added > 0;
     },
 
+    async countWaitlistSince(since) {
+      const [row] = await db.query("SELECT COUNT(*) AS n FROM waitlist WHERE created_at > ?", [since.toISOString()]);
+      return Number(row?.n ?? 0);
+    },
+
     async getReader(id) {
       const [row] = await db.query("SELECT * FROM readers WHERE id = ?", [id]);
       return row ? toReader(row) : undefined;
@@ -268,6 +273,11 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
 
     async saveLoginToken(tokenHash, email, expiresAt) {
       await db.run("INSERT INTO login_tokens (token_hash, email, expires_at) VALUES (?, ?, ?)", [tokenHash, email.trim().toLowerCase(), expiresAt.toISOString()]);
+    },
+
+    async countLiveLoginTokens(email) {
+      const [row] = await db.query("SELECT COUNT(*) AS n FROM login_tokens WHERE email = ? AND expires_at > ?", [email.trim().toLowerCase(), now().toISOString()]);
+      return Number(row?.n ?? 0);
     },
 
     async consumeLoginToken(tokenHash) {
