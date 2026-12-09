@@ -52,6 +52,7 @@ export type Store = {
   migrate(): Promise<void>;
   /** Insert papers not already stored. Returns how many were new and how many already existed. */
   savePapers(papers: Paper[]): Promise<{ added: number; skipped: number }>;
+  hasPaper(id: string): Promise<boolean>;
   listPapers(): Promise<Paper[]>;
   /** Papers never enriched or marked not enriched, never-tried first. */
   listPapersToEnrich(limit: number): Promise<Paper[]>;
@@ -89,8 +90,11 @@ export type Store = {
   /** The reader for a live session. */
   getSessionReader(tokenHash: string): Promise<Reader | undefined>;
   deleteSession(tokenHash: string): Promise<void>;
-  /** Record a thumb or save for an anonymous browser (`anon`) or a reader. */
+  /** Record "thumbs_up", "thumbs_down" or "save" for an anonymous browser or a reader. A new thumb replaces the other thumb; repeating a call changes nothing. */
   saveFeedback(owner: { anonId: string } | { readerId: string }, paperId: string, kind: string): Promise<void>;
+  removeFeedback(owner: { anonId: string } | { readerId: string }, paperId: string, kind: string): Promise<void>;
+  /** Net thumbs (up minus down, over signed-in readers; anonymous browsers don't count) per paper. Papers with no thumbs are absent. */
+  feedbackTotals(): Promise<Map<string, number>>;
   /** Everything an owner has given. */
   listFeedback(owner: { anonId: string } | { readerId: string }): Promise<{ paperId: string; kind: string }[]>;
   /** Move an anonymous browser's feedback to a reader. Returns how many rows moved. */
