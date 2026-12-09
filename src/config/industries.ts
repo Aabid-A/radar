@@ -35,3 +35,15 @@ export const ENRICH_CONFIG = {
   backoffBaseMs: 5000,
   cacheTtlMs: 24 * 60 * 60 * 1000,
 } as const;
+
+export const JUDGE_CONFIG = {
+  /** Gemini model; the GEMINI_MODEL environment variable overrides it. */
+  model: "gemini-flash-latest",
+  /** Papers judged per run. */
+  maxPapersPerRun: 200,
+  /** Free-tier limits are low: back off on 429 and 5xx. */
+  maxRetries: 5,
+  backoffBaseMs: 15000,
+  /** Gemini free tier allows about 10 requests per minute. */
+  minRequestIntervalMs: 7000,
+} as const;
