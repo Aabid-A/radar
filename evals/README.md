@@ -13,6 +13,11 @@ merge without the owner, but only if they don't make the judge worse.
   - `spreadMultiplier`, `minThreshold`: the allowed drop is
     `max(minThreshold, spreadMultiplier × spread)` (defaults 2 and 1).
   - `maxPapers`: the most papers judged in one run (caps API spend).
+
+  Now set for the Gemini free tier: 1 run of 20 papers per side, so a gated PR
+  costs about 40 calls. With one run there is no spread, so the gate uses
+  `minThreshold` (5 points) as a fixed allowed drop. With a paid key, go back to
+  3 runs, `minThreshold` 1 and a cap of 40.
   - `ratings`: path to the ratings file.
 - `to-rate.csv`: the reading list, recent papers to rate (`id,title,abstract,link`),
   made by `npm run eval:sample` from the local store (`DATABASE_URL`, default
