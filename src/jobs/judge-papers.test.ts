@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelAdapter } from "@/judge/model";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
-import type { Paper } from "@/store/types";
+import type { Paper } from "@/sources/arxiv/types";
 import { isQuotaError, judgeNewPapers } from "./judge-papers";
 
 const good = JSON.stringify({
