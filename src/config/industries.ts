@@ -23,6 +23,12 @@ export const INDUSTRY_LABELS: Record<Industry, string> = {
   fintech: "Fintech",
 };
 
+/** Industries Radar no longer covers (ADR 0005), so readers who chose one can be told by name. */
+export const RETIRED_INDUSTRY_LABELS: Readonly<Record<string, string>> = {
+  robotics: "Robotics",
+  healthcare: "Healthcare",
+};
+
 export const IMPORT_CONFIG = {
   /** Newest papers requested per category per run. */
   maxResultsPerCategory: 100,

@@ -28,14 +28,22 @@ Cover four software-first industries:
 | Fintech | q-fin.TR, q-fin.CP, q-fin.RM | ~35 |
 
 That is about 880 a week, within the free tier with room for retries.
-Robotics and healthcare are dropped. The judge only takes papers in today's
-industries, so papers already stored for a dropped one don't use quota.
+Robotics and healthcare are dropped. The judge and enrichment only take papers
+in today's industries, so papers already stored for a dropped one use no quota
+or API calls.
 
 ## Consequences
 
-- Briefings already published for robotics or healthcare are no longer served,
-  and readers who chose them get nothing for them in the Monday email (unknown
-  industries are skipped). Re-adding an industry brings its pages back.
+- Briefings already published for robotics or healthcare are no longer served.
+  Re-adding an industry brings its pages back.
+- Readers who chose a dropped industry are told once: the next Monday email
+  says Radar no longer covers it, with a link to pick others (an email with
+  only that notice if none of their industries is left), and the account page
+  says the same. After the email is sent the dropped industries are removed
+  from their choice, so re-adding an industry later does not re-subscribe them.
+  Readers who were never sent the notice (unsubscribed, or none of their
+  current industries had a briefing yet) keep it stored and would get it back.
+  `RETIRED_INDUSTRY_LABELS` keeps the names for the notice.
 - cs.LG, cs.AI and cs.CL are left out on purpose: they are mostly research
   papers and would take the whole quota. Practical AI work still shows up
   through cs.IR, cs.MA and cs.HC.

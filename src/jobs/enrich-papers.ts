@@ -1,4 +1,4 @@
-import { ENRICH_CONFIG } from "@/config/industries";
+import { ENRICH_CONFIG, categoriesFor } from "@/config/industries";
 import { findRepos, type GithubClient, type LinkedRepo } from "@/sources/github/client";
 import type { OpenAlexClient } from "@/sources/openalex/client";
 import type { Store } from "@/store";
@@ -16,7 +16,8 @@ export async function enrichPapers(deps: {
   const log = deps.log ?? (() => {});
   await deps.store.migrate();
   const summary: EnrichSummary = { enriched: 0, notFound: 0, retried: 0 };
-  for (const paper of await deps.store.listPapersToEnrich(deps.limit ?? ENRICH_CONFIG.maxPapersPerRun)) {
+  // Only papers in today's industries: ones stored for a dropped industry would only use up API calls.
+  for (const paper of await deps.store.listPapersToEnrich(deps.limit ?? ENRICH_CONFIG.maxPapersPerRun, categoriesFor())) {
     const before = await deps.store.getEnrichment(paper.id);
     const citations = (await deps.openAlex.fetchCitations(paper.id)) ?? null;
     const repos: LinkedRepo[] = [];

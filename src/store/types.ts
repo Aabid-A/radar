@@ -55,8 +55,8 @@ export type Store = {
   savePapers(papers: Paper[]): Promise<{ added: number; skipped: number }>;
   hasPaper(id: string): Promise<boolean>;
   listPapers(): Promise<Paper[]>;
-  /** Papers never enriched or marked not enriched, never-tried first. */
-  listPapersToEnrich(limit: number): Promise<Paper[]>;
+  /** Papers never enriched or marked not enriched, never-tried first; with `categories`, only papers in at least one of them. */
+  listPapersToEnrich(limit: number, categories?: readonly string[]): Promise<Paper[]>;
   /** Store the outcome of one enrichment attempt. A paper with no citations is kept and marked not enriched. */
   saveEnrichment(paperId: string, result: { citations: Citations | null; repos: LinkedRepo[] }): Promise<void>;
   getEnrichment(paperId: string): Promise<Enrichment | undefined>;
@@ -79,6 +79,8 @@ export type Store = {
   getReader(id: string): Promise<Reader | undefined>;
   /** Replace a reader's industries. Choosing any industry also turns the email back on. */
   setIndustries(readerId: string, industries: string[]): Promise<void>;
+  /** Remove these industries from the reader's stored choice, keeping everything else (including an unsubscribe) as stored now. */
+  dropIndustries(readerId: string, drop: readonly string[]): Promise<void>;
   unsubscribe(readerId: string): Promise<void>;
   /** Readers who should get this week's email: subscribed, with industries, not yet sent. */
   listReadersToEmail(week: string): Promise<Reader[]>;

@@ -53,7 +53,7 @@ describe("enrichPapers", () => {
     const [knownId, unknownId] = ids as [string, string];
     // Put a repo link into one abstract by storing a paper that mentions it.
     await store.savePapers([
-      { id: "9999.00001", title: "T", authors: [], abstract: "Code at https://github.com/ada/robots and https://github.com/gone/away", categories: [], publishedAt: "2030-01-01", updatedAt: "2030-01-01", absUrl: "u", pdfUrl: null },
+      { id: "9999.00001", title: "T", authors: [], abstract: "Code at https://github.com/ada/robots and https://github.com/gone/away", categories: ["cs.CR"], publishedAt: "2030-01-01", updatedAt: "2030-01-01", absUrl: "u", pdfUrl: null },
     ]);
     const known = new Set([knownId, "9999.00001"]);
     const oa = openAlexFetch(known);
@@ -81,6 +81,21 @@ describe("enrichPapers", () => {
     expect(await enrichPapers(deps)).toEqual({ enriched: 1, notFound: 0, retried: 1 });
     expect((await store.getEnrichment(unknownId))?.status).toBe("enriched");
     expect(await enrichPapers(deps)).toEqual({ enriched: 0, notFound: 0, retried: 0 });
+  });
+
+  it("leaves papers outside today's industries alone", async () => {
+    const { store } = await setup(new Set());
+    await store.savePapers([
+      { id: "old.robotics", title: "R", authors: [], abstract: "", categories: ["cs.RO"], publishedAt: "2030-01-01", updatedAt: "2030-01-01", absUrl: "u", pdfUrl: null },
+    ]);
+    const oa = openAlexFetch(new Set());
+    const summary = await enrichPapers({
+      openAlex: createOpenAlexClient({ fetch: oa as unknown as typeof fetch, ...noWait }),
+      github: createGithubClient({ fetch: githubFetch as unknown as typeof fetch, ...noWait }),
+      store,
+    });
+    expect(summary.notFound).toBe(2);
+    expect(await store.getEnrichment("old.robotics")).toBeUndefined();
   });
 
   it("respects the per-run limit", async () => {
