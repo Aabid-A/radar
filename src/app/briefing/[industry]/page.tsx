@@ -1,34 +1,100 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { INDUSTRY_LABELS } from "@/config/industries";
+import { notFound } from "next/navigation";
+import { categoriesFor, INDUSTRY_LABELS, RANK_CONFIG } from "@/config/industries";
 import { isIndustry } from "@/rank/rank";
+import { parseSince, SINCE, sinceDate, topList, type Since } from "@/rank/top";
 import { openStoreFromEnv } from "@/store";
+import { feedbackOwner } from "@/app/feedback/owner";
+import type { RankedItem } from "@/store/types";
+import { DisplaySettings } from "@/app/components/DisplaySettings";
+import { ItemCard } from "@/app/components/ItemCard";
+import { formatWeek } from "@/app/briefing/format";
+import { Briefing } from "./[week]/briefing";
 
 export const dynamic = "force-dynamic";
 
-/** An industry's tab: its latest briefing, or a note that none is out yet. */
-export default async function IndustryPage({ params }: { params: Promise<{ industry: string }> }) {
+/**
+ * An industry's tab: its top papers by relevance from everything stored, any time by
+ * default, with a filter for how far back to look. The weekly briefings (what the Monday
+ * email sends) are linked as an archive.
+ */
+export default async function TopPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ industry: string }>;
+  searchParams: Promise<{ since?: string }>;
+}) {
   const { industry } = await params;
   if (!isIndustry(industry)) notFound();
+  const since = parseSince((await searchParams).since);
+
   const store = openStoreFromEnv();
-  let latest: string | undefined;
+  let top: { items: RankedItem[]; candidates: RankedItem[] };
+  let weeks: string[];
+  const given = new Set<string>();
   try {
     await store.migrate();
-    [latest] = await store.listBriefingWeeks(industry);
+    const items = await store.listItems({ categories: categoriesFor([industry]), since: sinceDate(since) });
+    top = topList(items, RANK_CONFIG.weights, await store.feedbackTotals());
+    weeks = await store.listBriefingWeeks(industry);
+    const owner = await feedbackOwner(store, false);
+    if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
   } finally {
     await store.close();
   }
-  if (latest) redirect(`/briefing/${industry}/${latest}`);
+  const name = INDUSTRY_LABELS[industry];
+
   return (
     <main>
-      <h1>{INDUSTRY_LABELS[industry]}</h1>
-      <div className="notice">
-        <h2>No briefing yet</h2>
-        <p>The first {INDUSTRY_LABELS[industry]} briefing comes out after the next Monday run.</p>
-        <p>
-          <Link href="/account">Get it by email</Link>
-        </p>
-      </div>
+      <header className="page-head">
+        <p className="label">Top papers</p>
+        <h1>{name}</h1>
+        <p className="lede">The papers a small team could build on, most relevant first.</p>
+        <nav className="since" aria-label="Published">
+          {(Object.keys(SINCE) as Since[]).map((s) => (
+            <Link key={s} href={s === "any" ? `/briefing/${industry}` : `/briefing/${industry}?since=${s}`} aria-current={s === since ? "page" : undefined}>
+              {SINCE[s].label}
+            </Link>
+          ))}
+        </nav>
+      </header>
+      {top.items.length > 0 ? (
+        <Briefing
+          // remount on a new filter, so the list and map start from the new papers
+          key={since}
+          official={top.items}
+          candidates={top.candidates}
+          defaults={RANK_CONFIG.weights}
+          cards={Object.fromEntries([...top.items, ...top.candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} />]))}
+          settings={<DisplaySettings />}
+        />
+      ) : (
+        <div className="notice">
+          <h2>No papers yet</h2>
+          <p>
+            {since === "any"
+              ? `No ${name} papers have been judged yet. They appear after the daily run.`
+              : `No judged ${name} papers were published in the ${SINCE[since].label.toLowerCase()}.`}{" "}
+            {since !== "any" && <Link href={`/briefing/${industry}`}>See any time</Link>}
+          </p>
+        </div>
+      )}
+      {weeks.length > 0 && (
+        <section className="archive" aria-labelledby="archive-heading">
+          <h2 id="archive-heading" className="label">
+            Weekly briefings
+          </h2>
+          <p className="meta">The ten sent in the Monday email, kept as they were sent.</p>
+          <ul>
+            {weeks.map((w) => (
+              <li key={w}>
+                <Link href={`/briefing/${industry}/${w}`}>Week of {formatWeek(w)}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }

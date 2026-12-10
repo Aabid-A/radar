@@ -2,7 +2,6 @@ import Link from "next/link";
 import { INDUSTRY_LABELS } from "@/config/industries";
 import { frontPage, type FrontEntry } from "@/rank/front";
 import { openStoreFromEnv } from "@/store";
-import { formatWeek } from "@/app/briefing/format";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +32,7 @@ export default async function Home() {
 
       <section aria-labelledby="this-week">
         <h2 id="this-week" className="label">
-          This week&apos;s top picks
+          Top picks
         </h2>
         <ul className="sector-grid">
           {entries.map((entry) => (
@@ -42,17 +41,17 @@ export default async function Home() {
               {entry.top ? (
                 <>
                   <h3>
-                    <Link href={`/briefing/${entry.industry}/${entry.week}`} className="card-link">
+                    <Link href={`/briefing/${entry.industry}`} className="card-link">
                       {entry.top.paper.title}
                     </Link>
                   </h3>
                   <p className="meta">{entry.top.judged.opportunityReason}</p>
                   <p className="sector-foot meta">
-                    Week of {formatWeek(entry.week)} · <span aria-hidden="true">See all ten →</span>
+                    <span aria-hidden="true">See the top ten →</span>
                   </p>
                 </>
               ) : (
-                <p className="meta">First briefing after the next Monday run.</p>
+                <p className="meta">The first papers appear after the next daily run.</p>
               )}
             </li>
           ))}

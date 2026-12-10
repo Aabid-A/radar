@@ -98,7 +98,10 @@ export function Briefing({
     const onOfficial = sameMix(nextMix, officialPoint);
     writeStored(MIX_KEY, onOfficial ? null : formatMix(nextMix));
     writeStored(VIEW_KEY, serializeView(nextView));
-    const q = new URLSearchParams(viewParams(nextView));
+    // Keep the page's own params (a top list's "since"); replace only the mix and limits.
+    const q = new URLSearchParams(window.location.search);
+    for (const k of ["mix", ...VIEW_PARAMS]) q.delete(k);
+    for (const [k, v] of viewParams(nextView)) q.set(k, v);
     if (!onOfficial) q.set("mix", formatMix(nextMix));
     const s = q.toString().replaceAll("%2C", ",");
     window.history.replaceState(null, "", `${window.location.pathname}${s ? `?${s}` : ""}`);
