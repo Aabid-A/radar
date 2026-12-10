@@ -29,7 +29,9 @@ not imply publishing.
    Write the title and body with the `pr` skill: a sketch of the change, the
    before/after evidence from `prove`, the criteria, and the merge danger.
 7. Run `/review-loop` for code or executable-workflow changes.
-8. **Apply the merge policy** (`AGENTS.md`). The PR may merge when review
+8. **Apply the merge policy** (`AGENTS.md`). In a `factory-worker` run, skip
+   this step and stop at the open PR: the workflow's separate reviewer run
+   reviews it and is the only one that merges. The PR may merge when review
    passed with no open bug findings, the checks passed (and `eval`, if the diff
    touches `src/judge/` or `evals/`), no path from `.github/CODEOWNERS` is in
    `gh pr diff <n> --name-only`, and Auto-merge is `on`.

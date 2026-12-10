@@ -129,6 +129,7 @@ gets fixed at a higher level (structure, types, a check, a test).
 | No commits or pushes to `main` | GitHub ruleset, `.githooks/`, guardrail hook |
 | Checks pass before merge | GitHub ruleset (required `checks`), `pre-push` hook |
 | Factory-rule changes (CODEOWNERS paths) merge only by the owner | merge policy, applied by `/ship` (review) |
+| Agent PRs merge only after a review by a context that didn't write them | `factory-worker`: the worker never merges; a separate reviewer run reviews and merges; a guard flags any PR merged before review |
 | Judge prompt changes merge only through the eval gate | `eval` workflow (advisory), merge policy |
 | Commits authored as the owner with a Claude co-author line | `factory-worker` git config and commit-msg hook; review elsewhere |
 | LLM output validated against a schema; no API keys stored or logged | review (`CODING_STANDARDS.md`) |
