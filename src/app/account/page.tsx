@@ -3,6 +3,7 @@ import { INDUSTRIES, INDUSTRY_LABELS, type Industry } from "@/config/industries"
 import { openStoreFromEnv } from "@/store";
 import { saveIndustries, sendLink, signOut } from "./actions";
 import { currentReader } from "./session";
+import { authConfigured } from "@/auth/tokens";
 import { errorMessage } from "@/app/messages";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,17 @@ export const dynamic = "force-dynamic";
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ sent?: string; error?: string; saved?: string }> }) {
   const { sent, error, saved } = await searchParams;
   const message = errorMessage(error);
+  if (!authConfigured()) {
+    return (
+      <main>
+        <p className="label">
+          <Link href="/">Radar</Link> / Account
+        </p>
+        <h1>Sign-in is unavailable</h1>
+        <p className="lede">Sign-in is not set up on this site right now. Please try again later.</p>
+      </main>
+    );
+  }
   const store = openStoreFromEnv();
   let reader;
   try {

@@ -7,6 +7,13 @@ export function authSecret(env: Record<string, string | undefined> = process.env
   return secret;
 }
 
+/** True when AUTH_SECRET is usable. Otherwise logs the variable's name (never a value) so the operator can fix it. */
+export function authConfigured(env: Record<string, string | undefined> = process.env, log: (m: string) => void = console.error): boolean {
+  const ok = (env.AUTH_SECRET?.length ?? 0) >= 16;
+  if (!ok) log("AUTH_SECRET is missing or shorter than 16 characters: sign-in is unavailable");
+  return ok;
+}
+
 /** A new random token for a link or cookie. */
 export const newToken = (): string => randomBytes(32).toString("base64url");
 

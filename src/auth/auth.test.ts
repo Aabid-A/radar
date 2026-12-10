@@ -5,7 +5,7 @@ import type { Email } from "@/email/send";
 import { InvalidEmailError } from "./email-address";
 import { completeLogin, readerForSession, requestLogin } from "./auth";
 import { chooseIndustries } from "./industries";
-import { hashToken, isValidUnsubscribe, unsubscribeSignature } from "./tokens";
+import { authConfigured, hashToken, isValidUnsubscribe, unsubscribeSignature } from "./tokens";
 
 const secret = "test-secret-of-16-plus-chars";
 
@@ -120,5 +120,17 @@ describe("unsubscribe signature", () => {
     expect(isValidUnsubscribe("r1", sig, secret)).toBe(true);
     expect(isValidUnsubscribe("r2", sig, secret)).toBe(false);
     expect(isValidUnsubscribe("r1", "x", secret)).toBe(false);
+  });
+});
+
+describe("auth configuration", () => {
+  it("reports a missing or short AUTH_SECRET by name without printing it", () => {
+    const logs: string[] = [];
+    expect(authConfigured({}, (m) => logs.push(m))).toBe(false);
+    expect(authConfigured({ AUTH_SECRET: "short-secret" }, (m) => logs.push(m))).toBe(false);
+    expect(logs).toHaveLength(2);
+    expect(logs.every((m) => m.includes("AUTH_SECRET") && !m.includes("short-secret"))).toBe(true);
+    expect(authConfigured({ AUTH_SECRET: secret }, (m) => logs.push(m))).toBe(true);
+    expect(logs).toHaveLength(2);
   });
 });
