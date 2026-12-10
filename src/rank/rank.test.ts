@@ -3,7 +3,7 @@ import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Item } from "@/store/types";
 import { publishBriefings } from "./publish";
-import { combinedScore, isWeek, itemsFor, rankItems, weekOf } from "./rank";
+import { combinedScore, isWeek, itemsFor, rankItems, rerank, weekOf } from "./rank";
 
 const judged = (o: number, c = 3, d = 3, b = 1) => ({
   opportunity: o, opportunityReason: `why ${o}`, commercial: c, commercialReason: "c",
@@ -56,6 +56,24 @@ describe("ranking", () => {
   });
 });
 
+describe("reranking by a reader's weights", () => {
+  const easy = item("easy", 2, { }); // low opportunity
+  const hard = item("hard", 5);
+  hard.judged = judged(5, 3, 5, 1);
+  easy.judged = judged(2, 3, 1, 1);
+  it("matches the official order with the default weights", () => {
+    expect(rerank([easy, hard], { opportunity: 3, commercial: 2, difficulty: -1, barriers: -1 }).map((i) => i.paper.id)).toEqual(["hard", "easy"]);
+  });
+  it("puts an easy build first when difficulty weighs heavily", () => {
+    const r = rerank([hard, easy], { opportunity: 1, commercial: 0, difficulty: -5, barriers: 0 });
+    expect(r.map((i) => [i.paper.id, i.rank])).toEqual([["easy", 1], ["hard", 2]]);
+    expect(r[0]!.combined).toBe(combinedScore(easy.judged, { opportunity: 1, commercial: 0, difficulty: -5, barriers: 0 }));
+  });
+  it("cuts to the size", () => {
+    expect(rerank([easy, hard], { opportunity: 1, commercial: 1, difficulty: 0, barriers: 0 }, 1)).toHaveLength(1);
+  });
+});
+
 describe("publishing", () => {
   const seed = async () => {
     const store = createStore(openSqlite(":memory:"), () => new Date("2026-12-14T08:00:00Z"));
@@ -76,6 +94,23 @@ describe("publishing", () => {
     expect(b?.items[0]!.judged.opportunityReason).toBe("why 5");
     expect(await store.listBriefingWeeks("robotics")).toEqual(["2026-12-07"]);
     expect(await store.getBriefing("fintech", "2026-12-07")).toBeUndefined();
+  });
+
+  it("freezes the next candidates with the top 10, and older briefings have none", async () => {
+    const store = createStore(openSqlite(":memory:"), () => new Date("2026-12-14T08:00:00Z"));
+    await store.migrate();
+    for (let n = 1; n <= 35; n++) {
+      const it = item(`2612.${String(n).padStart(5, "0")}`, (n % 5) + 1);
+      await store.savePapers([it.paper]);
+      await store.saveScores(it.paper.id, it.judged);
+    }
+    await publishBriefings(store, "2026-12-07", ["robotics"]);
+    const b = await store.getBriefing("robotics", "2026-12-07");
+    expect(b?.items).toHaveLength(10);
+    expect(b?.candidates).toHaveLength(20);
+    expect(b?.candidates[0]!.rank).toBe(11);
+    await store.publishBriefing("robotics", "2026-11-30", [b!.items[0]!]);
+    expect((await store.getBriefing("robotics", "2026-11-30"))?.candidates).toEqual([]);
   });
 
   it("does not change a published briefing", async () => {

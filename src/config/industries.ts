@@ -59,6 +59,8 @@ export const JUDGE_CONFIG = {
 export const RANK_CONFIG = {
   /** Items in one weekly briefing. */
   briefingSize: 10,
+  /** Items frozen with a briefing: the official top `briefingSize` plus the rest as candidates for readers' own weights. */
+  candidatePoolSize: 30,
   /** Combined score = sum of weight x score. Opportunity leads; difficulty and barriers count against. */
   weights: { opportunity: 3, commercial: 2, difficulty: -1, barriers: -1 },
   /** Added to the combined score for each net thumb (thumbs up minus thumbs down) an item has had from readers. 0 turns feedback off. */
