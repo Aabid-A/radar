@@ -130,6 +130,7 @@ export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
     // Only rows in a duplicated (anon_id, paper_id, kind) group are touched, so a failure
     // part-way (there is no transaction) cannot lose other rows. A no-op without duplicates.
     sql: [
+      `DROP TABLE IF EXISTS feedback_dedup`,
       `CREATE TABLE feedback_dedup AS
         SELECT paper_id, kind, anon_id, MIN(reader_id) AS reader_id, MIN(created_at) AS created_at
         FROM feedback WHERE anon_id IS NOT NULL GROUP BY paper_id, kind, anon_id HAVING COUNT(*) > 1`,
