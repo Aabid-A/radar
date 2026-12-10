@@ -739,6 +739,8 @@ main.wide {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-self: end;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 }
 
