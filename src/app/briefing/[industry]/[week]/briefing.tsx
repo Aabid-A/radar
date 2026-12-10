@@ -87,7 +87,9 @@ export function Briefing({
   // The weights at any point, exactly as the list uses them, so map and list always agree.
   const weightsFor = useCallback((m: Mix) => (sameMix(m, officialPoint) ? defaults : mixToWeights(m, defaults)), [officialPoint, defaults]);
   // The map depends only on the frozen papers, so it is worked out once per briefing.
-  const map = useMemo(() => buildMixMap(pool, weightsFor), [pool, weightsFor]);
+  // A live list ranks only papers within the limits, so its map shows only those too.
+  const mapPool = useMemo(() => (live ? applyView(pool, view) : pool), [live, pool, view]);
+  const map = useMemo(() => buildMixMap(mapPool, weightsFor), [mapPool, weightsFor]);
   const isOfficial = sameMix(mix, officialPoint);
   const weights = weightsFor(mix);
   const size = official.length;
@@ -102,7 +104,7 @@ export function Briefing({
       : rerank(pool, weights, size);
   // The highlighted territory is the list's first paper. At the official point that is the
   // official #1, which reader thumbs can lift above the weights-only leader.
-  const leaderId = isOfficial ? ranked[0]?.paper.id : pool.length > 0 ? leaderFor(pool, weights).paper.id : undefined;
+  const leaderId = isOfficial || live ? ranked[0]?.paper.id : pool.length > 0 ? leaderFor(pool, weights).paper.id : undefined;
   const officialRank = new Map(official.map((i) => [i.paper.id, i.rank]));
   const shown = live ? ranked : applyView(ranked, view);
   const hidden = ranked.length - shown.length;
@@ -112,9 +114,14 @@ export function Briefing({
   useReorderMotion(listRef, shown.map((i) => i.paper.id).join(" "), mixDraft !== null || viewDraft !== null);
 
   function save(nextMix: Mix, nextView: View) {
-    const onOfficial = sameMix(nextMix, officialPoint);
-    writeStored(MIX_KEY, onOfficial ? null : formatMix(nextMix));
+    writeStored(MIX_KEY, sameMix(nextMix, officialPoint) ? null : formatMix(nextMix));
     writeStored(VIEW_KEY, serializeView(nextView));
+    showInLink(nextMix, nextView);
+  }
+
+  /** Puts a mix and limits in the link; a live list then re-ranks on the server. */
+  function showInLink(nextMix: Mix, nextView: View) {
+    const onOfficial = sameMix(nextMix, officialPoint);
     // Keep the page's own params (a top list's "since"); replace only the mix and limits.
     const q = new URLSearchParams(window.location.search);
     for (const k of ["mix", ...VIEW_PARAMS]) q.delete(k);
@@ -130,9 +137,15 @@ export function Briefing({
   // go into the link once, after hydration.
   const synced = useRef(false);
   useEffect(() => {
-    if (!live || synced.current || (storedMix === null && storedView === null)) return;
+    if (!live || synced.current) return;
     synced.current = true;
-    if ((!params.has("mix") && parseMix(storedMix)) || (!urlHasView && storedView !== null)) save(mix, view);
+    // Only what the link lacks and this browser remembers; the link wins, and storage is left alone.
+    // Read storage here: the first render after hydration still sees the server's empty values.
+    const rememberedMix = params.has("mix") ? undefined : parseMix(readStored(MIX_KEY));
+    const rememberedView = urlHasView ? undefined : parseStoredView(readStored(VIEW_KEY));
+    if (rememberedMix || (rememberedView && viewParams(rememberedView).length > 0)) {
+      showInLink(rememberedMix ?? urlMix ?? officialPoint, rememberedView ?? parseView(params));
+    }
   });
 
   const commitMix = (m: Mix) => {
