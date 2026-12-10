@@ -1,4 +1,4 @@
-import { JUDGE_CONFIG } from "@/config/industries";
+import { JUDGE_CONFIG, categoriesFor } from "@/config/industries";
 import { judgePaper } from "@/judge/judge";
 import type { ModelAdapter } from "@/judge/model";
 import type { Store } from "@/store";
@@ -26,7 +26,8 @@ export async function judgeNewPapers(deps: {
 }): Promise<JudgeSummary> {
   const log = deps.log ?? (() => {});
   await deps.store.migrate();
-  const papers = await deps.store.listPapersToJudge(deps.limit ?? JUDGE_CONFIG.maxPapersPerRun);
+  // Only papers in today's industries: ones imported for a dropped industry would only use up quota.
+  const papers = await deps.store.listPapersToJudge(deps.limit ?? JUDGE_CONFIG.maxPapersPerRun, categoriesFor());
   let judged = 0;
   let skipped = 0;
   let inARow = 0;

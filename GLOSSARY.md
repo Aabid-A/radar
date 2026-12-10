@@ -8,7 +8,7 @@ idea needs a name; change one only in a PR that renames it everywhere.
 | **source** | An external service Radar reads from: arXiv (papers), OpenAlex or Semantic Scholar (citations), GitHub (linked code). Each has one adapter in `src/sources/`. |
 | **paper** | One research paper as fetched from a source and normalised: id, title, authors, abstract, categories, dates, links. Stored once, de-duplicated across sources. |
 | **item** | A paper as it appears in a briefing: the paper plus its scores, reasons and enrichment (citations, linked code). |
-| **industry** | A user-facing area of interest (for example "robotics" or "fintech"), mapped to arXiv categories and keywords. Users pick industries; each briefing is per industry. |
+| **industry** | A user-facing area of interest (for example "developer tools" or "fintech"), mapped to arXiv categories. Users pick industries; each briefing is per industry. |
 | **briefing** | The weekly ranked list of items for one industry (top 10), with reasons. Shown on the site and sent as the Monday email. |
 | **candidate** | One of the 30 items frozen with a briefing: the official top 10 plus the next 20 by default weights. A reader's own score weights pick their top 10 from the candidates (ADR 0004). |
 | **mix** | A reader's point on the mix pad (x, y from 0 to 100) that sets all four ranking weights at once: corners stand for opportunity, commercial potential, ease of building and low barriers, and points between blend them. The official point gives the default weights. Kept in the URL (`?mix=`) and the browser. Lives in `src/rank/mix.ts`. |

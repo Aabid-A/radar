@@ -31,7 +31,7 @@ const githubFetch = vi.fn(async (url: string | URL | Request, _init?: RequestIni
 async function setup(known: Set<string>) {
   const store = createStore(openSqlite(":memory:"));
   const arxiv = createArxivClient({ fetch: (async () => new Response(FEED)) as unknown as typeof fetch, ...noWait });
-  await importArxiv({ client: arxiv, store }, ["robotics"]);
+  await importArxiv({ client: arxiv, store }, ["security"]);
   const [first] = await store.listPapers();
   const ids = (await store.listPapers()).map((p) => p.id);
   return { store, ids, first, known };

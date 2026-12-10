@@ -62,8 +62,8 @@ export type Store = {
   getEnrichment(paperId: string): Promise<Enrichment | undefined>;
   /** Store (or replace) the judge's scores and reasons for a paper. */
   saveScores(paperId: string, judged: Judged): Promise<void>;
-  /** Papers the judge has not scored yet, newest first. */
-  listPapersToJudge(limit: number): Promise<Paper[]>;
+  /** Unjudged papers, newest first; with `categories`, only papers in at least one of them. */
+  listPapersToJudge(limit: number, categories?: readonly string[]): Promise<Paper[]>;
   /** Every scored paper as an item, with its enrichment. */
   listItems(): Promise<Item[]>;
   /** Store a briefing unless one exists for that industry and week. Returns false if it already existed. */

@@ -1,19 +1,26 @@
 // Industry -> arXiv categories. Edit here to change what the daily import fetches.
+// Software-first: fields a small team can enter without hardware, licences or long
+// regulated sales (see docs/adr/0005-software-first-industries.md). Weekly volumes
+// (Dec 2026) are in comments: the free Gemini tier judges about 1,400 papers a week.
 export const INDUSTRIES = {
-  robotics: ["cs.RO", "eess.SY"],
+  // agents (~65/wk), search and recommendation (~110/wk), human-computer interaction (~150/wk)
+  "ai-tools": ["cs.MA", "cs.IR", "cs.HC"],
+  // software engineering (~160/wk), databases (~45/wk)
+  "dev-tools": ["cs.SE", "cs.DB"],
+  // cryptography and security (~320/wk)
+  security: ["cs.CR"],
+  // trading, computational finance, risk (~35/wk together)
   fintech: ["q-fin.TR", "q-fin.CP", "q-fin.RM"],
-  healthcare: ["q-bio.QM", "cs.CY"],
-  "ai-tools": ["cs.AI", "cs.CL", "cs.LG"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type Industry = keyof typeof INDUSTRIES;
 
 /** How each industry is named on the site. */
 export const INDUSTRY_LABELS: Record<Industry, string> = {
-  robotics: "Robotics",
-  fintech: "Fintech",
-  healthcare: "Healthcare",
   "ai-tools": "AI tools",
+  "dev-tools": "Developer tools",
+  security: "Security",
+  fintech: "Fintech",
 };
 
 export const IMPORT_CONFIG = {

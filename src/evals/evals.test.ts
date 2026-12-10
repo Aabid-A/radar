@@ -20,14 +20,14 @@ const paper = (id: string, category: string, day: number, abstract = "a"): Paper
 
 describe("sampling", () => {
   const papers = [
-    ...[1, 2, 3, 4, 5].map((d) => paper(`r${d}`, "cs.RO", d)),
+    ...[1, 2, 3, 4, 5].map((d) => paper(`r${d}`, "cs.CR", d)),
     ...[1, 2, 3, 4, 5].map((d) => paper(`f${d}`, "q-fin.TR", d)),
-    paper("ai1", "cs.AI", 1),
+    paper("ai1", "cs.MA", 1),
   ];
 
   it("spreads across industries, newest first", () => {
     const ids = samplePapers(papers, new Set(), 4).map((p) => p.id);
-    expect(ids).toEqual(["r5", "f5", "ai1", "r4"]);
+    expect(ids).toEqual(["ai1", "r5", "f5", "r4"]);
   });
 
   it("returns fewer when the store has fewer", () => {
@@ -52,7 +52,7 @@ describe("csv", () => {
   });
 
   it("writes the to-rate columns", () => {
-    const [header, row] = parseCsv(toRateCsv([paper("x", "cs.RO", 1, "line one\nline two")]));
+    const [header, row] = parseCsv(toRateCsv([paper("x", "cs.CR", 1, "line one\nline two")]));
     expect(header).toEqual(["id", "title", "abstract", "link"]);
     expect(row).toEqual(["x", "T x", "line one line two", "https://arxiv.org/abs/x"]);
   });

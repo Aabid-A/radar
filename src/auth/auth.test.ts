@@ -116,10 +116,10 @@ describe("industry choice", () => {
   it("saves, changes and rejects unknown industries", async () => {
     const { store } = await setup();
     const r = await store.upsertReader("a@b.co");
-    expect(await chooseIndustries(store, r.id, ["robotics", "fintech", "robotics"])).toEqual(["robotics", "fintech"]);
-    expect((await store.getReader(r.id))?.industries).toEqual(["robotics", "fintech"]);
-    await chooseIndustries(store, r.id, ["healthcare"]);
-    expect((await store.getReader(r.id))?.industries).toEqual(["healthcare"]);
+    expect(await chooseIndustries(store, r.id, ["security", "fintech", "security"])).toEqual(["security", "fintech"]);
+    expect((await store.getReader(r.id))?.industries).toEqual(["security", "fintech"]);
+    await chooseIndustries(store, r.id, ["dev-tools"]);
+    expect((await store.getReader(r.id))?.industries).toEqual(["dev-tools"]);
     await expect(chooseIndustries(store, r.id, ["cooking"])).rejects.toThrow("Unknown industry");
   });
 });

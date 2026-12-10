@@ -10,7 +10,7 @@ const good = JSON.stringify({
   difficulty: 2, difficultyReason: "one GPU", barriers: 1, barriersReason: "none",
 });
 const paper = (id: string, day: number): Paper => ({
-  id, title: `Paper ${id}`, authors: ["A"], abstract: "About it", categories: ["cs.RO"],
+  id, title: `Paper ${id}`, authors: ["A"], abstract: "About it", categories: ["cs.CR"],
   publishedAt: `2026-12-0${day}T10:00:00Z`, updatedAt: `2026-12-0${day}T10:00:00Z`, absUrl: `https://arxiv.org/abs/${id}`, pdfUrl: null,
 });
 // What the Gemini adapter throws once its retries are spent.
@@ -58,6 +58,14 @@ describe("judging new papers", () => {
     expect(await judgeNewPapers({ model: picky, store, log: (l) => lines.push(l) })).toEqual({ judged: 3, skipped: 1, waiting: 0, quotaReached: false });
     expect((await store.listPapersToJudge(10)).map((p) => p.id)).toEqual(["p3"]);
     expect(lines.join("\n")).toContain("skipped paper p3: judge output is not valid JSON");
+  });
+
+  it("leaves papers outside today's industries alone", async () => {
+    const store = await storeWith(2);
+    await store.savePapers([{ ...paper("old-robotics", 9), categories: ["cs.RO"] }, { ...paper("both", 8), categories: ["cs.RO", "cs.SE"] }]);
+    expect(await judgeNewPapers({ model: model(9, quota), store })).toEqual({ judged: 3, skipped: 0, waiting: 0, quotaReached: false });
+    expect((await store.listPapersToJudge(10)).map((p) => p.id)).toEqual(["old-robotics"]);
+    expect(await store.listPapersToJudge(10, [])).toEqual([]);
   });
 
   it("tells a quota error from others", () => {

@@ -9,7 +9,7 @@ const judged = { opportunity: 4, opportunityReason: "Newly possible <now>", comm
 const item = (n: number): RankedItem => ({
   rank: n,
   combined: 10 - n,
-  paper: { id: `p${n}`, title: `Paper ${n}`, authors: ["A"], abstract: "x", categories: ["cs.RO"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: `https://arxiv.org/abs/p${n}`, pdfUrl: null },
+  paper: { id: `p${n}`, title: `Paper ${n}`, authors: ["A"], abstract: "x", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: `https://arxiv.org/abs/p${n}`, pdfUrl: null },
   judged,
   citationCount: null,
   repos: [],
@@ -21,7 +21,7 @@ const secret = "test-secret-of-16-plus-chars";
 async function setup() {
   const store = createStore(openSqlite(":memory:"));
   await store.migrate();
-  await store.publishBriefing("robotics", week, [item(1), item(2)]);
+  await store.publishBriefing("security", week, [item(1), item(2)]);
   await store.publishBriefing("fintech", week, [item(1)]);
   return store;
 }
@@ -29,11 +29,11 @@ async function setup() {
 describe("buildMondayEmail", () => {
   it("lists each briefing, escapes html and includes the unsubscribe link", async () => {
     const store = await setup();
-    const briefings = [(await store.getBriefing("robotics", week))!];
+    const briefings = [(await store.getBriefing("security", week))!];
     const mail = buildMondayEmail({ email: "a@b.co" }, briefings, { baseUrl: "https://radar.test", week, unsubscribeUrl: "https://radar.test/account/unsubscribe?x=1&y=2" });
     expect(mail.to).toBe("a@b.co");
     expect(mail.text).toContain("1. Paper 1");
-    expect(mail.text).toContain("https://radar.test/briefing/robotics/2026-12-07");
+    expect(mail.text).toContain("https://radar.test/briefing/security/2026-12-07");
     expect(mail.text).toContain("Unsubscribe: https://radar.test/account/unsubscribe?x=1&y=2");
     expect(mail.html).toContain("Newly possible &lt;now&gt;");
     expect(mail.html).toContain("x=1&amp;y=2");
@@ -44,9 +44,9 @@ describe("sendMondayEmails", () => {
   it("sends one email per due reader with their industries, once per week, and skips unsubscribed", async () => {
     const store = await setup();
     const a = await store.upsertReader("a@b.co");
-    await store.setIndustries(a.id, ["robotics", "fintech"]);
+    await store.setIndustries(a.id, ["security", "fintech"]);
     const b = await store.upsertReader("b@b.co");
-    await store.setIndustries(b.id, ["robotics"]);
+    await store.setIndustries(b.id, ["security"]);
     await store.unsubscribe(b.id);
     await store.upsertReader("c@b.co"); // no industries
     const sent: Email[] = [];
@@ -55,7 +55,7 @@ describe("sendMondayEmails", () => {
     expect(await sendMondayEmails(deps, week)).toEqual({ sent: 1, skipped: 0, failed: 0 });
     expect(sent).toHaveLength(1);
     expect(sent[0]!.to).toBe("a@b.co");
-    expect(sent[0]!.text).toContain("ROBOTICS");
+    expect(sent[0]!.text).toContain("SECURITY");
     expect(sent[0]!.text).toContain("FINTECH");
     expect(sent[0]!.text).toMatch(/account\/unsubscribe\?reader=.+&sig=/);
     expect(await sendMondayEmails(deps, week)).toEqual({ sent: 0, skipped: 0, failed: 0 });
@@ -64,9 +64,9 @@ describe("sendMondayEmails", () => {
   it("retries a failed send next run and skips readers with no briefing", async () => {
     const store = await setup();
     const a = await store.upsertReader("a@b.co");
-    await store.setIndustries(a.id, ["healthcare"]);
+    await store.setIndustries(a.id, ["dev-tools"]);
     const d = await store.upsertReader("d@b.co");
-    await store.setIndustries(d.id, ["robotics"]);
+    await store.setIndustries(d.id, ["security"]);
     let fail = true;
     const deps = {
       store,
@@ -86,11 +86,11 @@ describe("sendMissedMondayEmails", () => {
   it("sends a missed week on the next run and nothing extra to readers who already got it", async () => {
     const store = await setup();
     const older = "2026-11-30";
-    await store.publishBriefing("robotics", older, [item(1)]);
+    await store.publishBriefing("security", older, [item(1)]);
     const missed = await store.upsertReader("m@b.co");
-    await store.setIndustries(missed.id, ["robotics"]);
+    await store.setIndustries(missed.id, ["security"]);
     const got = await store.upsertReader("g@b.co");
-    await store.setIndustries(got.id, ["robotics"]);
+    await store.setIndustries(got.id, ["security"]);
     await store.markEmailed(got.id, older);
     const sent: Email[] = [];
     const deps = { store, secret, baseUrl: "https://radar.test", send: async (e: Email) => void sent.push(e) };
