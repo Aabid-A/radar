@@ -65,6 +65,7 @@ describe("judging new papers", () => {
     await store.savePapers([{ ...paper("old-robotics", 9), categories: ["cs.RO"] }, { ...paper("both", 8), categories: ["cs.RO", "cs.SE"] }]);
     expect(await judgeNewPapers({ model: model(9, quota), store })).toEqual({ judged: 3, skipped: 0, waiting: 0, quotaReached: false });
     expect((await store.listPapersToJudge(10)).map((p) => p.id)).toEqual(["old-robotics"]);
+    expect(await store.listPapersToJudge(10, [])).toEqual([]);
   });
 
   it("tells a quota error from others", () => {

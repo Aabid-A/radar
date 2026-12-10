@@ -62,7 +62,6 @@ export type Store = {
   getEnrichment(paperId: string): Promise<Enrichment | undefined>;
   /** Store (or replace) the judge's scores and reasons for a paper. */
   saveScores(paperId: string, judged: Judged): Promise<void>;
-  /** Papers the judge has not scored yet, newest first. */
   /** Unjudged papers, newest first; with `categories`, only papers in at least one of them. */
   listPapersToJudge(limit: number, categories?: readonly string[]): Promise<Paper[]>;
   /** Every scored paper as an item, with its enrichment. */
