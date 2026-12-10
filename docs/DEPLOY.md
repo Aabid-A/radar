@@ -21,7 +21,7 @@ import ─┬─▶ judge ──┬─▶ publish ─▶ send      (publish and 
 | Job | What it does |
 |---|---|
 | `import` | `npm run import:arxiv`: new arXiv papers for the configured industries |
-| `judge` | `npm run judge:papers`: scores papers not yet judged (Gemini, up to 200 a run). A paper whose reply fails validation is skipped and tried again next run; three failures in a row fail the job |
+| `judge` | `npm run judge:papers`: scores papers not yet judged (Gemini, up to 200 a run). A paper whose judge call fails is skipped and tried again next run; three failures in a row fail the job |
 | `enrich` | `npm run enrich:papers`: citations and linked code |
 | `publish` | Mondays: `npm run publish:briefings` for last week |
 | `send` | Mondays: `npm run send:monday` |
@@ -35,7 +35,8 @@ pipeline > Run workflow**; tick **publish** to also publish and send.
 The judge calls Gemini for every new paper, on the free tier (the owner's choice in
 [#41](https://github.com/Aabid-A/radar/issues/41)). When the daily quota runs out the
 judge stops cleanly: the job stays green, the log says how many papers wait, and the
-next day's run carries on with them. Any other judge error fails the run.
+next day's run carries on with them. Any other judge error skips that paper, which is
+tried again next run; three errors in a row fail the run.
 
 `digest.yml` and the `factory-*` workflows run the agent workflow, not Radar, and
 need no deploy secrets.
