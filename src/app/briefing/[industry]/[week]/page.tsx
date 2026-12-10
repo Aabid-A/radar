@@ -72,6 +72,7 @@ function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
             <a href={`https://github.com/${r.fullName}`}>{r.fullName}</a> ({r.stars} stars)
           </span>
         ))}
+        {repos.length > 2 && <span>{repos.length - 2} more {repos.length === 3 ? "repo" : "repos"}</span>}
       </p>
       <div className="item-foot">
         <Reasons>
@@ -115,7 +116,8 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
 
   const at = weeks.indexOf(week);
   const newer = at > 0 ? weeks[at - 1] : undefined;
-  const older = at >= 0 ? weeks[at + 1] : weeks[0];
+  // a week with no briefing gets no older/newer links: the notice already links the latest week
+  const older = at >= 0 ? weeks[at + 1] : undefined;
 
   return (
     <main>

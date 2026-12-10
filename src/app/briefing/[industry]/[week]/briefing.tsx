@@ -114,6 +114,8 @@ export function Briefing({
   };
 
   const panel = useRef<HTMLDialogElement>(null);
+  // a click closes the panel only if it both began and ended on the backdrop, so dragging a text selection out of the panel keeps it open
+  const pressedBackdrop = useRef(false);
   const limited = view.maxDifficulty !== DEFAULT_VIEW.maxDifficulty || view.maxBarriers !== DEFAULT_VIEW.maxBarriers;
 
   return (
@@ -172,8 +174,11 @@ export function Briefing({
         ref={panel}
         className="panel"
         aria-labelledby="panel-title"
+        onPointerDown={(e) => {
+          pressedBackdrop.current = e.target === panel.current;
+        }}
         onClick={(e) => {
-          if (e.target === panel.current) panel.current.close(); // a click on the backdrop
+          if (e.target === panel.current && pressedBackdrop.current) panel.current.close(); // a click on the backdrop
         }}
       >
         <div className="panel-body">

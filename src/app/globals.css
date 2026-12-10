@@ -1033,6 +1033,16 @@ fieldset {
   content: " · ";
 }
 
+/* with authors hidden, the next item starts the line */
+:root[data-authors="off"] .byline .authors + span::before {
+  content: none;
+}
+
+/* the page behind the open ranking panel stays put */
+html:has(.panel[open]) {
+  overflow: hidden;
+}
+
 /* ---- the ranking panel: a drawer on the right, a sheet from the bottom on phones ---- */
 .panel {
   width: min(var(--panel-width), 100vw);
