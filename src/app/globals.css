@@ -525,13 +525,13 @@ main.wide {
   display: flex;
   justify-content: space-between;
   gap: var(--s3);
-  margin: 0 0 var(--s2);
+  margin: 0 0 var(--s3);
   font-size: var(--text-small);
   font-weight: var(--weight-strong);
 }
 
 .mix-map + .mix-corners {
-  margin: var(--s2) 0 0;
+  margin: var(--s3) 0 0;
 }
 
 .mix-corner-pct {
@@ -667,11 +667,13 @@ main.wide {
   background: transparent;
 }
 
-/* glide between places only after the reader has moved the point */
-.mix-map[data-moved="true"] .mix-handle {
-  transition:
-    left var(--duration-move) var(--ease),
-    top var(--duration-move) var(--ease);
+/* glide between places only after the reader has moved the point, and only if motion is welcome */
+@media (prefers-reduced-motion: no-preference) {
+  .mix-map[data-moved="true"] .mix-handle {
+    transition:
+      left var(--duration-move) var(--ease),
+      top var(--duration-move) var(--ease);
+  }
 }
 
 .mix-map[data-dragging="true"] .mix-handle {
@@ -877,7 +879,6 @@ main.wide {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mix-map .mix-handle,
   .mix-handle::after,
   .mix-split > span {
     transition: none;

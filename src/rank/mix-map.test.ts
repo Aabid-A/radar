@@ -24,6 +24,26 @@ const weightsAt = (m: { x: number; y: number }) => mixToWeights(m, official);
 const at = (x: number, y: number) => weightsAt({ x, y });
 
 describe("mix map", () => {
+  it("fills every reachable point with the paper ranked first there", () => {
+    const map = buildMixMap(pool, weightsAt);
+    // the run whose cell holds the point; edge points sit on the pad's edge, inside a half cell
+    const covering = (x: number, y: number) =>
+      map.runs.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && (x < r.x + r.w || x === 100) && (y < r.y + r.h || y === 100))?.id;
+    for (let y = 0; y <= 100; y++) {
+      for (let x = 0; x <= 100; x++) expect(covering(x, y), `${x},${y}`).toBe(leaderFor(pool, at(x, y)).paper.id);
+    }
+  });
+
+  it("keeps a small territory in the fill and tones but leaves it unlabelled", () => {
+    // "edge" takes most of bold-cited's corner, leaving it a sliver under the label share
+    const map = buildMixMap([...pool, item("edge", 5, 2, 5, 5, 0)], weightsAt);
+    const area = map.runs.filter((r) => r.id === "bold-cited").reduce((s, r) => s + r.w * r.h, 0);
+    expect(area).toBeGreaterThan(0);
+    expect(area).toBeLessThan(0.03 * 100 * 100);
+    expect(map.tones["bold-cited"]).toBeTypeOf("number");
+    expect(map.territories.map((t) => t.id)).not.toContain("bold-cited");
+  });
+
   it("names the same leader as the reader's ranking, ties included", () => {
     for (const [x, y] of [[0, 0], [100, 0], [0, 100], [100, 100], [50, 50], [43, 29], [10, 90]] as const) {
       expect(leaderFor(pool, at(x, y)).paper.id).toBe(rerank(pool, at(x, y), 1)[0]!.paper.id);

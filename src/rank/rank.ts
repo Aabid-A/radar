@@ -32,15 +32,18 @@ export function itemsFor(items: Item[], industry: Industry, week: string): Item[
   });
 }
 
+/** Order for papers with the same score: more citations, then newer, then id. Negative puts `a` first. */
+export function tieOrder(a: Item, b: Item): number {
+  return (
+    (b.citationCount ?? 0) - (a.citationCount ?? 0) ||
+    b.paper.publishedAt.localeCompare(a.paper.publishedAt) ||
+    a.paper.id.localeCompare(b.paper.id)
+  );
+}
+
 function sortAndNumber(scored: (Item & { combined: number })[], size: number): RankedItem[] {
   return scored
-    .sort(
-      (a, b) =>
-        b.combined - a.combined ||
-        (b.citationCount ?? 0) - (a.citationCount ?? 0) ||
-        b.paper.publishedAt.localeCompare(a.paper.publishedAt) ||
-        a.paper.id.localeCompare(b.paper.id),
-    )
+    .sort((a, b) => b.combined - a.combined || tieOrder(a, b))
     .slice(0, Math.max(0, size))
     .map((i, n) => ({ ...i, rank: n + 1 }));
 }

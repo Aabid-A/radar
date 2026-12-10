@@ -9,6 +9,10 @@ const STEP = 3;
 const BIG_STEP = 10;
 /** Rulers along the map's edges: a tick every tenth, a longer one at the middle. */
 const TICKS = [10, 20, 30, 40, 50, 60, 70, 80, 90];
+/** Tick lengths in pad units: short, and long at the middle. */
+const tick = (t: number): number => (t === 50 ? 2.4 : 1.2);
+/** Each fill row is drawn this much taller than its cell, so no seam shows between rows at any scale. */
+const SEAM = 0.05;
 const pct = (v: number): string => `${v}%`;
 
 /**
@@ -22,6 +26,7 @@ export function MixPad({
   presets,
   map,
   leaderId,
+  first,
   onChange,
   onCommit,
 }: {
@@ -30,8 +35,10 @@ export function MixPad({
   weights: Weights;
   presets: PresetPoint[];
   map: MixMap;
-  /** The paper that ranks first at this point: its territory is highlighted. */
+  /** The paper whose territory the point is in: it is highlighted. */
   leaderId: string | undefined;
+  /** The title of the list's first paper, named under the map. */
+  first: string | undefined;
   onChange: (mix: Mix) => void;
   onCommit: (mix: Mix) => void;
 }) {
@@ -46,7 +53,6 @@ export function MixPad({
   const shares = weightShares(weights);
   const active = presets.find((p) => sameMix(p.mix, mix));
   const name = active ? `${active.name} mix` : describeMix(shares);
-  const leader = map.territories.find((t) => t.id === leaderId)?.title;
 
   function at(e: PointerEvent<HTMLDivElement>): Mix {
     const r = mapRef.current!.getBoundingClientRect();
@@ -113,16 +119,15 @@ export function MixPad({
         >
           <svg className="mix-map-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             {map.runs.map((r) => (
-              // a hair taller than the cell, so no seam shows between rows at any scale
-              <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={r.h + 0.05} data-tone={map.tones[r.id]} data-here={r.id === leaderId || undefined} />
+              <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={r.h + SEAM} data-tone={map.tones[r.id]} data-here={r.id === leaderId || undefined} />
             ))}
             <path className="mix-borders" d={map.borders} />
             {TICKS.map((t) => (
               <g key={t} className="mix-ticks">
-                <line x1={t} y1={0} x2={t} y2={t === 50 ? 2.4 : 1.2} />
-                <line x1={t} y1={100} x2={t} y2={t === 50 ? 97.6 : 98.8} />
-                <line x1={0} y1={t} x2={t === 50 ? 2.4 : 1.2} y2={t} />
-                <line x1={100} y1={t} x2={t === 50 ? 97.6 : 98.8} y2={t} />
+                <line x1={t} y1={0} x2={t} y2={tick(t)} />
+                <line x1={t} y1={100} x2={t} y2={100 - tick(t)} />
+                <line x1={0} y1={t} x2={tick(t)} y2={t} />
+                <line x1={100} y1={t} x2={100 - tick(t)} y2={t} />
               </g>
             ))}
             <line className="mix-cross" x1={0} y1={mix.y} x2={100} y2={mix.y} />
@@ -146,7 +151,7 @@ export function MixPad({
             type="button"
             className="mix-handle"
             style={{ left: pct(mix.x), top: pct(mix.y) }}
-            aria-label={`${name}: ${MIX_AXES.map((a) => `${a.label} ${shares[a.key]}%`).join(", ")}${leader ? `. Ranked first here: ${leader}` : ""}`}
+            aria-label={`${name}: ${MIX_AXES.map((a) => `${a.label} ${shares[a.key]}%`).join(", ")}${first ? `. Ranked first: ${first}` : ""}`}
             aria-describedby={describedBy}
             onKeyDown={key}
           />
@@ -159,9 +164,9 @@ export function MixPad({
             Low barriers <span className="mix-corner-pct">{shares.lowBarriers}%</span>
           </span>
         </p>
-        {leader && (
+        {first && (
           <figcaption className="mix-caption">
-            Ranked first here: <strong>{leader}</strong>
+            Ranked first here: <strong>{first}</strong>
           </figcaption>
         )}
         <p id={describedBy} className="visually-hidden">
