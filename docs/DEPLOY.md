@@ -6,19 +6,33 @@ Radar runs as three parts:
 |---|---|---|
 | The web app (Next.js) | Vercel | `vercel.json` |
 | The database (Postgres) | Neon (any Postgres works) | `src/store/migrations.ts`, applied automatically |
-| Scheduled jobs | GitHub Actions | `.github/workflows/import.yml` (daily), `monday.yml` (Mondays) |
+| Scheduled jobs | GitHub Actions | `.github/workflows/pipeline.yml` (daily, plus publish and send on Mondays) |
 
 The scheduled jobs that run today:
 
-| Job | Runs | What it does |
-|---|---|---|
-| `import` | Daily, 06:30 UTC | `npm run import:arxiv`, then `npm run enrich:papers` |
-| `monday` | Mondays, 07:00 UTC | `npm run publish:briefings`, then `npm run send:monday` |
+One workflow, `pipeline`, runs daily at 06:30 UTC as a chain of jobs, each waiting
+for the one before:
 
-Planned, not built yet: a scheduled job that runs the judge (`npm run judge:papers`).
-Until it exists, nothing in Actions judges papers, so run `npm run judge:papers`
-by hand with `DATABASE_URL` and `GEMINI_API_KEY` set. Tracked in
-[#41](https://github.com/Aabid-A/radar/issues/41).
+```
+import ─▶ judge ─▶ enrich ─▶ publish ─▶ send      (publish and send on Mondays only)
+```
+
+| Job | What it does |
+|---|---|
+| `import` | `npm run import:arxiv`: new arXiv papers for the configured industries |
+| `judge` | `npm run judge:papers`: scores papers not yet judged (Gemini, up to 200 a run) |
+| `enrich` | `npm run enrich:papers`: citations and linked code |
+| `publish` | Mondays: `npm run publish:briefings` for last week |
+| `send` | Mondays: `npm run send:monday` |
+
+A failed daily job stops the jobs after it, except `publish`: last week's papers were
+judged on earlier days, so Monday's briefings still go out, and the run shows red.
+`send` runs only if `publish` succeeded. To run it by hand, open **Actions >
+pipeline > Run workflow**; tick **publish** to also publish and send.
+
+The judge calls Gemini for every new paper. The free tier's daily quota can run out;
+the scores saved before that are kept and the next day's run carries on
+([#41](https://github.com/Aabid-A/radar/issues/41)).
 
 `digest.yml` and the `factory-*` workflows run the agent workflow, not Radar, and
 need no deploy secrets.
@@ -45,7 +59,7 @@ SQLite does not work on Vercel; production needs a Postgres `DATABASE_URL`.
 | `EMAIL_API_KEY` | Resend API key | Vercel, GitHub Actions |
 | `EMAIL_FROM` | An address on your verified Resend domain, e.g. `Radar <hello@your-domain>` | Vercel, GitHub Actions |
 | `APP_URL` | The live address, no trailing slash (e.g. `https://radar.vercel.app`) | Vercel, GitHub Actions |
-| `GEMINI_API_KEY` | Google AI Studio | The eval gate (`eval.yml`) today; the scheduled judge job once [#41](https://github.com/Aabid-A/radar/issues/41) lands |
+| `GEMINI_API_KEY` | Google AI Studio | GitHub Actions: the `judge` job and the eval gate (`eval.yml`) |
 
 Never commit these. The waitlist page needs only `DATABASE_URL`.
 
@@ -58,8 +72,8 @@ Never commit these. The waitlist page needs only `DATABASE_URL`.
 3. Set `APP_URL` to the Vercel address (or your own domain), then redeploy.
 4. In GitHub open **Settings > Secrets and variables > Actions** and add every
    secret marked GitHub Actions.
-5. Run the **import** workflow once from the Actions tab (Run workflow) to fill the database.
-   Briefings need judged papers, so also run `npm run judge:papers` by hand until [#41](https://github.com/Aabid-A/radar/issues/41) schedules it.
+5. Run the **pipeline** workflow once from the Actions tab (Run workflow) to fill the
+   database with judged papers.
 6. Open `<APP_URL>/waitlist`, submit an email, and check that the page says you are on the list.
 7. Read the list: `psql "$DATABASE_URL" -c "select email, created_at from waitlist order by created_at"`.
 
