@@ -1,4 +1,5 @@
 export const STORAGE_KEY = "radar-display";
+export const CHANGE_EVENT = "radar-display-change";
 
 export type DisplayOptions = {
   theme: "system" | "light" | "dark";

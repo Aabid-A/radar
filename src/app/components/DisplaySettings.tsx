@@ -1,9 +1,15 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { optionAttributes, parseOptions, STORAGE_KEY, type DisplayOptions } from "./display-options";
+import { CHANGE_EVENT, optionAttributes, parseOptions, STORAGE_KEY, type DisplayOptions } from "./display-options";
 
-export const CHANGE_EVENT = "radar-display-change";
+function readStored(): string | null {
+  try {
+    return localStorage.getItem(STORAGE_KEY);
+  } catch {
+    return null; // storage blocked
+  }
+}
 
 function subscribe(onChange: () => void) {
   window.addEventListener("storage", onChange);
@@ -12,7 +18,7 @@ function subscribe(onChange: () => void) {
 
 export function DisplaySettings() {
   // Server render and hydration see the defaults; the client then reads storage.
-  const stored = useSyncExternalStore(subscribe, () => localStorage.getItem(STORAGE_KEY), () => null);
+  const stored = useSyncExternalStore(subscribe, readStored, () => null);
   const [override, setOverride] = useState<DisplayOptions | null>(null);
   const options = override ?? parseOptions(stored);
   const setOptions = setOverride;
