@@ -1,5 +1,5 @@
 import { react } from "@/app/feedback/actions";
-import { authorLine } from "@/app/briefing/format";
+import { authorLine, formatPublished } from "@/app/briefing/format";
 import type { RankedItem } from "@/store/types";
 import { Reasons } from "./Reasons";
 
@@ -57,6 +57,9 @@ export function ItemCard({ item, given }: { item: RankedItem; given: Set<string>
       </ul>
       <p className="meta byline">
         {authors && <span className="authors">{authors}</span>}
+        <span>
+          <time dateTime={paper.publishedAt}>{formatPublished(paper.publishedAt)}</time>
+        </span>
         {item.citationCount !== null && <span>{item.citationCount} citations</span>}
         {repos.slice(0, 2).map((r) => (
           <span key={r.fullName}>

@@ -1,7 +1,8 @@
 import { RANK_CONFIG } from "@/config/industries";
 import type { Item, RankedItem } from "@/store/types";
-import { mixToWeights } from "./mix";
+import { mixToWeights, presetPoints, sameMix, type Mix } from "./mix";
 import { rankItems, rerank, type Weights } from "./rank";
+import { applyView, DEFAULT_VIEW, type View } from "./view";
 
 /** How far back a top list looks. */
 export const SINCE = {
@@ -24,15 +25,17 @@ const GRID = 5;
 
 /**
  * An industry's top list: the best `size` papers by the official weights and reader thumbs,
- * plus candidates for readers' own mixes. A briefing freezes 30 papers for this; a top list
- * can draw on every stored paper, so instead it keeps whoever ranks in the top `size`
- * anywhere on a lattice across the pad. That keeps the pool small enough to send to the
- * browser while any mix still finds its own top papers.
+ * plus candidates for the reader's own mix and limits. A briefing freezes 30 papers; a top
+ * list draws on every stored paper, which is too many to send to the browser. So the pool
+ * holds the exact top `size` for the reader's current mix and limits (from the link), plus
+ * the top `size` at each point of a lattice across the pad, so the list can follow a drag
+ * before the server ranks the new point exactly.
  */
 export function topList(
   items: Item[],
   defaults: Weights,
   feedback: ReadonlyMap<string, number>,
+  reader: { mix?: Mix | null; view?: View } = {},
   size: number = RANK_CONFIG.briefingSize,
 ): { items: RankedItem[]; candidates: RankedItem[] } {
   const byId = new Map(items.map((i) => [i.paper.id, i]));
@@ -43,6 +46,11 @@ export function topList(
     for (const r of list) if (!chosen.has(r.paper.id)) extra.set(r.paper.id, byId.get(r.paper.id)!);
   };
   consider(rankItems(items, RANK_CONFIG.candidatePoolSize, feedback));
+  const view = reader.view ?? DEFAULT_VIEW;
+  const within = applyView(items, view);
+  if (within.length < items.length) consider(rankItems(within, size, feedback));
+  const mix = reader.mix;
+  if (mix && !sameMix(mix, presetPoints(defaults)[0]!.mix)) consider(rerank(within, mixToWeights(mix, defaults), size));
   for (let gy = 0; gy < GRID; gy++) {
     for (let gx = 0; gx < GRID; gx++) {
       consider(rerank(items, mixToWeights({ x: (gx * 100) / (GRID - 1), y: (gy * 100) / (GRID - 1) }, defaults), size));

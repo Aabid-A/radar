@@ -3,9 +3,10 @@ import { RANK_CONFIG } from "@/config/industries";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Item } from "@/store/types";
-import { mixToWeights } from "./mix";
+import { mixToWeights, presetPoints, sameMix, type Mix } from "./mix";
 import { rankItems, rerank } from "./rank";
 import { parseSince, sinceDate, topList } from "./top";
+import { applyView } from "./view";
 
 const item = (id: string, o: number, c: number, d: number, b: number): Item => ({
   paper: {
@@ -55,6 +56,38 @@ describe("topList", () => {
   });
 });
 
+describe("topList for a reader's mix and limits", () => {
+  // 2,000 papers with random scores and citations: corners and edges of the pad leave many
+  // ties, which a lattice alone gets wrong just off its points
+  let seed = 7;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const level = () => 1 + Math.floor(rand() * 5);
+  const many: Item[] = Array.from({ length: 2000 }, (_, n) => ({ ...item(`p${n}`, level(), level(), level(), level()), citationCount: rand() < 0.5 ? null : Math.floor(rand() * 50) }));
+  const feedback = new Map<string, number>();
+  const official = presetPoints(RANK_CONFIG.weights)[0]!.mix;
+  const weightsAt = (m: Mix) => (sameMix(m, official) ? RANK_CONFIG.weights : mixToWeights(m, RANK_CONFIG.weights));
+  const ids = (l: Item[]) => l.map((i) => i.paper.id);
+
+  it("holds the exact top ten for the mix in the link, between lattice points too", () => {
+    const mixes: Mix[] = [{ x: 1, y: 1 }, { x: 99, y: 0 }, { x: 0, y: 63 }, { x: 37, y: 100 }, { x: 13, y: 88 }];
+    for (let k = 0; k < 40; k++) mixes.push({ x: Math.floor(rand() * 101), y: Math.floor(rand() * 101) });
+    for (const mix of mixes) {
+      const top = topList(many, RANK_CONFIG.weights, feedback, { mix });
+      expect(ids(rerank([...top.items, ...top.candidates], weightsAt(mix))), `mix ${mix.x},${mix.y}`).toEqual(ids(rerank(many, weightsAt(mix))));
+    }
+  });
+
+  it("fills the list from every paper within the limits, at the official point and at a mix", () => {
+    const view = { maxDifficulty: 1, maxBarriers: 2 };
+    const within = applyView(many, view);
+    const top = topList(many, RANK_CONFIG.weights, feedback, { view });
+    expect(ids(applyView([...top.items, ...top.candidates], view).slice(0, 10))).toEqual(ids(rankItems(within, 10, feedback)));
+    const mix = { x: 3, y: 1 };
+    const mixed = topList(many, RANK_CONFIG.weights, feedback, { mix, view });
+    expect(ids(rerank(applyView([...mixed.items, ...mixed.candidates], view), weightsAt(mix)))).toEqual(ids(rerank(within, weightsAt(mix))));
+  });
+});
+
 describe("listItems filters", () => {
   it("keeps papers in the categories and published on or after the date", async () => {
     const store = createStore(openSqlite(":memory:"));
@@ -67,5 +100,11 @@ describe("listItems filters", () => {
     expect(await ids({ categories: ["cs.CR"] })).toEqual(["a", "b"]);
     expect(await ids({ categories: ["cs.CR"], since: "2026-12-01" })).toEqual(["a"]);
     expect(await ids({ categories: [] })).toEqual([]);
+    const repo = (fullName: string, stars: number) => ({ fullName, stars, pushedAt: "2026-12-01T00:00:00Z" });
+    await store.saveEnrichment("a", { citations: { citationCount: 4, cited: [], citing: [] }, repos: [repo("x/low", 1), repo("x/high", 9)] });
+    await store.saveEnrichment("c", { citations: { citationCount: 1, cited: [], citing: [] }, repos: [repo("y/other", 5)] });
+    const [a] = await store.listItems({ categories: ["cs.CR"], since: "2026-12-01" });
+    expect(a?.repos.map((r) => r.fullName)).toEqual(["x/high", "x/low"]);
+    expect((await store.listItems({ categories: ["cs.SE"] }))[0]?.repos.map((r) => r.fullName)).toEqual(["y/other"]);
   });
 });

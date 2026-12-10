@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { categoriesFor, INDUSTRY_LABELS, RANK_CONFIG } from "@/config/industries";
 import { isIndustry } from "@/rank/rank";
 import { parseSince, SINCE, sinceDate, topList, type Since } from "@/rank/top";
+import { parseMix } from "@/rank/mix";
+import { parseView } from "@/rank/view";
 import { openStoreFromEnv } from "@/store";
 import { feedbackOwner } from "@/app/feedback/owner";
 import type { RankedItem } from "@/store/types";
@@ -23,11 +25,13 @@ export default async function TopPage({
   searchParams,
 }: {
   params: Promise<{ industry: string }>;
-  searchParams: Promise<{ since?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { industry } = await params;
   if (!isIndustry(industry)) notFound();
-  const since = parseSince((await searchParams).since);
+  const query = await searchParams;
+  const param = (k: string) => (typeof query[k] === "string" ? query[k] : null);
+  const since = parseSince(param("since") ?? undefined);
 
   const store = openStoreFromEnv();
   let top: { items: RankedItem[]; candidates: RankedItem[] };
@@ -36,7 +40,7 @@ export default async function TopPage({
   try {
     await store.migrate();
     const items = await store.listItems({ categories: categoriesFor([industry]), since: sinceDate(since) });
-    top = topList(items, RANK_CONFIG.weights, await store.feedbackTotals());
+    top = topList(items, RANK_CONFIG.weights, await store.feedbackTotals(), { mix: parseMix(param("mix")), view: parseView({ get: param }) });
     weeks = await store.listBriefingWeeks(industry);
     const owner = await feedbackOwner(store, false);
     if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
@@ -68,6 +72,7 @@ export default async function TopPage({
           defaults={RANK_CONFIG.weights}
           cards={Object.fromEntries([...top.items, ...top.candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} />]))}
           settings={<DisplaySettings />}
+          live
         />
       ) : (
         <div className="notice">
