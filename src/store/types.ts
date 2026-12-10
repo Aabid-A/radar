@@ -90,6 +90,8 @@ export type Store = {
   /** The reader for a live session. */
   getSessionReader(tokenHash: string): Promise<Reader | undefined>;
   deleteSession(tokenHash: string): Promise<void>;
+  /** End every session a reader has. */
+  deleteReaderSessions(readerId: string): Promise<void>;
   /** Record "thumbs_up", "thumbs_down" or "save" for an anonymous browser or a reader. A new thumb replaces the other thumb; repeating a call changes nothing. */
   saveFeedback(owner: { anonId: string } | { readerId: string }, paperId: string, kind: string): Promise<void>;
   removeFeedback(owner: { anonId: string } | { readerId: string }, paperId: string, kind: string): Promise<void>;

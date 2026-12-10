@@ -306,6 +306,10 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       await db.run("DELETE FROM sessions WHERE token_hash = ?", [tokenHash]);
     },
 
+    async deleteReaderSessions(readerId) {
+      await db.run("DELETE FROM sessions WHERE reader_id = ?", [readerId]);
+    },
+
     async saveFeedback(owner, paperId, kind) {
       const [col, id] = ownerColumn(owner);
       // A reader holds one thumb per paper: a new thumb replaces the other one. Saving twice keeps one row.
