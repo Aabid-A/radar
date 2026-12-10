@@ -7,6 +7,9 @@ name: pipeline
 # Every day: fetch new arXiv papers, judge the ones not yet scored, add citations
 # and linked code. On Mondays it then publishes last week's briefings and emails them.
 #
+# Running out of the free Gemini quota is not a failure: the judge stops cleanly and
+# the papers left wait for the next day's run.
+#
 # A failed daily step stops the steps after it that day, except publish: last week's
 # papers were judged on earlier days, so Monday's briefing still goes out (the run
 # shows red, so the failure is visible). Send runs only if publish succeeded.

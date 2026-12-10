@@ -30,9 +30,10 @@ judged on earlier days, so Monday's briefings still go out, and the run shows re
 `send` runs only if `publish` succeeded. To run it by hand, open **Actions >
 pipeline > Run workflow**; tick **publish** to also publish and send.
 
-The judge calls Gemini for every new paper. The free tier's daily quota can run out;
-the scores saved before that are kept and the next day's run carries on
-([#41](https://github.com/Aabid-A/radar/issues/41)).
+The judge calls Gemini for every new paper, on the free tier (the owner's choice in
+[#41](https://github.com/Aabid-A/radar/issues/41)). When the daily quota runs out the
+judge stops cleanly: the job stays green, the log says how many papers wait, and the
+next day's run carries on with them. Any other judge error fails the run.
 
 `digest.yml` and the `factory-*` workflows run the agent workflow, not Radar, and
 need no deploy secrets.
