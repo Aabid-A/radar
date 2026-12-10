@@ -1,10 +1,11 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { useSearchParams } from "next/navigation";
 import { MixPad } from "@/app/components/MixPad";
 import { readStored, writeStored } from "@/app/components/browser-storage";
 import { formatMix, MIX_KEY, mixToWeights, parseMix, presetPoints, sameMix, type Mix } from "@/rank/mix";
+import { buildMixMap, leaderFor } from "@/rank/mix-map";
 import { rerank, type Weights } from "@/rank/rank";
 import { applyView, DEFAULT_VIEW, MAX_LEVEL, parseStoredView, parseView, serializeView, VIEW_KEY, VIEW_PARAMS, viewParams, type View } from "@/rank/view";
 import type { RankedItem } from "@/store/types";
@@ -73,9 +74,14 @@ export function Briefing({
   const mix = mixDraft ?? (params.has("mix") ? (urlMix ?? officialPoint) : (parseMix(storedMix) ?? officialPoint));
   const view = viewDraft ?? (urlHasView ? parseView(params) : parseStoredView(storedView));
 
+  const pool = useMemo(() => [...official, ...candidates], [official, candidates]);
+  // The map depends only on the frozen papers, so it is worked out once per briefing.
+  const map = useMemo(() => buildMixMap(pool, (m) => mixToWeights(m, defaults)), [pool, defaults]);
   const isOfficial = sameMix(mix, officialPoint);
   const weights = isOfficial ? defaults : mixToWeights(mix, defaults);
-  const ranked = isOfficial ? official : rerank([...official, ...candidates], weights, official.length);
+  const ranked = isOfficial ? official : rerank(pool, weights, official.length);
+  const leaderId = pool.length > 0 ? leaderFor(pool, weights).paper.id : undefined;
+  const officialRank = new Map(official.map((i) => [i.paper.id, i.rank]));
   const shown = applyView(ranked, view);
   const hidden = ranked.length - shown.length;
 
@@ -105,7 +111,7 @@ export function Briefing({
   return (
     <div className="briefing-layout">
       <div className="briefing-main">
-        <MixPad mix={mix} weights={weights} presets={presets} onChange={setMixDraft} onCommit={commitMix} />
+        <MixPad mix={mix} weights={weights} presets={presets} map={map} leaderId={leaderId} onChange={setMixDraft} onCommit={commitMix} />
         <p className="list-status meta" role="status">
           {hidden > 0 && (
             <>
@@ -122,6 +128,7 @@ export function Briefing({
               <li className="item" key={item.paper.id} data-id={item.paper.id}>
                 <span className="rank" aria-hidden="true">
                   {item.rank}
+                  {!isOfficial && <RankMove now={item.rank} was={officialRank.get(item.paper.id)} />}
                 </span>
                 {cards[item.paper.id]}
               </li>
@@ -165,5 +172,16 @@ export function Briefing({
         <p className="side-note meta">Your mix and limits stay in this browser. Everyone else sees the official ranking.</p>
       </aside>
     </div>
+  );
+}
+
+/** How far a paper moved from its official place: "+3", "−2", or "New" if it wasn't in the official list. */
+function RankMove({ now, was }: { now: number; was: number | undefined }) {
+  if (was === undefined) return <span className="rank-move" data-up>New</span>;
+  if (was === now) return null;
+  return (
+    <span className="rank-move" data-up={was > now || undefined}>
+      {was > now ? `+${was - now}` : `\u2212${now - was}`}
+    </span>
   );
 }
