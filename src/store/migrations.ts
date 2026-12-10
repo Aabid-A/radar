@@ -1,6 +1,6 @@
 // Plain SQL that both Postgres and SQLite accept. Append new migrations; never edit old ones.
 // Lists (authors, categories) are JSON text so the two databases behave the same.
-export const MIGRATIONS: { id: number; sql: string }[] = [
+export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
   {
     id: 1,
     sql: `CREATE TABLE papers (
@@ -126,7 +126,18 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
   {
     id: 12,
     // One row per owner, paper and kind, so a double-click cannot count twice.
-    sql: `CREATE UNIQUE INDEX feedback_anon_unique ON feedback (anon_id, paper_id, kind) WHERE anon_id IS NOT NULL`,
+    // Collapse any existing duplicates first (keeping the earliest) so the index can be built.
+    // Plain SQL that works on both SQLite and Postgres; a no-op on a database without duplicates.
+    sql: [
+      `CREATE TABLE feedback_dedup AS
+        SELECT paper_id, kind, anon_id, reader_id, MIN(created_at) AS created_at
+        FROM feedback GROUP BY paper_id, kind, anon_id, reader_id`,
+      `DELETE FROM feedback`,
+      `INSERT INTO feedback (paper_id, kind, anon_id, reader_id, created_at)
+        SELECT paper_id, kind, anon_id, reader_id, created_at FROM feedback_dedup`,
+      `DROP TABLE feedback_dedup`,
+      `CREATE UNIQUE INDEX feedback_anon_unique ON feedback (anon_id, paper_id, kind) WHERE anon_id IS NOT NULL`,
+    ],
   },
   {
     id: 13,

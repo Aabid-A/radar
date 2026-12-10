@@ -42,7 +42,7 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       const done = new Set((await db.query("SELECT id FROM schema_migrations")).map((r) => Number(r.id)));
       for (const m of MIGRATIONS) {
         if (done.has(m.id)) continue;
-        await db.run(m.sql);
+        for (const stmt of Array.isArray(m.sql) ? m.sql : [m.sql]) await db.run(stmt);
         await db.run("INSERT INTO schema_migrations (id) VALUES (?)", [m.id]);
       }
     },
