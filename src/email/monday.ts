@@ -78,8 +78,13 @@ export async function sendMondayEmails(
     try {
       await deps.send(buildMondayEmail(reader, briefings, { baseUrl: deps.baseUrl, week, retired, unsubscribeUrl: unsubscribeLink(deps.baseUrl, reader.id, deps.secret) }));
       await deps.store.markEmailed(reader.id, week);
-      // Told once: keep only the industries still covered, so the notice doesn't repeat.
-      if (retired.length > 0) await deps.store.setIndustries(reader.id, current);
+      // Told once: remove the dropped industries, so the notice doesn't repeat. The email is
+      // already sent, so a failure here is only logged; the notice then repeats next week.
+      if (retired.length > 0) {
+        await deps.store.dropIndustries(reader.id, reader.industries.filter((i) => !isIndustry(i))).catch((e: unknown) =>
+          console.error(`Removing dropped industries for reader ${reader.id} failed: ${e instanceof Error ? e.message : "unknown error"}`),
+        );
+      }
       out.sent++;
     } catch (e) {
       out.failed++;

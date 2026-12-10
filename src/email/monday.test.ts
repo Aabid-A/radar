@@ -111,6 +111,25 @@ describe("sendMondayEmails", () => {
     expect(sent[0]!.text).not.toContain("no longer covers");
   });
 
+  it("keeps an unsubscribe or a new choice made while the run was going, removing only the dropped industries", async () => {
+    const store = await setup();
+    const quits = await store.upsertReader("quits@b.co");
+    await store.setIndustries(quits.id, ["robotics", "security"]);
+    const changes = await store.upsertReader("changes@b.co");
+    await store.setIndustries(changes.id, ["robotics", "security"]);
+    const deps = {
+      store, secret, baseUrl: "https://radar.test",
+      // Stand-ins for the reader acting between the list being read and their email going out.
+      send: async (e: Email) => {
+        if (e.to === "quits@b.co") await store.unsubscribe(quits.id);
+        if (e.to === "changes@b.co") await store.setIndustries(changes.id, ["robotics", "security", "fintech"]);
+      },
+    };
+    expect(await sendMondayEmails(deps, week)).toEqual({ sent: 2, skipped: 0, failed: 0 });
+    expect(await store.getReader(quits.id)).toMatchObject({ unsubscribed: true, industries: ["security"] });
+    expect((await store.getReader(changes.id))?.industries).toEqual(["security", "fintech"]);
+  });
+
   it("keeps the dropped industries when the notice fails to send, to try again", async () => {
     const store = await setup();
     const gone = await store.upsertReader("gone@b.co");

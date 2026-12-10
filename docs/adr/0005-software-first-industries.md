@@ -41,6 +41,8 @@ or API calls.
   only that notice if none of their industries is left), and the account page
   says the same. After the email is sent the dropped industries are removed
   from their choice, so re-adding an industry later does not re-subscribe them.
+  Readers who were never sent the notice (unsubscribed, or none of their
+  current industries had a briefing yet) keep it stored and would get it back.
   `RETIRED_INDUSTRY_LABELS` keeps the names for the notice.
 - cs.LG, cs.AI and cs.CL are left out on purpose: they are mostly research
   papers and would take the whole quota. Practical AI work still shows up

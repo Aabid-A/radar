@@ -32,6 +32,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     await store.close();
   }
 
+  const retired = reader ? retiredChoices(reader.industries) : [];
+
   return (
     <main>
       <p className="label">
@@ -44,9 +46,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             Signed in as {reader.email}. Pick the industries you want in your Monday email.
           </p>
           {saved && <p role="status">Saved.</p>}
-          {retiredChoices(reader.industries).length > 0 && (
+          {retired.length > 0 && (
             <p role="status">
-              Radar no longer covers {listNames(retiredChoices(reader.industries))}. You can pick other industries below.
+              Radar no longer covers {listNames(retired)}. You can pick other industries below.
             </p>
           )}
           {reader.unsubscribed && <p role="status">You are unsubscribed. Saving industries turns the email back on.</p>}

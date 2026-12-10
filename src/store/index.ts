@@ -270,6 +270,16 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       await db.run("UPDATE readers SET industries = ?, unsubscribed_at = NULL WHERE id = ?", [JSON.stringify([...new Set(industries)]), readerId]);
     },
 
+    async dropIndustries(readerId, drop) {
+      // Read and write in one guarded step: a change made since the read (a new choice, an
+      // unsubscribe) is kept, and unsubscribed_at is never touched.
+      const [row] = await db.query("SELECT industries FROM readers WHERE id = ?", [readerId]);
+      if (!row) return;
+      const before = String(row.industries);
+      const after = JSON.stringify((JSON.parse(before) as string[]).filter((i) => !drop.includes(i)));
+      if (after !== before) await db.run("UPDATE readers SET industries = ? WHERE id = ? AND industries = ?", [after, readerId, before]);
+    },
+
     async unsubscribe(readerId) {
       await db.run("UPDATE readers SET unsubscribed_at = ? WHERE id = ?", [now().toISOString(), readerId]);
     },

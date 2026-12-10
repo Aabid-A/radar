@@ -79,6 +79,8 @@ export type Store = {
   getReader(id: string): Promise<Reader | undefined>;
   /** Replace a reader's industries. Choosing any industry also turns the email back on. */
   setIndustries(readerId: string, industries: string[]): Promise<void>;
+  /** Remove these industries from the reader's stored choice, keeping everything else (including an unsubscribe) as stored now. */
+  dropIndustries(readerId: string, drop: readonly string[]): Promise<void>;
   unsubscribe(readerId: string): Promise<void>;
   /** Readers who should get this week's email: subscribed, with industries, not yet sent. */
   listReadersToEmail(week: string): Promise<Reader[]>;
