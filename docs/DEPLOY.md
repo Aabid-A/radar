@@ -10,22 +10,24 @@ Radar runs as three parts:
 
 The scheduled jobs that run today:
 
-One workflow, `pipeline`, runs daily at 06:30 UTC as a chain of jobs, each waiting
-for the one before:
+One workflow, `pipeline`, runs daily at 06:30 UTC as a chain of jobs. Judge and enrich
+both wait for import; publish waits for all three:
 
 ```
-import ─▶ judge ─▶ enrich ─▶ publish ─▶ send      (publish and send on Mondays only)
+import ─┬─▶ judge ──┬─▶ publish ─▶ send      (publish and send on Mondays only)
+        └─▶ enrich ─┘
 ```
 
 | Job | What it does |
 |---|---|
 | `import` | `npm run import:arxiv`: new arXiv papers for the configured industries |
-| `judge` | `npm run judge:papers`: scores papers not yet judged (Gemini, up to 200 a run) |
+| `judge` | `npm run judge:papers`: scores papers not yet judged (Gemini, up to 200 a run). A paper whose reply fails validation is skipped and tried again next run; three failures in a row fail the job |
 | `enrich` | `npm run enrich:papers`: citations and linked code |
 | `publish` | Mondays: `npm run publish:briefings` for last week |
 | `send` | Mondays: `npm run send:monday` |
 
-A failed daily job stops the jobs after it, except `publish`: last week's papers were
+A failed import stops judge and enrich; a failed judge doesn't stop enrich. `publish`
+runs whatever the daily jobs did: last week's papers were
 judged on earlier days, so Monday's briefings still go out, and the run shows red.
 `send` runs only if `publish` succeeded. To run it by hand, open **Actions >
 pipeline > Run workflow**; tick **publish** to also publish and send.

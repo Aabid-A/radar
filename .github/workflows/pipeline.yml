@@ -2,7 +2,8 @@ name: pipeline
 
 # Radar's daily run, as one chain of jobs that wait for each other:
 #
-#   import ─▶ judge ─▶ enrich ─▶ publish ─▶ send        (publish and send on Mondays only)
+#   import ─┬─▶ judge ──┬─▶ publish ─▶ send       (publish and send on Mondays only)
+#           └─▶ enrich ─┘
 #
 # Every day: fetch new arXiv papers, judge the ones not yet scored, add citations
 # and linked code. On Mondays it then publishes last week's briefings and emails them.
@@ -10,7 +11,9 @@ name: pipeline
 # Running out of the free Gemini quota is not a failure: the judge stops cleanly and
 # the papers left wait for the next day's run.
 #
-# A failed daily step stops the steps after it that day, except publish: last week's
+# Judge and enrich both start once import is done; enrich needs no scores, so a judge
+# failure doesn't stop it. A failed import stops both. Publish waits for all three but
+# runs whatever their result: last week's
 # papers were judged on earlier days, so Monday's briefing still goes out (the run
 # shows red, so the failure is visible). Send runs only if publish succeeded.
 #
@@ -73,7 +76,7 @@ jobs:
           npm run judge:papers
 
   enrich:
-    needs: judge
+    needs: import
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
