@@ -997,6 +997,54 @@ fieldset {
   min-height: var(--tap-target);
 }
 
+/* the top list's date filter: three links, the current one underlined like the header tabs */
+.since {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s4);
+  font-size: var(--text-small);
+}
+
+.since a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: var(--focus-width) solid transparent;
+}
+
+.since a:hover {
+  color: var(--ink);
+}
+
+.since a[aria-current="page"] {
+  color: var(--ink);
+  border-bottom-color: var(--ink);
+}
+
+/* past weekly briefings under a top list */
+.archive {
+  margin-top: var(--s7);
+  padding-top: var(--s5);
+  border-top: var(--border-width) solid var(--line);
+}
+
+.archive ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  margin: var(--s3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.archive a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;

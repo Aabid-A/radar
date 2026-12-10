@@ -8,3 +8,6 @@ export function authorLine(authors: string[]): string {
 export function formatWeek(week: string): string {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${week}T00:00:00Z`));
 }
+
+/** A paper's publication date from its ISO timestamp, e.g. "8 Dec 2026" (UTC, as arXiv dates it). */
+export const formatPublished = (publishedAt: string): string => formatWeek(publishedAt.slice(0, 10));

@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { MixPad } from "@/app/components/MixPad";
 import { readStored, writeStored } from "@/app/components/browser-storage";
 import { formatMix, MIX_KEY, mixToWeights, nameMix, parseMix, presetPoints, sameMix, type Mix } from "@/rank/mix";
@@ -54,6 +54,7 @@ export function Briefing({
   defaults,
   cards,
   settings,
+  live = false,
 }: {
   official: RankedItem[];
   candidates: RankedItem[];
@@ -61,8 +62,15 @@ export function Briefing({
   cards: Record<string, ReactNode>;
   /** Display options, shown in the ranking panel. */
   settings: ReactNode;
+  /**
+   * A top list, ranked from every stored paper: limits fill the list from further down instead
+   * of hiding, and each change asks the server to rank the new mix and limits exactly.
+   * Without it (a published briefing) the ten stay fixed and limits only hide.
+   */
+  live?: boolean;
 }) {
   const params = useSearchParams();
+  const router = useRouter();
   const storedMix = useStored(MIX_KEY);
   const storedView = useStored(VIEW_KEY);
   const presets = useMemo(() => presetPoints(defaults), [defaults]);
@@ -79,15 +87,26 @@ export function Briefing({
   // The weights at any point, exactly as the list uses them, so map and list always agree.
   const weightsFor = useCallback((m: Mix) => (sameMix(m, officialPoint) ? defaults : mixToWeights(m, defaults)), [officialPoint, defaults]);
   // The map depends only on the frozen papers, so it is worked out once per briefing.
-  const map = useMemo(() => buildMixMap(pool, weightsFor), [pool, weightsFor]);
+  // A live list ranks only papers within the limits, so its map shows only those too.
+  const mapPool = useMemo(() => (live ? applyView(pool, view) : pool), [live, pool, view]);
+  const map = useMemo(() => buildMixMap(mapPool, weightsFor), [mapPool, weightsFor]);
   const isOfficial = sameMix(mix, officialPoint);
   const weights = weightsFor(mix);
-  const ranked = isOfficial ? official : rerank(pool, weights, official.length);
+  const size = official.length;
+  // pool is in official order (official, then candidates by rank), so at the official point a
+  // live list is the first `size` within the limits
+  const ranked = live
+    ? isOfficial
+      ? applyView(pool, view).slice(0, size).map((i, n) => ({ ...i, rank: n + 1 }))
+      : rerank(applyView(pool, view), weights, size)
+    : isOfficial
+      ? official
+      : rerank(pool, weights, size);
   // The highlighted territory is the list's first paper. At the official point that is the
-  // published #1, which reader thumbs can lift above the weights-only leader.
-  const leaderId = isOfficial ? official[0]?.paper.id : pool.length > 0 ? leaderFor(pool, weights).paper.id : undefined;
+  // official #1, which reader thumbs can lift above the weights-only leader.
+  const leaderId = isOfficial || live ? ranked[0]?.paper.id : pool.length > 0 ? leaderFor(pool, weights).paper.id : undefined;
   const officialRank = new Map(official.map((i) => [i.paper.id, i.rank]));
-  const shown = applyView(ranked, view);
+  const shown = live ? ranked : applyView(ranked, view);
   const hidden = ranked.length - shown.length;
 
   const listRef = useRef<HTMLOListElement>(null);
@@ -95,14 +114,39 @@ export function Briefing({
   useReorderMotion(listRef, shown.map((i) => i.paper.id).join(" "), mixDraft !== null || viewDraft !== null);
 
   function save(nextMix: Mix, nextView: View) {
-    const onOfficial = sameMix(nextMix, officialPoint);
-    writeStored(MIX_KEY, onOfficial ? null : formatMix(nextMix));
+    writeStored(MIX_KEY, sameMix(nextMix, officialPoint) ? null : formatMix(nextMix));
     writeStored(VIEW_KEY, serializeView(nextView));
-    const q = new URLSearchParams(viewParams(nextView));
+    showInLink(nextMix, nextView);
+  }
+
+  /** Puts a mix and limits in the link; a live list then re-ranks on the server. */
+  function showInLink(nextMix: Mix, nextView: View) {
+    const onOfficial = sameMix(nextMix, officialPoint);
+    // Keep the page's own params (a top list's "since"); replace only the mix and limits.
+    const q = new URLSearchParams(window.location.search);
+    for (const k of ["mix", ...VIEW_PARAMS]) q.delete(k);
+    for (const [k, v] of viewParams(nextView)) q.set(k, v);
     if (!onOfficial) q.set("mix", formatMix(nextMix));
     const s = q.toString().replaceAll("%2C", ",");
-    window.history.replaceState(null, "", `${window.location.pathname}${s ? `?${s}` : ""}`);
+    const url = `${window.location.pathname}${s ? `?${s}` : ""}`;
+    if (live) router.replace(url, { scroll: false });
+    else window.history.replaceState(null, "", url);
   }
+
+  // A live list ranks on the server from the link, so a mix or limits this browser remembers
+  // go into the link once, after hydration.
+  const synced = useRef(false);
+  useEffect(() => {
+    if (!live || synced.current) return;
+    synced.current = true;
+    // Only what the link lacks and this browser remembers; the link wins, and storage is left alone.
+    // Read storage here: the first render after hydration still sees the server's empty values.
+    const rememberedMix = params.has("mix") ? undefined : parseMix(readStored(MIX_KEY));
+    const rememberedView = urlHasView ? undefined : parseStoredView(readStored(VIEW_KEY));
+    if (rememberedMix || (rememberedView && viewParams(rememberedView).length > 0)) {
+      showInLink(rememberedMix ?? urlMix ?? officialPoint, rememberedView ?? parseView(params));
+    }
+  });
 
   const commitMix = (m: Mix) => {
     setMixDraft(m);
@@ -160,7 +204,7 @@ export function Briefing({
       ) : (
         <div className="notice">
           <h2>Nothing within your limits</h2>
-          <p>Every paper this week is harder or has more barriers than your limits allow.</p>
+          <p>Every paper {live ? "here" : "this week"} is harder or has more barriers than your limits allow.</p>
           <p>
             <button type="button" className="link-button" onClick={() => commitView(DEFAULT_VIEW)}>
               Show all papers

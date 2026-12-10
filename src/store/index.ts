@@ -172,18 +172,37 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return rows.map(toPaper);
     },
 
-    async listItems() {
+    async listItems(filter = {}) {
+      const only = inCategories(filter.categories);
+      const since = filter.since ? " AND p.published_at >= ?" : "";
+      const where = `WHERE 1 = 1${only.sql}${since}`;
+      const params = [...only.params, ...(filter.since ? [filter.since] : [])];
       const rows = await db.query(
         `SELECT p.*, s.opportunity, s.opportunity_reason, s.commercial, s.commercial_reason, s.difficulty,
            s.difficulty_reason, s.barriers, s.barriers_reason, e.citation_count
          FROM papers p JOIN paper_scores s ON s.paper_id = p.id
          LEFT JOIN paper_enrichment e ON e.paper_id = p.id
+         ${where}
          ORDER BY p.published_at DESC, p.id`,
+        params,
       );
+      // The same papers' linked repos in one query, rather than one query per paper.
+      const reposOf = new Map<string, Record<string, unknown>[]>();
+      if (rows.length > 0) {
+        const repoRows = await db.query(
+          `SELECT r.* FROM paper_repos r JOIN papers p ON p.id = r.paper_id JOIN paper_scores s ON s.paper_id = p.id
+           ${where} ORDER BY r.stars DESC, r.full_name`,
+          params,
+        );
+        for (const x of repoRows) {
+          const id = String(x.paper_id);
+          reposOf.set(id, [...(reposOf.get(id) ?? []), x]);
+        }
+      }
       const items: Item[] = [];
       for (const r of rows) {
         const paper = toPaper(r);
-        const repos = await db.query("SELECT * FROM paper_repos WHERE paper_id = ? ORDER BY stars DESC, full_name", [paper.id]);
+        const repos = reposOf.get(paper.id) ?? [];
         const judged: Judged = {
           opportunity: Number(r.opportunity),
           opportunityReason: String(r.opportunity_reason),
