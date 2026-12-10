@@ -11,7 +11,7 @@ const judged = (o: number, c = 3, d = 3, b = 1) => ({
 });
 const item = (id: string, o: number, extra: Partial<Item> & { cat?: string; at?: string } = {}): Item => ({
   paper: {
-    id, title: `Paper ${id}`, authors: ["A"], abstract: "x", categories: [extra.cat ?? "cs.RO"],
+    id, title: `Paper ${id}`, authors: ["A"], abstract: "x", categories: [extra.cat ?? "cs.CR"],
     publishedAt: extra.at ?? "2026-12-09T10:00:00Z", updatedAt: "2026-12-09T10:00:00Z", absUrl: `https://arxiv.org/abs/${id}`, pdfUrl: null,
   },
   judged: judged(o), citationCount: extra.citationCount ?? null, repos: extra.repos ?? [],
@@ -52,7 +52,7 @@ describe("ranking", () => {
       item("last-week", 5, { at: "2026-12-06T23:00:00Z" }),
       item("next-week", 5, { at: "2026-12-14T00:00:00Z" }),
     ];
-    expect(itemsFor(all, "robotics", "2026-12-07").map((i) => i.paper.id)).toEqual(["in"]);
+    expect(itemsFor(all, "security", "2026-12-07").map((i) => i.paper.id)).toEqual(["in"]);
   });
 });
 
@@ -88,11 +88,11 @@ describe("publishing", () => {
 
   it("stores a briefing with scores and reasons", async () => {
     const store = await seed();
-    expect(await publishBriefings(store, "2026-12-07", ["robotics", "fintech"])).toEqual({ published: ["robotics"], kept: [], empty: ["fintech"] });
-    const b = await store.getBriefing("robotics", "2026-12-07");
+    expect(await publishBriefings(store, "2026-12-07", ["security", "fintech"])).toEqual({ published: ["security"], kept: [], empty: ["fintech"] });
+    const b = await store.getBriefing("security", "2026-12-07");
     expect(b?.items.map((i) => i.paper.id)).toEqual(["2612.00001", "2612.00002"]);
     expect(b?.items[0]!.judged.opportunityReason).toBe("why 5");
-    expect(await store.listBriefingWeeks("robotics")).toEqual(["2026-12-07"]);
+    expect(await store.listBriefingWeeks("security")).toEqual(["2026-12-07"]);
     expect(await store.getBriefing("fintech", "2026-12-07")).toBeUndefined();
   });
 
@@ -104,25 +104,25 @@ describe("publishing", () => {
       await store.savePapers([it.paper]);
       await store.saveScores(it.paper.id, it.judged);
     }
-    await publishBriefings(store, "2026-12-07", ["robotics"]);
-    const b = await store.getBriefing("robotics", "2026-12-07");
+    await publishBriefings(store, "2026-12-07", ["security"]);
+    const b = await store.getBriefing("security", "2026-12-07");
     expect(b?.items).toHaveLength(10);
     expect(b?.candidates).toHaveLength(20);
     expect(b?.candidates[0]!.rank).toBe(11);
-    await store.publishBriefing("robotics", "2026-11-30", [b!.items[0]!]);
-    expect((await store.getBriefing("robotics", "2026-11-30"))?.candidates).toEqual([]);
+    await store.publishBriefing("security", "2026-11-30", [b!.items[0]!]);
+    expect((await store.getBriefing("security", "2026-11-30"))?.candidates).toEqual([]);
   });
 
   it("does not change a published briefing", async () => {
     const store = await seed();
-    await publishBriefings(store, "2026-12-07", ["robotics"]);
-    const before = await store.getBriefing("robotics", "2026-12-07");
+    await publishBriefings(store, "2026-12-07", ["security"]);
+    const before = await store.getBriefing("security", "2026-12-07");
     const late = item("2612.00003", 5);
     await store.savePapers([late.paper]);
     await store.saveScores(late.paper.id, late.judged);
     await store.saveScores("2612.00002", judged(5));
-    expect(await publishBriefings(store, "2026-12-07", ["robotics"])).toEqual({ published: [], kept: ["robotics"], empty: [] });
-    expect(await store.getBriefing("robotics", "2026-12-07")).toEqual(before);
+    expect(await publishBriefings(store, "2026-12-07", ["security"])).toEqual({ published: [], kept: ["security"], empty: [] });
+    expect(await store.getBriefing("security", "2026-12-07")).toEqual(before);
   });
 
   it("lists unscored papers for the judge", async () => {

@@ -149,11 +149,13 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       );
     },
 
-    async listPapersToJudge(limit) {
+    async listPapersToJudge(limit, categories) {
+      // categories is stored as JSON text, so '"cs.CR"' matches that category exactly.
+      const inCategories = categories ? ` AND (${categories.map(() => "p.categories LIKE ?").join(" OR ") || "FALSE"})` : "";
       const rows = await db.query(
         `SELECT p.* FROM papers p LEFT JOIN paper_scores s ON s.paper_id = p.id
-         WHERE s.paper_id IS NULL ORDER BY p.published_at DESC, p.id LIMIT ?`,
-        [limit],
+         WHERE s.paper_id IS NULL${inCategories} ORDER BY p.published_at DESC, p.id LIMIT ?`,
+        [...(categories ?? []).map((c) => `%${JSON.stringify(c)}%`), limit],
       );
       return rows.map(toPaper);
     },
