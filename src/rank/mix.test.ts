@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeMix, formatMix, mixShares, mixToWeights, parseMix, presetPoints, snapMix, weightsToMix } from "./mix";
+import { describeMix, formatMix, mixToWeights, parseMix, presetPoints, snapMix, weightShares, weightsToMix, type Mix } from "./mix";
 import { RANK_CONFIG } from "@/config/industries";
 import { combinedScore } from "./rank";
 
@@ -25,19 +25,43 @@ describe("mix weights", () => {
   it("places the official weights on the pad in the same proportions", () => {
     expect(weightsToMix(official)).toEqual({ x: 43, y: 29 });
   });
+
+  const close = (a: object, b: object, within: number) =>
+    Object.entries(a).every(([k, v]) => Math.abs((v as number) - (b as Record<string, number>)[k]!) <= within);
+
+  it("gives the official weights at the official point", () => {
+    expect(close(mixToWeights(weightsToMix(official), official), official, 1e-9)).toBe(true);
+  });
+
+  it("stays near the official weights one step away, and leaves the other presets alone", () => {
+    expect(close(mixToWeights({ x: 46, y: 29 }, official), official, 0.2)).toBe(true);
+    for (const p of presetPoints(official).filter((p) => p.id !== "official")) {
+      expect(mixToWeights(p.mix, official)).toEqual(mixToWeights(p.mix));
+    }
+  });
 });
 
 describe("mix shares", () => {
+  const shares = (m: Mix) => weightShares(mixToWeights(m, official));
+
   it("always sums to 100", () => {
-    for (const m of [{ x: 0, y: 0 }, { x: 33, y: 67 }, { x: 43, y: 29 }, { x: 1, y: 99 }, { x: 50, y: 50 }]) {
-      const s = mixShares(m);
-      expect(s.opportunity + s.commercial + s.ease + s.lowBarriers).toBe(100);
+    for (let x = 0; x <= 100; x += 3) {
+      for (let y = 0; y <= 100; y += 3) {
+        const s = shares({ x, y });
+        expect(s.opportunity + s.commercial + s.ease + s.lowBarriers).toBe(100);
+      }
     }
   });
 
+  it("shows the official weights' real shares at the official point", () => {
+    expect(weightShares(official)).toEqual({ opportunity: 43, commercial: 29, ease: 14, lowBarriers: 14 });
+    expect(shares(weightsToMix(official))).toEqual({ opportunity: 43, commercial: 29, ease: 14, lowBarriers: 14 });
+  });
+
   it("names the mix by what dominates", () => {
-    expect(describeMix(mixShares({ x: 5, y: 95 }))).toBe("Mostly easy to build");
-    expect(describeMix(mixShares({ x: 50, y: 0 }))).toBe("Opportunity and commercial");
+    expect(describeMix(shares({ x: 5, y: 95 }))).toBe("Mostly easy to build");
+    expect(describeMix(shares({ x: 50, y: 0 }))).toBe("Opportunity and commercial");
+    expect(describeMix(shares({ x: 50, y: 50 }))).toBe("Even mix");
   });
 });
 

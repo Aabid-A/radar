@@ -39,15 +39,43 @@ function corners({ x, y }: Mix): [number, number, number, number] {
   return [(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v];
 }
 
-/** The ranking weights for a point. Lower difficulty and barriers count in a paper's favour. */
-export function mixToWeights(mix: Mix): Weights {
+/** How far (pad units) the pull toward the official weights reaches from the official point. */
+const OFFICIAL_REACH = 20;
+
+/**
+ * The ranking weights for a point. Lower difficulty and barriers count in a paper's favour.
+ * A bilinear blend can't hit every set of weights, so with `official` given, the gap between
+ * the blend and the official weights is added back near the official point, fading smoothly
+ * to nothing OFFICIAL_REACH away. The official point then ranks exactly like the published
+ * briefing, points near it stay close to it, and the other presets keep their own blend.
+ */
+export function mixToWeights(mix: Mix, official?: Weights): Weights {
+  const base = blend(mix);
+  if (!official) return base;
+  const home = weightsToMix(official);
+  const t = Math.min(1, Math.hypot(mix.x - home.x, mix.y - home.y) / OFFICIAL_REACH);
+  const f = 1 - t * t * (3 - 2 * t);
+  if (f === 0) return base;
+  const gap = blend(home);
+  return {
+    opportunity: base.opportunity + f * (official.opportunity - gap.opportunity),
+    commercial: base.commercial + f * (official.commercial - gap.commercial),
+    difficulty: base.difficulty + f * (official.difficulty - gap.difficulty),
+    barriers: base.barriers + f * (official.barriers - gap.barriers),
+  };
+}
+
+function blend(mix: Mix): Weights {
   const [tl, tr, bl, br] = corners(mix);
   return { opportunity: STRENGTH * tl, commercial: STRENGTH * tr, difficulty: -STRENGTH * bl, barriers: -STRENGTH * br };
 }
 
-/** Each attribute's share of the mix in whole percent, summing to 100. */
-export function mixShares(mix: Mix): Shares {
-  const raw = corners(mix).map((c) => c * 100);
+/** Each attribute's share of a set of weights in whole percent, summing to 100. */
+export function weightShares(w: Weights): Shares {
+  const parts = [w.opportunity, w.commercial, -w.difficulty, -w.barriers].map((n) => Math.max(0, n));
+  const total = parts.reduce((a, b) => a + b, 0);
+  if (total === 0) return { opportunity: 25, commercial: 25, ease: 25, lowBarriers: 25 };
+  const raw = parts.map((n) => (n / total) * 100);
   const pct = raw.map(Math.floor);
   // Hand the rounding remainder to the largest fractions so the total is exactly 100.
   const order = raw.map((r, i) => [r - Math.floor(r), i] as const).sort((a, b) => b[0] - a[0]);
@@ -56,9 +84,11 @@ export function mixShares(mix: Mix): Shares {
   return { opportunity: pct[0]!, commercial: pct[1]!, ease: pct[2]!, lowBarriers: pct[3]! };
 }
 
-/** A short name for a mix: "Mostly easy to build", or the top two when they are close. */
+/** A short name for a mix: "Mostly easy to build", the top two when they are close, or "Even mix". */
 export function describeMix(shares: Shares): string {
-  const [first, second] = MIX_AXES.map((a) => [shares[a.key], a.label] as const).sort((a, b) => b[0] - a[0]);
+  const ranked = MIX_AXES.map((a) => [shares[a.key], a.label] as const).sort((a, b) => b[0] - a[0]);
+  const [first, second] = ranked;
+  if (first![0] - ranked[ranked.length - 1]![0] < 8) return "Even mix";
   if (first![0] - second![0] < 8) return `${first![1]} and ${second![1].toLowerCase()}`;
   return `Mostly ${first![1].toLowerCase()}`;
 }

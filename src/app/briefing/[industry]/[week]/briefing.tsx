@@ -19,7 +19,7 @@ function useStored(key: string): string | null {
 }
 
 /** Slides list items from their old place to their new one when the order changes. */
-function useReorderMotion(list: RefObject<HTMLOListElement | null>, order: string) {
+function useReorderMotion(list: RefObject<HTMLOListElement | null>, order: string, enabled: boolean) {
   const last = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const el = list.current;
@@ -35,12 +35,12 @@ function useReorderMotion(list: RefObject<HTMLOListElement | null>, order: strin
       const top = child.offsetTop;
       next.set(id, top);
       const before = last.current.get(id);
-      if (!still && duration > 0 && before !== undefined && before !== top) {
+      if (enabled && !still && duration > 0 && before !== undefined && before !== top) {
         child.animate([{ transform: `translateY(${before - top}px)` }, { transform: "translateY(0)" }], { duration, easing });
       }
     }
     last.current = next;
-  }, [list, order]);
+  }, [list, order, enabled]);
 }
 
 /**
@@ -74,12 +74,14 @@ export function Briefing({
   const view = viewDraft ?? (urlHasView ? parseView(params) : parseStoredView(storedView));
 
   const isOfficial = sameMix(mix, officialPoint);
-  const ranked = isOfficial ? official : rerank([...official, ...candidates], mixToWeights(mix), official.length);
+  const weights = isOfficial ? defaults : mixToWeights(mix, defaults);
+  const ranked = isOfficial ? official : rerank([...official, ...candidates], weights, official.length);
   const shown = applyView(ranked, view);
   const hidden = ranked.length - shown.length;
 
   const listRef = useRef<HTMLOListElement>(null);
-  useReorderMotion(listRef, shown.map((i) => i.paper.id).join(" "));
+  // Only the reader's own changes animate; a remembered mix or a shared link loads in place.
+  useReorderMotion(listRef, shown.map((i) => i.paper.id).join(" "), mixDraft !== null || viewDraft !== null);
 
   function save(nextMix: Mix, nextView: View) {
     const onOfficial = sameMix(nextMix, officialPoint);
@@ -103,7 +105,7 @@ export function Briefing({
   return (
     <div className="briefing-layout">
       <div className="briefing-main">
-        <MixPad mix={mix} presets={presets} onChange={setMixDraft} onCommit={commitMix} />
+        <MixPad mix={mix} weights={weights} presets={presets} onChange={setMixDraft} onCommit={commitMix} />
         <p className="list-status meta" role="status">
           {hidden > 0 && (
             <>

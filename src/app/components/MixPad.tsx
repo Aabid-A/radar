@@ -1,7 +1,8 @@
 "use client";
 
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { describeMix, MIX_AXES, mixShares, sameMix, snapMix, type Mix, type PresetPoint } from "@/rank/mix";
+import { describeMix, MIX_AXES, sameMix, snapMix, weightShares, type Mix, type PresetPoint } from "@/rank/mix";
+import type { Weights } from "@/rank/rank";
 
 const STEP = 3;
 const BIG_STEP = 10;
@@ -17,20 +18,27 @@ const fromPad = (fraction: number): number => ((fraction * 100 - INSET) / (100 -
  */
 export function MixPad({
   mix,
+  weights,
   presets,
   onChange,
   onCommit,
 }: {
   mix: Mix;
+  /** The weights the list is ranked by at this point, for the readout. */
+  weights: Weights;
   presets: PresetPoint[];
   onChange: (mix: Mix) => void;
   onCommit: (mix: Mix) => void;
 }) {
   const padRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
+  // The handle glides between points only once the reader has moved it, so a remembered
+  // mix appears in place on load instead of sliding in from the official point.
+  const [moved, setMoved] = useState(false);
+  const dragStart = useRef(mix);
   const describedBy = useId();
   const points = presets.map((p) => p.mix);
-  const shares = mixShares(mix);
+  const shares = weightShares(weights);
   const active = presets.find((p) => sameMix(p.mix, mix));
   const name = active ? `${active.name} mix` : describeMix(shares);
 
@@ -43,6 +51,8 @@ export function MixPad({
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     setDragging(true);
+    setMoved(true);
+    dragStart.current = mix;
     onChange(at(e));
   }
 
@@ -56,11 +66,19 @@ export function MixPad({
     onCommit(at(e));
   }
 
+  /** The system took the pointer away (a scroll, a gesture): put the point back. */
+  function cancel() {
+    if (!dragging) return;
+    setDragging(false);
+    onChange(dragStart.current);
+  }
+
   function key(e: KeyboardEvent<HTMLButtonElement>) {
     const step = e.shiftKey ? BIG_STEP : STEP;
     const d = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, [number, number]>)[e.key];
     if (!d) return;
     e.preventDefault();
+    setMoved(true);
     // Keys move freely (no snapping), so every point can be reached.
     const next = { x: Math.min(100, Math.max(0, mix.x + d[0])), y: Math.min(100, Math.max(0, mix.y + d[1])) };
     onCommit(next);
@@ -77,10 +95,11 @@ export function MixPad({
           ref={padRef}
           className="mix-pad"
           data-dragging={dragging}
+          data-moved={moved}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
-          onPointerCancel={up}
+          onPointerCancel={cancel}
         >
           {presets.map((p) => (
             <span key={p.id} className="mix-mark" style={{ left: toPad(p.mix.x), top: toPad(p.mix.y) }} aria-hidden="true" />
@@ -95,7 +114,7 @@ export function MixPad({
           />
         </div>
         <p className="mix-corners" aria-hidden="true">
-          <span>Easier to build</span>
+          <span>Easy to build</span>
           <span>Fewer barriers</span>
         </p>
         <p id={describedBy} className="visually-hidden">
@@ -118,7 +137,10 @@ export function MixPad({
         </ul>
         <div className="mix-presets" role="group" aria-label="Starting points">
           {presets.map((p) => (
-            <button key={p.id} type="button" aria-pressed={active?.id === p.id} onClick={() => onCommit(p.mix)}>
+            <button key={p.id} type="button" aria-pressed={active?.id === p.id} onClick={() => {
+                setMoved(true);
+                onCommit(p.mix);
+              }}>
               {p.name}
             </button>
           ))}
