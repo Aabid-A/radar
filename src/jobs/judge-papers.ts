@@ -1,0 +1,54 @@
+import { JUDGE_CONFIG } from "@/config/industries";
+import { judgePaper } from "@/judge/judge";
+import type { ModelAdapter } from "@/judge/model";
+import type { Store } from "@/store";
+
+export type JudgeSummary = { judged: number; skipped: number; waiting: number; quotaReached: boolean };
+
+/** The adapter gives up on a 429 only after its retries, so this means the daily quota is spent. */
+export const isQuotaError = (e: unknown): boolean => e instanceof Error && e.message.includes("(HTTP 429)");
+
+/** This many failures in a row means something is wrong for every paper (a bad key, an outage), not one odd reply. */
+export const FAILURES_IN_A_ROW = 3;
+
+/**
+ * Judge stored papers the judge has not seen yet, saving each as it goes. Running out of
+ * Gemini quota is a normal end on the free tier: the run stops cleanly and the rest wait
+ * for tomorrow. A paper that fails on its own (say, a reply that fails validation) is
+ * skipped and tried again next run, so it can't hold up the papers behind it. Failures
+ * in a row fail the run.
+ */
+export async function judgeNewPapers(deps: {
+  model: ModelAdapter;
+  store: Store;
+  limit?: number;
+  log?: (line: string) => void;
+}): Promise<JudgeSummary> {
+  const log = deps.log ?? (() => {});
+  await deps.store.migrate();
+  const papers = await deps.store.listPapersToJudge(deps.limit ?? JUDGE_CONFIG.maxPapersPerRun);
+  let judged = 0;
+  let skipped = 0;
+  let inARow = 0;
+  try {
+    for (const p of papers) {
+      try {
+        await deps.store.saveScores(p.id, await judgePaper(deps.model, p));
+        judged++;
+        inARow = 0;
+      } catch (e) {
+        if (isQuotaError(e) || ++inARow >= FAILURES_IN_A_ROW) throw e;
+        skipped++;
+        log(`skipped paper ${p.id}: ${e instanceof Error ? e.message : "judge failed"}`);
+      }
+    }
+  } catch (e) {
+    if (!isQuotaError(e)) throw e;
+    const waiting = papers.length - judged - skipped;
+    log(`Gemini quota reached after ${judged} of ${papers.length} papers; the rest wait for the next run`);
+    return { judged, skipped, waiting, quotaReached: true };
+  } finally {
+    log(`judged ${judged} of ${papers.length} papers${skipped ? `, skipped ${skipped}` : ""}`);
+  }
+  return { judged, skipped, waiting: 0, quotaReached: false };
+}

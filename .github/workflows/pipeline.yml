@@ -1,0 +1,134 @@
+name: pipeline
+
+# Radar's daily run, as one chain of jobs that wait for each other:
+#
+#   import ─┬─▶ judge ──┬─▶ publish ─▶ send       (publish and send on Mondays only)
+#           └─▶ enrich ─┘
+#
+# Every day: fetch new arXiv papers, judge the ones not yet scored, add citations
+# and linked code. On Mondays it then publishes last week's briefings and emails them.
+#
+# Running out of the free Gemini quota is not a failure: the judge stops cleanly and
+# the papers left wait for the next day's run.
+#
+# Judge and enrich both start once import is done; enrich needs no scores, so a judge
+# failure doesn't stop it. A failed import stops both. Publish waits for all three but
+# runs whatever their result: last week's
+# papers were judged on earlier days, so Monday's briefing still goes out (the run
+# shows red, so the failure is visible). Send runs only if publish succeeded.
+#
+# Needs secrets DATABASE_URL, GEMINI_API_KEY, AUTH_SECRET, EMAIL_API_KEY, EMAIL_FROM, APP_URL.
+# Run it by hand from the Actions tab; tick "publish" to also publish and send.
+
+on:
+  schedule:
+    - cron: "30 6 * * 2-6,0" # Tuesday to Sunday: daily steps only
+    - cron: "30 6 * * 1" # Monday: daily steps, then publish and send
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Also publish last week's briefings and send the Monday email"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Import arXiv papers
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          test -n "$DATABASE_URL" || { echo "DATABASE_URL secret is not set"; exit 1; }
+          npm run import:arxiv
+
+  judge:
+    needs: import
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Judge new papers
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          test -n "$GEMINI_API_KEY" || { echo "GEMINI_API_KEY secret is not set"; exit 1; }
+          npm run judge:papers
+
+  enrich:
+    needs: import
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Enrich papers with citations and linked code
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run enrich:papers
+
+  publish:
+    needs: [import, judge, enrich]
+    # After the daily steps, whatever their result (see the note at the top), unless the run was cancelled.
+    if: ${{ !cancelled() && (github.event.schedule == '30 6 * * 1' || (github.event_name == 'workflow_dispatch' && inputs.publish)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Publish last week's briefings
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          test -n "$DATABASE_URL" || { echo "DATABASE_URL secret is not set"; exit 1; }
+          npm run publish:briefings
+
+  send:
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Send the Monday email
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          EMAIL_API_KEY: ${{ secrets.EMAIL_API_KEY }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: npm run send:monday
