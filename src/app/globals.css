@@ -110,24 +110,76 @@ a:focus-visible {
 .scores {
   display: grid;
   grid-template-columns: 1fr;
-  gap: var(--s3);
+  gap: var(--s2);
   margin: var(--s4) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
 }
 
 @media (min-width: 640px) {
   .scores {
     grid-template-columns: 1fr 1fr;
-    gap: var(--s4) var(--s5);
+    gap: var(--s2) var(--s5);
   }
 }
 
-.scores dt {
+.scores li,
+.score-value {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--s2);
 }
 
-.scores dd {
+.scores li {
+  justify-content: space-between;
+}
+
+.dots {
+  display: inline-flex;
+  gap: var(--s1);
+}
+
+.dot {
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border: var(--border-width) solid var(--ink);
+  border-radius: var(--radius-pill);
+}
+
+.dot[data-filled="true"] {
+  background: var(--ink);
+}
+
+.why {
+  margin-top: var(--s3);
+}
+
+.why summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.why summary:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+
+.why dl {
+  display: grid;
+  gap: var(--s3);
+  margin: 0;
+}
+
+.why dt {
+  font-weight: var(--weight-strong);
+  font-size: var(--text-small);
+}
+
+.why dd {
   margin: var(--s1) 0 0;
   font-size: var(--text-small);
   color: var(--muted);
