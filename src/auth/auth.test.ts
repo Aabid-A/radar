@@ -32,6 +32,16 @@ describe("magic link sign-in", () => {
     expect(hashToken(token, secret)).not.toBe(token);
   });
 
+  it("ends the reader's older sessions on a new sign-in", async () => {
+    const { deps, tokenFrom } = await setup();
+    await requestLogin(deps, "a@b.co");
+    const first = await completeLogin(deps, tokenFrom());
+    await requestLogin(deps, "a@b.co");
+    const second = await completeLogin(deps, tokenFrom());
+    expect(await readerForSession(deps, first!.sessionToken)).toBeUndefined();
+    expect((await readerForSession(deps, second!.sessionToken))?.id).toBe(second!.reader.id);
+  });
+
   it("rejects an expired link and a bad address", async () => {
     const { deps, tokenFrom, clock } = await setup();
     await requestLogin(deps, "a@b.co");

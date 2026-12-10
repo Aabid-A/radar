@@ -51,6 +51,7 @@ export async function completeLogin(
   const now = deps.now?.() ?? new Date();
   const reader = await deps.store.upsertReader(email);
   if (anonId && binding !== undefined && safeEqual(binding, loginBinding(token, deps.secret))) await deps.store.claimAnonymousFeedback(anonId, reader.id);
+  await deps.store.deleteReaderSessions(reader.id); // a new sign-in ends the reader's older sessions
   const sessionToken = newToken();
   await deps.store.saveSession(hashToken(sessionToken, deps.secret), reader.id, new Date(now.getTime() + AUTH_CONFIG.sessionTtlMs));
   return { sessionToken, reader };
