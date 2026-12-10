@@ -83,6 +83,8 @@ export const WAITLIST_CONFIG = {
   /** New waitlist addresses accepted per window across the whole site; more are asked to try later. */
   maxJoinsPerWindow: 30,
   windowMs: 10 * 60 * 1000,
+  /** Join attempts per client per window. Attempts past this never count against the site-wide cap. */
+  maxAttemptsPerClient: 10,
 } as const;
 
 export const AUTH_CONFIG = {
@@ -96,4 +98,6 @@ export const AUTH_CONFIG = {
   loginBindCookie: "radar_login",
   /** Sign-in emails per address per link-lifetime window (fixed windows); more requests send nothing. */
   maxLinksPerEmail: 3,
+  /** Sign-in requests per client per link-lifetime window. Attempts past this never count against an address's cap. */
+  maxRequestsPerClient: 10,
 } as const;

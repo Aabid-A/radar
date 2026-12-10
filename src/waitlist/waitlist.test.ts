@@ -69,3 +69,13 @@ describe("joinWaitlist", () => {
     expect(await joinWaitlist(store, "Jose@München.de")).toBe("already");
   });
 });
+
+describe("per-client cap", () => {
+  it("stops one client without using up the site-wide cap", async () => {
+    const store = await freshStore();
+    const now = new Date();
+    for (let i = 0; i < WAITLIST_CONFIG.maxAttemptsPerClient + 20; i++) await joinWaitlist(store, `bot${i}@example.com`, now, "bot");
+    expect(await joinWaitlist(store, "late@example.com", now, "bot")).toBe("busy");
+    expect(await joinWaitlist(store, "real@example.com", now, "visitor")).toBe("joined");
+  });
+});
