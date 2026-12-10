@@ -64,7 +64,7 @@ a:focus-visible {
 
 .weeks a,
 .industries a,
-.industries span {
+.industries li > span {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap-target);
