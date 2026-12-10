@@ -173,3 +173,48 @@ describe("resendSender", () => {
     expect(() => resendSender({}, ok)).toThrow("EMAIL_API_KEY");
   });
 });
+
+describe("personal ranking in the Monday email (ADR 0006)", () => {
+  // Ten official items about databases, ranked 1..10, and a candidate at #11 about prompt injection.
+  const db = (n: number): RankedItem => ({ ...item(n), paper: { ...item(n).paper, title: `Query planner study ${n}`, abstract: `Join ordering for database ${n} workloads.` } });
+  const pi: RankedItem = { ...item(11), paper: { ...item(11).paper, id: "pi", title: "Prompt injection filters for browser agents", abstract: "Browser agents act on prompt injection hidden in pages." } };
+  const old = { ...item(99).paper, id: "old", title: "Prompt injection attacks on browser agents", abstract: "We catalogue prompt injection payloads that browser agents follow." };
+
+  async function withReader(kind?: string, injectionAt = 11) {
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    await store.savePapers([old]);
+    // the prompt-injection paper takes rank `injectionAt`; database papers fill the other places
+    const at = (n: number): RankedItem => (n === injectionAt ? { ...pi, rank: n, combined: 10 - n } : db(n));
+    await store.publishBriefing("security", week, Array.from({ length: 10 }, (_, n) => at(n + 1)), [at(11)]);
+    const r = await store.upsertReader("a@b.co");
+    await store.setIndustries(r.id, ["security"]);
+    if (kind) await store.saveFeedback({ readerId: r.id }, "old", kind);
+    const sent: Email[] = [];
+    await sendMondayEmails({ store, secret, baseUrl: "https://radar.test", send: async (e: Email) => void sent.push(e) }, week);
+    return sent[0]!.text;
+  }
+  const rankOf = (text: string, title: string) => text.split("\n").find((l) => l.includes(title))?.split(".")[0];
+
+  // Each rank is 1 point apart here and a close match gains up to 3, so #11 can climb into the ten.
+  it("a thumbs-up on a paper brings a similar new paper into the reader's ten", async () => {
+    const text = await withReader("thumbs_up");
+    expect(Number(rankOf(text, "Prompt injection filters"))).toBeLessThanOrEqual(10);
+    expect(text).toContain("Ranked for you, using the paper you rated.");
+  });
+
+  it("a save counts as a like", async () => {
+    expect(Number(rankOf(await withReader("save"), "Prompt injection filters"))).toBeLessThanOrEqual(10);
+  });
+
+  it("a thumbs-down on a paper pushes a similar one down the reader's ten", async () => {
+    expect(rankOf(await withReader(undefined, 5), "Prompt injection filters")).toBe("5");
+    expect(Number(rankOf(await withReader("thumbs_down", 5), "Prompt injection filters"))).toBeGreaterThan(5);
+  });
+
+  it("with no ratings the email has the published order", async () => {
+    const none = await withReader();
+    expect(none.split("\n").filter((l) => /^\d+\. /.test(l))).toEqual(Array.from({ length: 10 }, (_, n) => `${n + 1}. Query planner study ${n + 1}`));
+    expect(none).not.toContain("Ranked for you");
+  });
+});

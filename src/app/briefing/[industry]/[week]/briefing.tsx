@@ -55,6 +55,7 @@ export function Briefing({
   cards,
   settings,
   live = false,
+  personal = false,
 }: {
   official: RankedItem[];
   candidates: RankedItem[];
@@ -68,6 +69,8 @@ export function Briefing({
    * Without it (a published briefing) the ten stay fixed and limits only hide.
    */
   live?: boolean;
+  /** The base order is this reader's own, from the papers they rated (ADR 0006), not the official one. */
+  personal?: boolean;
 }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -166,7 +169,7 @@ export function Briefing({
     <div className="briefing">
       <div className="toolbar">
         <p className="toolbar-status" role="status">
-          {isOfficial ? <strong>Official ranking</strong> : <><strong>Your ranking</strong> · {nameMix(mix, presets, weights)}</>}
+          {isOfficial ? <strong>{personal ? "Ranked for you, from the papers you rated" : "Official ranking"}</strong> : <><strong>Your ranking</strong> · {nameMix(mix, presets, weights)}</>}
           {hidden > 0 && <> · {hidden} hidden by your limits</>}
         </p>
         <div className="toolbar-actions">

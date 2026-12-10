@@ -4,7 +4,7 @@ import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Item } from "@/store/types";
 import { mixToWeights, presetPoints, sameMix, type Mix } from "./mix";
-import { rankItems, rerank } from "./rank";
+import { boostRanked, rankItems, rerank } from "./rank";
 import { parseSince, sinceDate, topList } from "./top";
 import { applyView } from "./view";
 
@@ -85,6 +85,22 @@ describe("topList for a reader's mix and limits", () => {
     const mix = { x: 3, y: 1 };
     const mixed = topList(many, RANK_CONFIG.weights, feedback, { mix, view });
     expect(ids(rerank(applyView([...mixed.items, ...mixed.candidates], view), weightsAt(mix)))).toEqual(ids(rerank(within, weightsAt(mix))));
+  });
+});
+
+describe("topList with a personal boost (ADR 0006)", () => {
+  it("ranks by the boost on top of the official score, and keeps the pool exact for limits", () => {
+    const feedback = new Map<string, number>();
+    const plain = topList(all, RANK_CONFIG.weights, feedback);
+    const low = all.find((i) => i.judged.opportunity === 3 && i.judged.difficulty === 3)!;
+    const boost = new Map([[low.paper.id, 100]]);
+    const mine = topList(all, RANK_CONFIG.weights, feedback, { boost });
+    expect(mine.items[0]?.paper.id).toBe(low.paper.id);
+    expect(mine.items.slice(1).map((i) => i.paper.id)).toEqual(plain.items.slice(0, 9).map((i) => i.paper.id));
+    const view = { maxDifficulty: 2, maxBarriers: 5 };
+    const limited = topList(all, RANK_CONFIG.weights, feedback, { boost, view });
+    const expected = boostRanked(rankItems(applyView(all, view), all.length, feedback), boost, 10).map((i) => i.paper.id);
+    expect(applyView([...limited.items, ...limited.candidates], view).slice(0, 10).map((i) => i.paper.id)).toEqual(expected);
   });
 });
 

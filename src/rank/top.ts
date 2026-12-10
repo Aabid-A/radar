@@ -1,7 +1,7 @@
 import { RANK_CONFIG } from "@/config/industries";
 import type { Item, RankedItem } from "@/store/types";
 import { mixToWeights, presetPoints, sameMix, type Mix } from "./mix";
-import { rankItems, rerank, type Weights } from "./rank";
+import { boostRanked, rankItems, rerank, type Weights } from "./rank";
 import { applyView, DEFAULT_VIEW, type View } from "./view";
 
 /** How far back a top list looks. */
@@ -35,20 +35,24 @@ export function topList(
   items: Item[],
   defaults: Weights,
   feedback: ReadonlyMap<string, number>,
-  reader: { mix?: Mix | null; view?: View } = {},
+  reader: { mix?: Mix | null; view?: View; boost?: ReadonlyMap<string, number> } = {},
   size: number = RANK_CONFIG.briefingSize,
 ): { items: RankedItem[]; candidates: RankedItem[] } {
   const byId = new Map(items.map((i) => [i.paper.id, i]));
-  const official = rankItems(items, size, feedback);
+  // The official order, or the reader's personal one (ADR 0006) when they have rated papers.
+  const boost = reader.boost;
+  const rank = (list: Item[], n: number) =>
+    boost && boost.size > 0 ? boostRanked(rankItems(list, list.length, feedback), boost, n) : rankItems(list, n, feedback);
+  const official = rank(items, size);
   const chosen = new Set(official.map((i) => i.paper.id));
   const extra = new Map<string, Item>();
   const consider = (list: RankedItem[]) => {
     for (const r of list) if (!chosen.has(r.paper.id)) extra.set(r.paper.id, byId.get(r.paper.id)!);
   };
-  consider(rankItems(items, RANK_CONFIG.candidatePoolSize, feedback));
+  consider(rank(items, RANK_CONFIG.candidatePoolSize));
   const view = reader.view ?? DEFAULT_VIEW;
   const within = applyView(items, view);
-  if (within.length < items.length) consider(rankItems(within, size, feedback));
+  if (within.length < items.length) consider(rank(within, size));
   const mix = reader.mix;
   if (mix && !sameMix(mix, presetPoints(defaults)[0]!.mix)) consider(rerank(within, mixToWeights(mix, defaults), size));
   for (let gy = 0; gy < GRID; gy++) {
@@ -56,6 +60,6 @@ export function topList(
       consider(rerank(items, mixToWeights({ x: (gx * 100) / (GRID - 1), y: (gy * 100) / (GRID - 1) }, defaults), size));
     }
   }
-  const candidates = rankItems([...extra.values()], extra.size, feedback).map((i) => ({ ...i, rank: i.rank + official.length }));
+  const candidates = rank([...extra.values()], extra.size).map((i) => ({ ...i, rank: i.rank + official.length }));
   return { items: official, candidates };
 }

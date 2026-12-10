@@ -78,6 +78,13 @@ export const RANK_CONFIG = {
   weights: { opportunity: 3, commercial: 2, difficulty: -1, barriers: -1 },
   /** Added to the combined score for each net thumb (thumbs up minus thumbs down) an item has had from readers. 0 turns feedback off. */
   feedbackWeight: 0.5,
+  /**
+   * Personal ranking (ADR 0006): most points a paper gains (or loses) for being like one the
+   * reader liked (or disliked). 3 is one step on the opportunity score. 0 turns it off.
+   */
+  personalWeight: 3,
+  /** Word-overlap similarity (0..1) at or below which two papers count as unrelated. */
+  similarityFloor: 0.1,
 } as const;
 
 export const LEARN_CONFIG = {

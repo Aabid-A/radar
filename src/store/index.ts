@@ -379,6 +379,18 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return totals;
     },
 
+    async listTaste(owner) {
+      const [col, id] = ownerColumn(owner);
+      const rows = await db.query(
+        `SELECT DISTINCT p.*, f.kind FROM feedback f JOIN papers p ON p.id = f.paper_id WHERE f.${col} = ? ORDER BY p.id, f.kind`,
+        [id],
+      );
+      const liked = new Map<string, Paper>();
+      const disliked = new Map<string, Paper>();
+      for (const r of rows) (r.kind === "thumbs_down" ? disliked : liked).set(String(r.id), toPaper(r));
+      return { liked: [...liked.values()], disliked: [...disliked.values()] };
+    },
+
     async listFeedback(owner) {
       const [col, id] = ownerColumn(owner);
       const rows = await db.query(`SELECT paper_id, kind FROM feedback WHERE ${col} = ? ORDER BY created_at, paper_id, kind`, [id]);

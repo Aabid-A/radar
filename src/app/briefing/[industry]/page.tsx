@@ -5,6 +5,7 @@ import { isIndustry } from "@/rank/rank";
 import { parseSince, SINCE, sinceDate, topList, type Since } from "@/rank/top";
 import { parseMix } from "@/rank/mix";
 import { parseView } from "@/rank/view";
+import { hasTaste, personalBoost } from "@/rank/similar";
 import { openStoreFromEnv } from "@/store";
 import { feedbackOwner } from "@/app/feedback/owner";
 import type { RankedItem } from "@/store/types";
@@ -37,13 +38,18 @@ export default async function TopPage({
   let top: { items: RankedItem[]; candidates: RankedItem[] };
   let weeks: string[];
   const given = new Set<string>();
+  let personal = false;
   try {
     await store.migrate();
     const items = await store.listItems({ categories: categoriesFor([industry]), since: sinceDate(since) });
-    top = topList(items, RANK_CONFIG.weights, await store.feedbackTotals(), { mix: parseMix(param("mix")), view: parseView({ get: param }) });
-    weeks = await store.listBriefingWeeks(industry);
     const owner = await feedbackOwner(store, false);
     if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
+    // Ranked for this reader when they have rated papers (ADR 0006); everyone else sees the official order.
+    const taste = owner ? await store.listTaste(owner) : { liked: [], disliked: [] };
+    personal = hasTaste(taste);
+    const boost = personal ? personalBoost(items.map((i) => i.paper), taste) : undefined;
+    top = topList(items, RANK_CONFIG.weights, await store.feedbackTotals(), { mix: parseMix(param("mix")), view: parseView({ get: param }), boost });
+    weeks = await store.listBriefingWeeks(industry);
   } finally {
     await store.close();
   }
@@ -73,6 +79,7 @@ export default async function TopPage({
           cards={Object.fromEntries([...top.items, ...top.candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} />]))}
           settings={<DisplaySettings />}
           live
+          personal={personal}
         />
       ) : (
         <div className="notice">
