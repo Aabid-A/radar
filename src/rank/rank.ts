@@ -32,15 +32,26 @@ export function itemsFor(items: Item[], industry: Industry, week: string): Item[
   });
 }
 
+/** Order for papers with the same score: more citations, then newer, then id. Negative puts `a` first. */
+export function tieOrder(a: Item, b: Item): number {
+  return (
+    (b.citationCount ?? 0) - (a.citationCount ?? 0) ||
+    b.paper.publishedAt.localeCompare(a.paper.publishedAt) ||
+    a.paper.id.localeCompare(b.paper.id)
+  );
+}
+
+/** Scores closer than this are a tie: weights from the mix pad carry floating-point noise. */
+const TIE = 1e-9;
+
+/** Negative puts `a` first: the higher score, or on a tie the tie order. */
+export function byScore(a: Item & { combined: number }, b: Item & { combined: number }): number {
+  return Math.abs(a.combined - b.combined) < TIE ? tieOrder(a, b) : b.combined - a.combined;
+}
+
 function sortAndNumber(scored: (Item & { combined: number })[], size: number): RankedItem[] {
   return scored
-    .sort(
-      (a, b) =>
-        b.combined - a.combined ||
-        (b.citationCount ?? 0) - (a.citationCount ?? 0) ||
-        b.paper.publishedAt.localeCompare(a.paper.publishedAt) ||
-        a.paper.id.localeCompare(b.paper.id),
-    )
+    .sort(byScore)
     .slice(0, Math.max(0, size))
     .map((i, n) => ({ ...i, rank: n + 1 }));
 }

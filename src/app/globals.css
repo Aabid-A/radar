@@ -506,180 +506,314 @@ main.wide {
   margin: var(--s5) 0 var(--s2);
 }
 
-/* the mix pad */
+/* the mix map: territories of who ranks first, a point to drag, and the mix it makes */
 .mix {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s6);
-  align-items: center;
-  padding: var(--s5);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--surface);
+  gap: var(--s6) var(--s7);
+  align-items: flex-start;
+  padding: var(--s5) 0 var(--s6);
 }
 
-.mix-pad-wrap {
-  flex: 1 1 16rem;
-  max-width: var(--pad-max);
+.mix-map-wrap {
+  flex: 1 1 18rem;
+  max-width: var(--map-max);
+  margin: 0;
 }
 
 .mix-corners {
   display: flex;
   justify-content: space-between;
-  margin: 0 0 var(--s2);
+  gap: var(--s3);
+  margin: 0 0 var(--s3);
   font-size: var(--text-small);
   font-weight: var(--weight-strong);
 }
 
-.mix-pad + .mix-corners {
-  margin: var(--s2) 0 0;
+.mix-map + .mix-corners {
+  margin: var(--s3) 0 0;
 }
 
-.mix-pad {
+.mix-corner-pct {
+  font-weight: var(--weight-normal);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mix-map {
   position: relative;
   aspect-ratio: 1 / 1;
-  border-radius: var(--radius-pad);
-  background:
-    radial-gradient(circle at 0 0, color-mix(in srgb, var(--mix-opportunity) var(--mix-tint), transparent), transparent 62%),
-    radial-gradient(circle at 100% 0, color-mix(in srgb, var(--mix-commercial) var(--mix-tint), transparent), transparent 62%),
-    radial-gradient(circle at 0 100%, color-mix(in srgb, var(--mix-ease) var(--mix-tint), transparent), transparent 62%),
-    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--mix-barriers) var(--mix-tint), transparent), transparent 62%),
-    var(--pad-bg);
+  border: var(--border-width) solid var(--ink);
   touch-action: none;
   user-select: none;
-  cursor: grab;
+  cursor: crosshair;
 }
 
-.mix-pad[data-dragging="true"] {
+.mix-map[data-dragging="true"] {
   cursor: grabbing;
+}
+
+.mix-map-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mix-map-art rect {
+  shape-rendering: crispEdges;
+  fill: var(--map-tone-0);
+}
+
+.mix-map-art rect[data-tone="1"] {
+  fill: var(--map-tone-1);
+}
+
+.mix-map-art rect[data-tone="2"] {
+  fill: var(--map-tone-2);
+}
+
+.mix-map-art rect[data-tone="3"] {
+  fill: var(--map-tone-3);
+}
+
+.mix-map-art rect[data-here] {
+  fill: var(--map-here);
+}
+
+.mix-borders,
+.mix-ticks line,
+.mix-cross {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-width: var(--tick-width);
+}
+
+.mix-borders {
+  stroke: var(--map-line);
+  stroke-linecap: round;
+}
+
+.mix-ticks line {
+  stroke: var(--ink);
+}
+
+.mix-cross {
+  stroke: var(--ink);
+  stroke-opacity: var(--cross-opacity);
+}
+
+.mix-place {
+  position: absolute;
+  max-width: var(--map-label-max);
+  transform: translate(-50%, -50%);
+  font-size: var(--text-label);
+  line-height: var(--leading-heading);
+  text-align: center;
+  color: var(--map-label);
+  pointer-events: none;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.mix-place[data-here] {
+  color: var(--accent);
+  font-weight: var(--weight-strong);
 }
 
 .mix-mark {
   position: absolute;
   width: var(--mark-size);
   height: var(--mark-size);
+  border: var(--border-width) solid var(--ink);
   border-radius: var(--radius-pill);
-  background: var(--muted);
-  opacity: var(--opacity-muted);
+  background: var(--bg);
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
 
+/* a small ink point with a generous invisible hit area */
 .mix-handle {
   position: absolute;
-  width: var(--handle-size);
+  width: var(--handle-hit);
   min-height: 0;
-  height: var(--handle-size);
+  height: var(--handle-hit);
   padding: 0;
-  border: var(--handle-ring) solid var(--bg);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: var(--accent);
-  box-shadow: var(--shadow-handle);
+  background: transparent;
   transform: translate(-50%, -50%);
-  transition:
-    transform var(--duration-ui) var(--ease),
-    box-shadow var(--duration-ui) var(--ease);
-  cursor: inherit;
+  cursor: grab;
 }
 
-/* glide between points only after the reader has moved the handle */
-.mix-pad[data-moved="true"] .mix-handle {
-  transition:
-    left var(--duration-move) var(--ease),
-    top var(--duration-move) var(--ease),
-    transform var(--duration-ui) var(--ease),
-    box-shadow var(--duration-ui) var(--ease);
+.mix-handle::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: var(--handle-size);
+  height: var(--handle-size);
+  border: var(--handle-ring) solid var(--bg);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  outline: var(--border-width) solid var(--ink);
+  transform: translate(-50%, -50%);
+  transition: transform var(--duration-ui) var(--ease);
 }
 
 .mix-handle:hover {
-  background: var(--accent);
+  background: transparent;
 }
 
-.mix-pad[data-dragging="true"] .mix-handle {
+/* glide between places only after the reader has moved the point, and only if motion is welcome */
+@media (prefers-reduced-motion: no-preference) {
+  .mix-map[data-moved="true"] .mix-handle {
+    transition:
+      left var(--duration-move) var(--ease),
+      top var(--duration-move) var(--ease);
+  }
+}
+
+.mix-map[data-dragging="true"] .mix-handle {
+  transition: none;
+  cursor: grabbing;
+}
+
+.mix-map[data-dragging="true"] .mix-handle::after {
   transform: translate(-50%, -50%) scale(var(--handle-grow));
-  box-shadow: var(--shadow-handle-drag);
-  transition: transform var(--duration-ui) var(--ease), box-shadow var(--duration-ui) var(--ease);
+}
+
+.mix-caption {
+  margin-top: var(--s3);
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
+.mix-caption strong {
+  font-weight: var(--weight-strong);
+  color: var(--accent);
 }
 
 .mix-readout {
-  flex: 1 1 15rem;
+  flex: 1 1 17rem;
   display: grid;
   gap: var(--s3);
 }
 
-.mix-readout .label {
-  margin: 0;
+.mix-name {
+  margin: 0 0 var(--s2);
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: var(--weight-normal);
+  line-height: var(--leading-heading);
 }
 
-.mix-bars {
-  display: grid;
-  gap: var(--s2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-small);
+.mix-split {
+  display: flex;
+  height: var(--split-height);
+  background: var(--map-tone-0);
 }
 
-.mix-bars li {
-  display: grid;
-  grid-template-columns: var(--bar-label-col) 1fr var(--pct-col);
-  gap: var(--s3);
-  align-items: center;
-}
-
-.mix-bar {
-  height: var(--bar-height);
-  border-radius: var(--radius-pill);
-  background: var(--pad-bg);
-  overflow: hidden;
-}
-
-.mix-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
+.mix-split > span {
   transition: width var(--duration-ui) var(--ease);
 }
 
-.mix-bars [data-axis="opportunity"] .mix-bar > span {
+.mix-split [data-axis="opportunity"],
+.mix-shares [data-axis="opportunity"]::before {
   background: var(--mix-opportunity);
 }
 
-.mix-bars [data-axis="commercial"] .mix-bar > span {
+.mix-split [data-axis="commercial"],
+.mix-shares [data-axis="commercial"]::before {
   background: var(--mix-commercial);
 }
 
-.mix-bars [data-axis="ease"] .mix-bar > span {
+.mix-split [data-axis="ease"],
+.mix-shares [data-axis="ease"]::before {
   background: var(--mix-ease);
 }
 
-.mix-bars [data-axis="lowBarriers"] .mix-bar > span {
+.mix-split [data-axis="lowBarriers"],
+.mix-shares [data-axis="lowBarriers"]::before {
   background: var(--mix-barriers);
 }
 
-.mix-pct {
-  text-align: right;
-  color: var(--muted);
+.mix-shares {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--share-min), 1fr));
+  gap: var(--s3);
+  margin: 0 0 var(--s4);
+  padding: 0;
+  list-style: none;
+}
+
+.mix-shares li {
+  display: grid;
+  grid-template-columns: var(--s2) minmax(0, 1fr);
+  gap: 0 var(--s2);
+  align-items: center;
+  align-content: start;
+}
+
+.mix-shares li::before {
+  content: "";
+  grid-row: 2;
+  width: var(--s2);
+  height: var(--s2);
+}
+
+.mix-share-pct {
+  grid-column: 1 / -1;
+  font-size: var(--text-title);
+  line-height: var(--leading-heading);
   font-variant-numeric: tabular-nums;
 }
 
+.mix-share-label {
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+
+/* presets: plain ruled buttons that wrap as space allows; the chosen one is filled */
 .mix-presets {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
-  margin-top: var(--s2);
 }
 
 .mix-presets button {
-  padding: 0 var(--s4);
-  border-color: var(--line);
+  flex: 1 1 auto;
+  min-height: var(--tap-target);
+  padding: 0 var(--s3);
+  border: var(--border-width) solid var(--ink);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
   font-size: var(--text-small);
 }
 
+.mix-presets button:hover {
+  background: var(--quiet-hover);
+}
+
 .mix-presets button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
+  background: var(--ink);
   color: var(--bg);
+}
+
+/* how far a paper moved from its official place, under its rank */
+.rank-move {
+  display: block;
+  font-family: var(--font-body);
+  font-size: var(--text-label);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-move[data-up] {
+  color: var(--accent);
 }
 
 .visually-hidden {
@@ -745,8 +879,8 @@ main.wide {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mix-handle,
-  .mix-bar > span {
+  .mix-handle::after,
+  .mix-split > span {
     transition: none;
   }
 }

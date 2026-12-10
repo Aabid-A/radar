@@ -2,24 +2,31 @@
 
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { describeMix, MIX_AXES, sameMix, snapMix, weightShares, type Mix, type PresetPoint } from "@/rank/mix";
+import type { MixMap } from "@/rank/mix-map";
 import type { Weights } from "@/rank/rank";
 
 const STEP = 3;
 const BIG_STEP = 10;
-/** Percent of the pad kept clear at each edge, so the handle never hangs off it. */
-const INSET = 7;
-
-const toPad = (v: number): string => `${INSET + (v * (100 - 2 * INSET)) / 100}%`;
-const fromPad = (fraction: number): number => ((fraction * 100 - INSET) / (100 - 2 * INSET)) * 100;
+/** Rulers along the map's edges: a tick every tenth, a longer one at the middle. */
+const TICKS = [10, 20, 30, 40, 50, 60, 70, 80, 90];
+/** Tick lengths in pad units: short, and long at the middle. */
+const tick = (t: number): number => (t === 50 ? 2.4 : 1.2);
+/** Each fill row is drawn this much taller than its cell, so no seam shows between rows at any scale. */
+const SEAM = 0.05;
+const pct = (v: number): string => `${v}%`;
 
 /**
- * One control for the whole mix: drag the handle (or use the arrow keys) and the four
- * weights change together. `onChange` fires while moving; `onCommit` once the reader lets go.
+ * The mix map: the pad is split into territories, one per paper that ranks first there.
+ * Drag the point (or use the arrow keys) and all four weights change together; the region
+ * the point is in lights up. `onChange` fires while moving; `onCommit` once the reader lets go.
  */
 export function MixPad({
   mix,
   weights,
   presets,
+  map,
+  leaderId,
+  first,
   onChange,
   onCommit,
 }: {
@@ -27,12 +34,17 @@ export function MixPad({
   /** The weights the list is ranked by at this point, for the readout. */
   weights: Weights;
   presets: PresetPoint[];
+  map: MixMap;
+  /** The paper whose territory the point is in: it is highlighted. */
+  leaderId: string | undefined;
+  /** The title of the list's first paper, named under the map. */
+  first: string | undefined;
   onChange: (mix: Mix) => void;
   onCommit: (mix: Mix) => void;
 }) {
-  const padRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
-  // The handle glides between points only once the reader has moved it, so a remembered
+  // The point glides between places only once the reader has moved it, so a remembered
   // mix appears in place on load instead of sliding in from the official point.
   const [moved, setMoved] = useState(false);
   const dragStart = useRef(mix);
@@ -43,8 +55,8 @@ export function MixPad({
   const name = active ? `${active.name} mix` : describeMix(shares);
 
   function at(e: PointerEvent<HTMLDivElement>): Mix {
-    const r = padRef.current!.getBoundingClientRect();
-    return snapMix({ x: fromPad((e.clientX - r.left) / r.width), y: fromPad((e.clientY - r.top) / r.height) }, points);
+    const r = mapRef.current!.getBoundingClientRect();
+    return snapMix({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }, points);
   }
 
   function down(e: PointerEvent<HTMLDivElement>) {
@@ -86,14 +98,18 @@ export function MixPad({
 
   return (
     <section className="mix" aria-label="Your mix">
-      <div className="mix-pad-wrap">
+      <figure className="mix-map-wrap">
         <p className="mix-corners" aria-hidden="true">
-          <span>More opportunity</span>
-          <span>More commercial</span>
+          <span>
+            Opportunity <span className="mix-corner-pct">{shares.opportunity}%</span>
+          </span>
+          <span>
+            Commercial <span className="mix-corner-pct">{shares.commercial}%</span>
+          </span>
         </p>
         <div
-          ref={padRef}
-          className="mix-pad"
+          ref={mapRef}
+          className="mix-map"
           data-dragging={dragging}
           data-moved={moved}
           onPointerDown={down}
@@ -101,46 +117,91 @@ export function MixPad({
           onPointerUp={up}
           onPointerCancel={cancel}
         >
+          <svg className="mix-map-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            {map.runs.map((r) => (
+              <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={r.h + SEAM} data-tone={map.tones[r.id]} data-here={r.id === leaderId || undefined} />
+            ))}
+            <path className="mix-borders" d={map.borders} />
+            {TICKS.map((t) => (
+              <g key={t} className="mix-ticks">
+                <line x1={t} y1={0} x2={t} y2={tick(t)} />
+                <line x1={t} y1={100} x2={t} y2={100 - tick(t)} />
+                <line x1={0} y1={t} x2={tick(t)} y2={t} />
+                <line x1={100} y1={t} x2={100 - tick(t)} y2={t} />
+              </g>
+            ))}
+            <line className="mix-cross" x1={0} y1={mix.y} x2={100} y2={mix.y} />
+            <line className="mix-cross" x1={mix.x} y1={0} x2={mix.x} y2={100} />
+          </svg>
+          {map.territories.map((t) => (
+            <span
+              key={t.id}
+              className="mix-place"
+              data-here={t.id === leaderId || undefined}
+              style={{ left: pct(Math.min(80, Math.max(20, t.x))), top: pct(Math.min(90, Math.max(10, t.y))) }}
+              aria-hidden="true"
+            >
+              {t.title}
+            </span>
+          ))}
           {presets.map((p) => (
-            <span key={p.id} className="mix-mark" style={{ left: toPad(p.mix.x), top: toPad(p.mix.y) }} aria-hidden="true" />
+            <span key={p.id} className="mix-mark" style={{ left: pct(p.mix.x), top: pct(p.mix.y) }} aria-hidden="true" />
           ))}
           <button
             type="button"
             className="mix-handle"
-            style={{ left: toPad(mix.x), top: toPad(mix.y) }}
-            aria-label={`${name}: ${MIX_AXES.map((a) => `${a.label} ${shares[a.key]}%`).join(", ")}`}
+            style={{ left: pct(mix.x), top: pct(mix.y) }}
+            aria-label={`${name}: ${MIX_AXES.map((a) => `${a.label} ${shares[a.key]}%`).join(", ")}${first ? `. Ranked first: ${first}` : ""}`}
             aria-describedby={describedBy}
             onKeyDown={key}
           />
         </div>
         <p className="mix-corners" aria-hidden="true">
-          <span>Easy to build</span>
-          <span>Fewer barriers</span>
+          <span>
+            Easy to build <span className="mix-corner-pct">{shares.ease}%</span>
+          </span>
+          <span>
+            Low barriers <span className="mix-corner-pct">{shares.lowBarriers}%</span>
+          </span>
         </p>
+        {first && (
+          <figcaption className="mix-caption">
+            Ranked first here: <strong>{first}</strong>
+          </figcaption>
+        )}
         <p id={describedBy} className="visually-hidden">
-          Drag on the pad, or use the arrow keys (Shift for bigger steps), to choose what matters. Corners give one attribute; between them, a blend.
+          Each shaded region is where one paper ranks first. Drag on the map, or use the arrow keys (Shift for bigger steps), to choose what matters. Corners give one attribute; between them, a blend.
         </p>
-      </div>
+      </figure>
 
       <div className="mix-readout">
-        <p className="label" aria-live="polite">{name}</p>
-        <ul className="mix-bars">
+        <h2 className="mix-name" aria-live="polite">
+          {name}
+        </h2>
+        <div className="mix-split" aria-hidden="true">
+          {MIX_AXES.map((a) => (
+            <span key={a.key} data-axis={a.key} style={{ width: pct(shares[a.key]) }} />
+          ))}
+        </div>
+        <ul className="mix-shares">
           {MIX_AXES.map((a) => (
             <li key={a.key} data-axis={a.key}>
-              <span>{a.label}</span>
-              <span className="mix-bar" aria-hidden="true">
-                <span style={{ width: `${shares[a.key]}%` }} />
-              </span>
-              <span className="mix-pct">{shares[a.key]}%</span>
+              <span className="mix-share-pct">{shares[a.key]}%</span>
+              <span className="mix-share-label">{a.label}</span>
             </li>
           ))}
         </ul>
         <div className="mix-presets" role="group" aria-label="Starting points">
           {presets.map((p) => (
-            <button key={p.id} type="button" aria-pressed={active?.id === p.id} onClick={() => {
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={active?.id === p.id}
+              onClick={() => {
                 setMoved(true);
                 onCommit(p.mix);
-              }}>
+              }}
+            >
               {p.name}
             </button>
           ))}
