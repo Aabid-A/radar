@@ -6,6 +6,7 @@ import { openStoreFromEnv } from "@/store";
 import { react } from "@/app/feedback/actions";
 import { feedbackOwner } from "@/app/feedback/owner";
 import type { RankedItem } from "@/store/types";
+import { authorLine } from "@/app/briefing/format";
 
 export const dynamic = "force-dynamic";
 
@@ -48,8 +49,7 @@ function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
           <a href={paper.absUrl}>{paper.title}</a>
         </h2>
         <p className="meta">
-          {paper.authors.slice(0, 3).join(", ")}
-          {paper.authors.length > 3 ? " and others" : ""}
+          {authorLine(paper.authors)}
           {item.citationCount !== null ? `, ${item.citationCount} citations` : ""}
         </p>
         {repos.length > 0 && (
@@ -63,17 +63,32 @@ function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
             ))}
           </p>
         )}
-        <dl className="scores">
+        <ul className="scores" aria-label="Scores out of 5">
           {AXES.map(([key, name]) => (
-            <div key={key}>
-              <dt>
-                <span>{name}</span>
-                <span>{judged[key]} of 5</span>
-              </dt>
-              <dd>{judged[`${key}Reason`]}</dd>
-            </div>
+            <li key={key}>
+              <span>{name}</span>
+              <span className="score-value">
+                <span className="dots" aria-hidden="true">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <span key={n} className="dot" data-filled={n <= judged[key]} />
+                  ))}
+                </span>
+                {judged[key]} of 5
+              </span>
+            </li>
           ))}
-        </dl>
+        </ul>
+        <details className="why">
+          <summary>Why?</summary>
+          <dl>
+            {AXES.map(([key, name]) => (
+              <div key={key}>
+                <dt>{name}</dt>
+                <dd>{judged[`${key}Reason`]}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
         <Reactions paperId={paper.id} given={given} />
       </article>
     </li>
