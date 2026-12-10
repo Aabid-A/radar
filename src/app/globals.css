@@ -343,6 +343,29 @@ fieldset {
   border-top: var(--border-width) solid var(--line);
 }
 
+.view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3) var(--s5);
+  margin: 0 0 var(--s3);
+}
+
+.view-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.view-controls select {
+  min-height: var(--tap-target);
+  padding: 0 var(--s3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
 .front li {
   padding: var(--s5) 0;
 }
@@ -381,9 +404,26 @@ fieldset {
 
 .display-options summary:focus-visible,
 .display-options select:focus-visible,
-.display-options input:focus-visible {
+.display-options input:focus-visible,
+.view-controls select:focus-visible,
+.link-button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-width);
+}
+
+.link-button {
+  min-height: var(--tap-target);
+  padding: 0 var(--s2);
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: var(--link-offset);
+}
+
+.link-button:hover {
+  background: transparent;
+  color: var(--accent);
 }
 
 .display-options fieldset {

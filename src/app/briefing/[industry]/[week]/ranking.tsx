@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { rerank, type Weights } from "@/rank/rank";
 import { parseWeights, sameWeights, WEIGHTS_KEY, WEIGHT_MAX, WEIGHT_MIN } from "@/rank/weights";
 import type { RankedItem } from "@/store/types";
+import { BriefingView } from "./view-controls";
 
 const AXES = [
   ["opportunity", "Opportunity"],
@@ -24,7 +25,8 @@ function subscribe(onChange: () => void) {
 
 /**
  * The official top 10, or the reader's own top 10 from the briefing's frozen candidates.
- * Cards are rendered on the server and passed in by paper id; this only orders them.
+ * Cards are rendered on the server and passed in by paper id; this only orders them, then
+ * hands the list to the reader's sort and filters, where "Rank" means this order.
  */
 export function Ranking({
   official,
@@ -91,14 +93,19 @@ export function Ranking({
           </button>
         )}
       </section>
-      <ol className="items">
-        {shown.map((i, n) => (
-          <li className="item" key={i.paper.id}>
-            <span className="rank" aria-hidden="true">{n + 1}</span>
-            {cards[i.paper.id]}
-          </li>
-        ))}
-      </ol>
+      <BriefingView
+        cards={shown.map((i, n) => ({
+          id: i.paper.id,
+          rank: n + 1,
+          judged: i.judged,
+          node: (
+            <li className="item" key={i.paper.id}>
+              <span className="rank" aria-hidden="true">{n + 1}</span>
+              {cards[i.paper.id]}
+            </li>
+          ),
+        }))}
+      />
     </>
   );
 }
