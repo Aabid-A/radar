@@ -67,3 +67,18 @@ export async function sendMondayEmails(
   }
   return out;
 }
+
+/** Send each of the given weeks, oldest first. A week whose email was missed goes out on the next run; readers already sent a week are skipped. */
+export async function sendMissedMondayEmails(
+  deps: { store: Store; send: EmailSender; baseUrl: string; secret: string },
+  weeks: string[],
+): Promise<{ sent: number; skipped: number; failed: number }> {
+  const total = { sent: 0, skipped: 0, failed: 0 };
+  for (const week of [...weeks].sort()) {
+    const r = await sendMondayEmails(deps, week);
+    total.sent += r.sent;
+    total.skipped += r.skipped;
+    total.failed += r.failed;
+  }
+  return total;
+}
