@@ -20,6 +20,35 @@ export function sinceDate(since: Since, now: Date = new Date()): string | undefi
   return days === undefined ? undefined : new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+/**
+ * Ids of the papers a personal boost of at most `weight` either way could bring into the lists
+ * topList ranks with it: the candidate pool (its top `candidatePoolSize`) and, with limits, the
+ * top `size` within them. A paper more than 2 x `weight` below the last place of a list can't
+ * reach it, so only these need a boost, which keeps the word-overlap work small (ADR 0006).
+ */
+export function reachable(
+  items: Item[],
+  feedback: ReadonlyMap<string, number>,
+  view: View = DEFAULT_VIEW,
+  weight: number = RANK_CONFIG.personalWeight,
+  size: number = RANK_CONFIG.briefingSize,
+): Set<string> {
+  const out = new Set<string>();
+  const add = (list: Item[], k: number) => {
+    const ranked = rankItems(list, list.length, feedback);
+    const last = ranked[Math.min(k, ranked.length) - 1];
+    if (!last) return;
+    for (const r of ranked) {
+      if (r.combined < last.combined - 2 * weight) break;
+      out.add(r.paper.id);
+    }
+  };
+  add(items, Math.max(RANK_CONFIG.candidatePoolSize, size));
+  const within = applyView(items, view);
+  if (within.length < items.length) add(within, size);
+  return out;
+}
+
 /** Points across the mix pad whose top papers join the candidates: a GRID x GRID lattice, corners included. */
 const GRID = 5;
 

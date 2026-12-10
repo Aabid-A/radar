@@ -388,6 +388,8 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       const liked = new Map<string, Paper>();
       const disliked = new Map<string, Paper>();
       for (const r of rows) (r.kind === "thumbs_down" ? disliked : liked).set(String(r.id), toPaper(r));
+      // a thumbs-down beats a save of the same paper: it counts once, as disliked
+      for (const id of disliked.keys()) liked.delete(id);
       return { liked: [...liked.values()], disliked: [...disliked.values()] };
     },
 

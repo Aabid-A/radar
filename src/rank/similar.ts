@@ -21,42 +21,65 @@ export function terms(text: string): string[] {
   return [...words, ...pairs];
 }
 
-type Vector = Map<string, number>;
+type Counts = Map<string, number>;
 
-/** TF-IDF vectors, unit length, for each paper; IDF is taken over these papers only. */
-export function vectors(papers: readonly Pick<Paper, "id" | "title" | "abstract">[]): Map<string, Vector> {
-  const counts = papers.map((p) => {
-    const tf = new Map<string, number>();
-    for (const t of terms(`${p.title} ${p.title} ${p.abstract}`)) tf.set(t, (tf.get(t) ?? 0) + 1); // the title counts twice
-    return [p.id, tf] as const;
-  });
+/** Term counts of a paper; the title counts twice. */
+const countTerms = (p: Pick<Paper, "title" | "abstract">): Counts => {
+  const tf: Counts = new Map();
+  for (const t of terms(`${p.title} ${p.title} ${p.abstract}`)) tf.set(t, (tf.get(t) ?? 0) + 1);
+  return tf;
+};
+
+/**
+ * Cosine similarity of each paper to each of a few `rated` papers, by TF-IDF with IDF over all
+ * the papers given. Terms in only one paper are skipped: they can't link two papers. Only the
+ * rated papers get full vectors; every other paper is visited once for its length and its
+ * overlap with the rated papers' terms, which keeps this fast for thousands of papers.
+ */
+export function similarities(
+  papers: readonly Pick<Paper, "id" | "title" | "abstract">[],
+  rated: readonly string[],
+): Map<string, number[]> {
+  const counts = new Map(papers.map((p) => [p.id, countTerms(p)]));
   const df = new Map<string, number>();
-  for (const [, tf] of counts) for (const t of tf.keys()) df.set(t, (df.get(t) ?? 0) + 1);
-  const n = counts.length;
-  const out = new Map<string, Vector>();
-  for (const [id, tf] of counts) {
-    const v: Vector = new Map();
-    let norm = 0;
+  for (const tf of counts.values()) for (const t of tf.keys()) df.set(t, (df.get(t) ?? 0) + 1);
+  const n = counts.size;
+  const weight = (t: string, c: number) => {
+    const d = df.get(t) ?? 0;
+    return d < 2 ? 0 : (1 + Math.log(c)) * Math.log(1 + n / d);
+  };
+  const length = (tf: Counts) => {
+    let sum = 0;
+    for (const [t, c] of tf) sum += weight(t, c) ** 2;
+    return Math.sqrt(sum);
+  };
+  // term -> [rated index, that paper's unit weight]
+  const index = new Map<string, [number, number][]>();
+  rated.forEach((id, r) => {
+    const tf = counts.get(id);
+    if (!tf) return;
+    const len = length(tf);
+    if (len === 0) return;
     for (const [t, c] of tf) {
-      // terms in only one paper can't link two papers; skip them
-      const d = df.get(t)!;
-      if (d < 2) continue;
-      const w = (1 + Math.log(c)) * Math.log(1 + n / d);
-      v.set(t, w);
-      norm += w * w;
+      const w = weight(t, c);
+      if (w > 0) index.set(t, [...(index.get(t) ?? []), [r, w / len]]);
     }
-    norm = Math.sqrt(norm);
-    if (norm > 0) for (const [t, w] of v) v.set(t, w / norm);
-    out.set(id, v);
+  });
+  const out = new Map<string, number[]>();
+  for (const [id, tf] of counts) {
+    const dots = new Array<number>(rated.length).fill(0);
+    let sum = 0;
+    for (const [t, c] of tf) {
+      const w = weight(t, c);
+      if (w === 0) continue;
+      sum += w * w;
+      const hits = index.get(t);
+      if (hits) for (const [r, rw] of hits) dots[r]! += w * rw;
+    }
+    const len = Math.sqrt(sum);
+    out.set(id, len === 0 ? dots.map(() => 0) : dots.map((d) => d / len));
   }
   return out;
-}
-
-export function cosine(a: Vector, b: Vector): number {
-  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
-  let dot = 0;
-  for (const [t, w] of small) dot += w * (big.get(t) ?? 0);
-  return dot;
 }
 
 /** A reader's ratings: papers they liked (thumbs up or saved) and disliked (thumbs down). */
@@ -77,13 +100,17 @@ export function personalBoost(
 ): Map<string, number> {
   const boost = new Map<string, number>();
   if (!hasTaste(taste) || weight === 0) return boost;
-  const rated = new Map([...taste.liked, ...taste.disliked].map((p) => [p.id, p]));
-  const vec = vectors([...new Map([...candidates.map((c) => [c.id, c] as const), ...rated]).values()]);
-  const closest = (v: Vector, list: readonly Paper[]) =>
-    list.reduce((best, p) => Math.max(best, Math.max(0, cosine(v, vec.get(p.id)!) - floor) / (1 - floor)), 0);
+  const ratedIds = [...taste.liked, ...taste.disliked].map((p) => p.id);
+  const all = new Map<string, Pick<Paper, "id" | "title" | "abstract">>([...taste.liked, ...taste.disliked].map((p) => [p.id, p]));
+  for (const c of candidates) all.set(c.id, c);
+  const sims = similarities([...all.values()], ratedIds);
+  const likedCount = taste.liked.length;
+  const scaled = (x: number) => Math.max(0, x - floor) / (1 - floor);
   for (const c of candidates) {
-    const v = vec.get(c.id)!;
-    const b = weight * (closest(v, taste.liked) - closest(v, taste.disliked));
+    const s = sims.get(c.id)!;
+    const like = Math.max(0, ...s.slice(0, likedCount).map(scaled));
+    const dislike = Math.max(0, ...s.slice(likedCount).map(scaled));
+    const b = weight * (like - dislike);
     if (b !== 0) boost.set(c.id, b);
   }
   return boost;

@@ -102,7 +102,7 @@ export type Store = {
   feedbackTotals(): Promise<Map<string, number>>;
   /** Everything an owner has given. */
   listFeedback(owner: { anonId: string } | { readerId: string }): Promise<{ paperId: string; kind: string }[]>;
-  /** The papers an owner liked (thumbs up or saved) and disliked (thumbs down), for personal ranking (ADR 0006). */
+  /** The papers an owner liked (thumbs up or saved) and disliked (thumbs down; it beats a save), each once, for personal ranking (ADR 0006). */
   listTaste(owner: { anonId: string } | { readerId: string }): Promise<{ liked: Paper[]; disliked: Paper[] }>;
   /** Move an anonymous browser's feedback to a reader. Returns how many rows moved. */
   claimAnonymousFeedback(anonId: string, readerId: string): Promise<number>;

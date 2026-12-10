@@ -12,7 +12,7 @@ Each reader's ratings shape their own ranking. Other readers keep the official
 one.
 
 - **Taste.** The papers a reader gave a thumbs-up or saved are liked. Their
-  thumbs-down papers are disliked.
+  thumbs-down papers are disliked. A thumbs-down beats a save of the same paper.
 - **Similarity is word overlap.** We build TF-IDF vectors over title (counted
   twice) and abstract, using words and neighbouring word pairs, and compare
   them by cosine similarity. It runs locally (`src/rank/similar.ts`): no API
@@ -36,6 +36,13 @@ one.
   contained to `similar.ts` and a stored vector per paper.
 - The email can only reach the briefing's 30 frozen items. The top list draws
   on every stored paper.
-- The top list builds vectors over every paper in the industry on each request
-  for readers with ratings. That is fine at thousands of papers. Past that,
-  cache vectors per paper.
+- A boost moves a paper at most `personalWeight` either way, so the top list
+  scores only papers within 2 x `personalWeight` of a list's last place (about
+  a third of them). IDF is taken over those papers. At 5,000 papers per industry
+  that costs about 0.4 s per page view for a reader with ratings (measured).
+  Readers without ratings pay nothing. Past that, cache term counts per paper.
+- A rated paper is as similar as can be to itself, so it gains or loses the full
+  boost too, on top of the shared thumb count.
+- At the official point, a reader with ratings sees their own order. The
+  "Official" preset and the rank-move badges compare against that order.
+- The tokenizer reads Latin letters only. Papers in other scripts get no boost.
