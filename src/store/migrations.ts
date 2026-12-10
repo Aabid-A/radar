@@ -126,13 +126,16 @@ export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
   {
     id: 12,
     // One row per owner, paper and kind, so a double-click cannot count twice.
-    // Collapse any existing duplicates first (keeping the earliest) so the index can be built.
-    // Plain SQL that works on both SQLite and Postgres; a no-op on a database without duplicates.
+    // Collapse existing duplicates first (keeping the earliest) so the index can be built.
+    // Only rows in a duplicated (anon_id, paper_id, kind) group are touched, so a failure
+    // part-way (there is no transaction) cannot lose other rows. A no-op without duplicates.
     sql: [
       `CREATE TABLE feedback_dedup AS
-        SELECT paper_id, kind, anon_id, reader_id, MIN(created_at) AS created_at
-        FROM feedback GROUP BY paper_id, kind, anon_id, reader_id`,
-      `DELETE FROM feedback`,
+        SELECT paper_id, kind, anon_id, MIN(reader_id) AS reader_id, MIN(created_at) AS created_at
+        FROM feedback WHERE anon_id IS NOT NULL GROUP BY paper_id, kind, anon_id HAVING COUNT(*) > 1`,
+      `DELETE FROM feedback WHERE anon_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM feedback_dedup d
+        WHERE d.anon_id = feedback.anon_id AND d.paper_id = feedback.paper_id AND d.kind = feedback.kind)`,
       `INSERT INTO feedback (paper_id, kind, anon_id, reader_id, created_at)
         SELECT paper_id, kind, anon_id, reader_id, created_at FROM feedback_dedup`,
       `DROP TABLE feedback_dedup`,

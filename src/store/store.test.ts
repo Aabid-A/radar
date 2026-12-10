@@ -23,11 +23,21 @@ describe("store", () => {
     await db.run(ins, ["p1", "save", "a1", "2026-01-02"]);
     await db.run(ins, ["p1", "save", "a1", "2026-01-01"]);
     await db.run(ins, ["p1", "save", "a2", "2026-01-03"]);
+    await db.run(ins, ["p2", "save", null, "2026-01-04"]);
+    await db.run(ins, ["p2", "save", null, "2026-01-05"]);
+    await db.run("INSERT INTO readers (id, email, industries, created_at) VALUES ('r1', 'r@x.test', '[]', '2026-01-01')");
+    await db.run(
+      "INSERT INTO feedback (paper_id, kind, anon_id, reader_id, created_at) VALUES ('p3','save','a3','r1','2026-01-06')",
+    );
+    await db.run(ins, ["p3", "save", "a3", "2026-01-07"]);
     await createStore(db).migrate();
-    const rows = await db.query("SELECT anon_id, created_at FROM feedback ORDER BY anon_id");
+    const rows = await db.query("SELECT anon_id, created_at FROM feedback ORDER BY created_at");
     expect(rows).toEqual([
       { anon_id: "a1", created_at: "2026-01-01" },
       { anon_id: "a2", created_at: "2026-01-03" },
+      { anon_id: null, created_at: "2026-01-04" },
+      { anon_id: null, created_at: "2026-01-05" },
+      { anon_id: "a3", created_at: "2026-01-06" },
     ]);
   });
 
