@@ -27,6 +27,16 @@
   --line: light-dark(#c8c8c4, #3a3b37);
   --accent: light-dark(#1d4f8c, #8fb6ec);
   --focus: light-dark(#1d4f8c, #8fb6ec);
+  --surface: light-dark(#fbfbf9, #191a18);
+  --pad-bg: light-dark(#eeefeb, #1e1f1c);
+  --quiet-hover: light-dark(#ebece7, #242522);
+
+  /* the mix pad's four corners (blue/orange/green/purple differ in lightness too) */
+  --mix-opportunity: light-dark(#1d4f8c, #8fb6ec);
+  --mix-commercial: light-dark(#a3561c, #e9a86c);
+  --mix-ease: light-dark(#2d7452, #7fcaa4);
+  --mix-barriers: light-dark(#6c4a96, #c3a6e8);
+  --mix-tint: 22%;
 
   /* fonts */
   --font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
@@ -63,11 +73,24 @@
   --skeleton-height: 7rem;
   --tap-target: 44px;
   --link-offset: 3px;
+  --page-wide: 76rem;
+  --side-col: 17rem;
+  --pad-max: 21rem;
+  --handle-size: 2.25rem;
+  --handle-ring: 3px;
+  --mark-size: 0.5rem;
+  --bar-height: 0.375rem;
+  --bar-label-col: 7.5rem;
+  --pct-col: 2.75rem;
 
   /* lines and radii */
   --border-width: 1px;
   --focus-width: 2px;
   --radius-pill: 99px;
+  --radius-card: 1.25rem;
+  --radius-pad: 1rem;
+  --shadow-handle: 0 2px 10px rgb(0 0 0 / 0.28);
+  --shadow-handle-drag: 0 6px 18px rgb(0 0 0 / 0.32);
   --shimmer-tint: 40%;
 
   /* motion */
@@ -76,6 +99,8 @@
   --duration-enter: 200ms;
   --duration-shimmer: 1.6s;
   --rise-distance: 8px;
+  --duration-move: 260ms;
+  --handle-grow: 1.12;
 }
 
 /* display options (see components/display-options.ts) */

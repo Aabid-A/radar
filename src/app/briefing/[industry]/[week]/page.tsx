@@ -8,7 +8,7 @@ import { feedbackOwner } from "@/app/feedback/owner";
 import type { RankedItem } from "@/store/types";
 import { Reasons } from "@/app/components/Reasons";
 import { DisplaySettings } from "@/app/components/DisplaySettings";
-import { Ranking } from "./ranking";
+import { Briefing } from "./briefing";
 import { authorLine } from "@/app/briefing/format";
 
 export const dynamic = "force-dynamic";
@@ -79,17 +79,19 @@ function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
             </li>
           ))}
         </ul>
-        <Reasons>
-          <dl>
-            {AXES.map(([key, name]) => (
-              <div key={key}>
-                <dt>{name}</dt>
-                <dd>{judged[`${key}Reason`]}</dd>
-              </div>
-            ))}
-          </dl>
-        </Reasons>
-        <Reactions paperId={paper.id} given={given} />
+        <div className="item-foot">
+          <Reasons>
+            <dl>
+              {AXES.map(([key, name]) => (
+                <div key={key}>
+                  <dt>{name}</dt>
+                  <dd>{judged[`${key}Reason`]}</dd>
+                </div>
+              ))}
+            </dl>
+          </Reasons>
+          <Reactions paperId={paper.id} given={given} />
+        </div>
       </article>
   );
 }
@@ -116,28 +118,35 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
   }
 
   return (
-    <main>
+    <main className="wide">
       <p className="label">
         <Link href="/">Radar</Link> / {INDUSTRY_LABELS[industry]} / <Link href="/feedback">Saved</Link>
       </p>
       <h1>Week of {week}</h1>
       <p className="lede">The best papers for {INDUSTRY_LABELS[industry]} this week, with the judge&apos;s reasons.</p>
-      <DisplaySettings />
-      {weeks.length > 1 && (
-        <nav aria-label="Other weeks">
-          <ul className="weeks">
-            {weeks.map((w) => (
-              <li key={w}>{w === week ? <span aria-current="page">{w}</span> : <Link href={`/briefing/${industry}/${w}`}>{w}</Link>}</li>
-            ))}
-          </ul>
-        </nav>
-      )}
       {items ? (
-        <Ranking
+        <Briefing
           official={items}
           candidates={candidates}
           defaults={RANK_CONFIG.weights}
           cards={Object.fromEntries([...items, ...candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} />]))}
+          aside={
+            <>
+              {weeks.length > 1 && (
+                <nav className="side-section" aria-labelledby="weeks-heading">
+                  <h2 id="weeks-heading" className="label">
+                    Other weeks
+                  </h2>
+                  <ul className="weeks">
+                    {weeks.map((w) => (
+                      <li key={w}>{w === week ? <span aria-current="page">{w}</span> : <Link href={`/briefing/${industry}/${w}`}>{w}</Link>}</li>
+                    ))}
+                  </ul>
+                </nav>
+              )}
+              <DisplaySettings />
+            </>
+          }
         />
       ) : (
         <div className="notice">
