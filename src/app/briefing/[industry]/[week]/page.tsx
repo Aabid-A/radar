@@ -6,6 +6,8 @@ import { openStoreFromEnv } from "@/store";
 import { react } from "@/app/feedback/actions";
 import { feedbackOwner } from "@/app/feedback/owner";
 import type { RankedItem } from "@/store/types";
+import { Reasons } from "@/app/components/Reasons";
+import { DisplaySettings } from "@/app/components/DisplaySettings";
 import { authorLine } from "@/app/briefing/format";
 
 export const dynamic = "force-dynamic";
@@ -49,8 +51,8 @@ function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
           <a href={paper.absUrl}>{paper.title}</a>
         </h2>
         <p className="meta">
-          {authorLine(paper.authors)}
-          {item.citationCount !== null ? `, ${item.citationCount} citations` : ""}
+          <span className="authors">{authorLine(paper.authors)}</span>
+          {item.citationCount !== null ? <span className="citations">{`${authorLine(paper.authors) ? ", " : ""}${item.citationCount} citations`}</span> : ""}
         </p>
         {repos.length > 0 && (
           <p className="meta">
@@ -78,8 +80,7 @@ function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
             </li>
           ))}
         </ul>
-        <details className="why">
-          <summary>Why?</summary>
+        <Reasons>
           <dl>
             {AXES.map(([key, name]) => (
               <div key={key}>
@@ -88,7 +89,7 @@ function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
               </div>
             ))}
           </dl>
-        </details>
+        </Reasons>
         <Reactions paperId={paper.id} given={given} />
       </article>
     </li>
@@ -120,6 +121,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
       </p>
       <h1>Week of {week}</h1>
       <p className="lede">The best papers for {INDUSTRY_LABELS[industry]} this week, with the judge&apos;s reasons.</p>
+      <DisplaySettings />
       {weeks.length > 1 && (
         <nav aria-label="Other weeks">
           <ul className="weeks">
