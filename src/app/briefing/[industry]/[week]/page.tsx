@@ -7,6 +7,7 @@ import { react } from "@/app/feedback/actions";
 import { feedbackOwner } from "@/app/feedback/owner";
 import type { RankedItem } from "@/store/types";
 import { authorLine } from "@/app/briefing/format";
+import { BriefingView } from "./view-controls";
 
 export const dynamic = "force-dynamic";
 
@@ -130,7 +131,9 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
         </nav>
       )}
       {items ? (
-        <ol className="items">{items.map((i) => <ItemCard key={i.paper.id} item={i} given={given} />)}</ol>
+        <BriefingView
+          cards={items.map((i) => ({ id: i.paper.id, rank: i.rank, judged: i.judged, node: <ItemCard key={i.paper.id} item={i} given={given} /> }))}
+        />
       ) : (
         <div className="notice">
           <h2>No briefing for this week</h2>
