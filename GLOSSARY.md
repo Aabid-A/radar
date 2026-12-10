@@ -11,6 +11,7 @@ idea needs a name; change one only in a PR that renames it everywhere.
 | **industry** | A user-facing area of interest (for example "robotics" or "fintech"), mapped to arXiv categories and keywords. Users pick industries; each briefing is per industry. |
 | **briefing** | The weekly ranked list of items for one industry (top 10), with reasons. Shown on the site and sent as the Monday email. |
 | **candidate** | One of the 30 items frozen with a briefing: the official top 10 plus the next 20 by default weights. A reader's own score weights pick their top 10 from the candidates (ADR 0004). |
+| **mix** | A reader's point on the mix pad (x, y from 0 to 100) that sets all four ranking weights at once: corners stand for opportunity, commercial potential, ease of building and low barriers, and points between blend them. The official point gives the default weights. Kept in the URL (`?mix=`) and the browser. Lives in `src/rank/mix.ts`. |
 | **judge** | The LLM step that scores a paper and writes its reasons. Lives in `src/judge/`; its output is always schema-validated. |
 | **score** | A number the judge gives a paper on one axis: newly possible (opportunity), commercial potential, build difficulty. Ranking combines scores with feedback. |
 | **reason** | The judge's short stated justification for a score, shown to the user next to the item. |

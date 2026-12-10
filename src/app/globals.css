@@ -343,29 +343,6 @@ fieldset {
   border-top: var(--border-width) solid var(--line);
 }
 
-.view-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s3) var(--s5);
-  margin: 0 0 var(--s3);
-}
-
-.view-controls label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s1);
-}
-
-.view-controls select {
-  min-height: var(--tap-target);
-  padding: 0 var(--s3);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--bg);
-  color: var(--ink);
-  font: inherit;
-}
-
 .front li {
   padding: var(--s5) 0;
 }
@@ -405,7 +382,7 @@ fieldset {
 .display-options summary:focus-visible,
 .display-options select:focus-visible,
 .display-options input:focus-visible,
-.view-controls select:focus-visible,
+.side-section select:focus-visible,
 .link-button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-width);
@@ -448,29 +425,328 @@ fieldset {
   padding: var(--s1) var(--s2);
 }
 
-.weights {
+/* briefing page: the list and mix in the middle, limits and display on the side */
+main.wide {
+  max-width: var(--page-wide);
+}
+
+.briefing-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s7);
+  align-items: flex-start;
+}
+
+.briefing-main {
+  flex: 999 1 36rem;
+  min-width: 0;
+}
+
+.briefing-side {
+  flex: 1 1 var(--side-col);
+  display: grid;
+  gap: var(--s5);
+  font-size: var(--text-small);
+}
+
+.side-section {
+  display: grid;
+  gap: var(--s3);
+}
+
+.side-section + .side-section,
+.briefing-side .display-options,
+.side-note {
+  padding-top: var(--s5);
+  border-top: var(--border-width) solid var(--line);
+}
+
+.side-section h2 {
+  font-size: var(--text-label);
+}
+
+.side-section label {
+  display: grid;
+  gap: var(--s1);
+}
+
+.side-section select {
+  min-height: var(--tap-target);
+  padding: 0 var(--s3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+.briefing-side .weeks {
+  margin: 0;
+}
+
+.briefing-side .display-options {
+  margin: 0;
+}
+
+.side-note {
+  margin: 0;
+}
+
+.list-status:empty {
+  min-height: 0;
+  margin: var(--s5) 0 0;
+}
+
+.list-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0 var(--s1);
+  min-height: var(--tap-target);
+  margin: var(--s5) 0 var(--s2);
+}
+
+/* the mix pad */
+.mix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s6);
+  align-items: center;
+  padding: var(--s5);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.mix-pad-wrap {
+  flex: 1 1 16rem;
+  max-width: var(--pad-max);
+}
+
+.mix-corners {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 var(--s2);
+  font-size: var(--text-small);
+  font-weight: var(--weight-strong);
+}
+
+.mix-pad + .mix-corners {
+  margin: var(--s2) 0 0;
+}
+
+.mix-pad {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-pad);
+  background:
+    radial-gradient(circle at 0 0, color-mix(in srgb, var(--mix-opportunity) var(--mix-tint), transparent), transparent 62%),
+    radial-gradient(circle at 100% 0, color-mix(in srgb, var(--mix-commercial) var(--mix-tint), transparent), transparent 62%),
+    radial-gradient(circle at 0 100%, color-mix(in srgb, var(--mix-ease) var(--mix-tint), transparent), transparent 62%),
+    radial-gradient(circle at 100% 100%, color-mix(in srgb, var(--mix-barriers) var(--mix-tint), transparent), transparent 62%),
+    var(--pad-bg);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.mix-pad[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.mix-mark {
+  position: absolute;
+  width: var(--mark-size);
+  height: var(--mark-size);
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+  opacity: var(--opacity-muted);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.mix-handle {
+  position: absolute;
+  width: var(--handle-size);
+  min-height: 0;
+  height: var(--handle-size);
+  padding: 0;
+  border: var(--handle-ring) solid var(--bg);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  box-shadow: var(--shadow-handle);
+  transform: translate(-50%, -50%);
+  transition:
+    transform var(--duration-ui) var(--ease),
+    box-shadow var(--duration-ui) var(--ease);
+  cursor: inherit;
+}
+
+/* glide between points only after the reader has moved the handle */
+.mix-pad[data-moved="true"] .mix-handle {
+  transition:
+    left var(--duration-move) var(--ease),
+    top var(--duration-move) var(--ease),
+    transform var(--duration-ui) var(--ease),
+    box-shadow var(--duration-ui) var(--ease);
+}
+
+.mix-handle:hover {
+  background: var(--accent);
+}
+
+.mix-pad[data-dragging="true"] .mix-handle {
+  transform: translate(-50%, -50%) scale(var(--handle-grow));
+  box-shadow: var(--shadow-handle-drag);
+  transition: transform var(--duration-ui) var(--ease), box-shadow var(--duration-ui) var(--ease);
+}
+
+.mix-readout {
+  flex: 1 1 15rem;
+  display: grid;
   gap: var(--s3);
-  margin: 0 0 var(--s6);
 }
 
-.weights .label {
+.mix-readout .label {
   margin: 0;
-  flex-basis: 100%;
 }
 
-.weights-panel {
-  flex-basis: 100%;
+.mix-bars {
   display: grid;
   gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small);
 }
 
-.weights-panel label {
+.mix-bars li {
   display: grid;
-  grid-template-columns: minmax(8rem, 12rem) 1fr 2rem;
-  align-items: center;
+  grid-template-columns: var(--bar-label-col) 1fr var(--pct-col);
   gap: var(--s3);
+  align-items: center;
+}
+
+.mix-bar {
+  height: var(--bar-height);
+  border-radius: var(--radius-pill);
+  background: var(--pad-bg);
+  overflow: hidden;
+}
+
+.mix-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width var(--duration-ui) var(--ease);
+}
+
+.mix-bars [data-axis="opportunity"] .mix-bar > span {
+  background: var(--mix-opportunity);
+}
+
+.mix-bars [data-axis="commercial"] .mix-bar > span {
+  background: var(--mix-commercial);
+}
+
+.mix-bars [data-axis="ease"] .mix-bar > span {
+  background: var(--mix-ease);
+}
+
+.mix-bars [data-axis="lowBarriers"] .mix-bar > span {
+  background: var(--mix-barriers);
+}
+
+.mix-pct {
+  text-align: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mix-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s2);
+}
+
+.mix-presets button {
+  padding: 0 var(--s4);
+  border-color: var(--line);
+  font-size: var(--text-small);
+}
+
+.mix-presets button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: var(--border-width);
+  height: var(--border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* a card's footer: "Why?" on the left, the reactions on the right, the reasons open under "Why?" */
+.item-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0 var(--s4);
+  margin-top: var(--s3);
+  container-type: inline-size;
+}
+
+/* "Why?" spans the whole footer so its reasons open full width; the reactions sit over its top right */
+.item-foot .why {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  margin-top: 0;
+}
+
+.item-foot .reactions {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+  gap: var(--s1);
+}
+
+.item-foot .reactions button {
+  white-space: nowrap;
   min-height: var(--tap-target);
+  border-color: transparent;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+}
+
+.item-foot .reactions button:hover {
+  background: var(--quiet-hover);
+  color: var(--ink);
+}
+
+.item-foot .reactions button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* too narrow for "Why?" and the reactions side by side: the reactions take their own row below */
+@container (max-width: 17rem) {
+  .item-foot .reactions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: end;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mix-handle,
+  .mix-bar > span {
+    transition: none;
+  }
 }

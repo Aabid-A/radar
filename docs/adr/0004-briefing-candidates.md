@@ -16,6 +16,11 @@ top 10 and never changes. A reader's own weights pick a top 10 from the 30,
 shown as "Your ranking" with a way back to the official one. Weights are kept
 in the browser until accounts exist, then on the account.
 
+Update (mix pad): the reader now picks weights with one point on a pad, their
+**mix**, instead of four sliders. The way back is the "Official" preset, which
+sits where the default weights are and shows the published top 10 unchanged.
+The mix is kept in the link (`?mix=x,y`) and the browser.
+
 ## Consequences
 
 - A briefing stores three times the items. At 30 small JSON items a week per
