@@ -290,3 +290,20 @@ fieldset {
   padding: var(--s3) 0;
   border-top: var(--border-width) solid var(--line);
 }
+
+.front li {
+  padding: var(--s5) 0;
+}
+
+.front h2 {
+  font-size: var(--text-title);
+  margin: var(--s2) 0;
+}
+
+.scoreline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: var(--s2) 0;
+  font-size: var(--text-small);
+}
