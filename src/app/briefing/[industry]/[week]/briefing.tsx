@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExterna
 import { useSearchParams } from "next/navigation";
 import { MixPad } from "@/app/components/MixPad";
 import { readStored, writeStored } from "@/app/components/browser-storage";
-import { formatMix, MIX_KEY, mixToWeights, parseMix, presetPoints, sameMix, type Mix } from "@/rank/mix";
+import { formatMix, MIX_KEY, mixToWeights, nameMix, parseMix, presetPoints, sameMix, type Mix } from "@/rank/mix";
 import { buildMixMap, leaderFor } from "@/rank/mix-map";
 import { rerank, type Weights } from "@/rank/rank";
 import { applyView, DEFAULT_VIEW, MAX_LEVEL, parseStoredView, parseView, serializeView, VIEW_KEY, VIEW_PARAMS, viewParams, type View } from "@/rank/view";
@@ -53,13 +53,14 @@ export function Briefing({
   candidates,
   defaults,
   cards,
-  aside,
+  settings,
 }: {
   official: RankedItem[];
   candidates: RankedItem[];
   defaults: Weights;
   cards: Record<string, ReactNode>;
-  aside: ReactNode;
+  /** Display options, shown in the ranking panel. */
+  settings: ReactNode;
 }) {
   const params = useSearchParams();
   const storedMix = useStored(MIX_KEY);
@@ -112,69 +113,112 @@ export function Briefing({
     save(mix, v);
   };
 
+  const panel = useRef<HTMLDialogElement>(null);
+  // a click closes the panel only if it both began and ended on the backdrop, so dragging a text selection out of the panel keeps it open
+  const pressedBackdrop = useRef(false);
+  const limited = view.maxDifficulty !== DEFAULT_VIEW.maxDifficulty || view.maxBarriers !== DEFAULT_VIEW.maxBarriers;
+
   return (
-    <div className="briefing-layout">
-      <div className="briefing-main">
-        <MixPad mix={mix} weights={weights} presets={presets} map={map} leaderId={leaderId} first={ranked[0]?.paper.title} onChange={setMixDraft} onCommit={commitMix} />
-        <p className="list-status meta" role="status">
-          {hidden > 0 && (
-            <>
-              {`${hidden} of ${ranked.length} hidden by your limits. `}
-              <button type="button" className="link-button" onClick={() => commitView(DEFAULT_VIEW)}>
-                Show all
-              </button>
-            </>
-          )}
+    <div className="briefing">
+      <div className="toolbar">
+        <p className="toolbar-status" role="status">
+          {isOfficial ? <strong>Official ranking</strong> : <><strong>Your ranking</strong> · {nameMix(mix, presets, weights)}</>}
+          {hidden > 0 && <> · {hidden} hidden by your limits</>}
         </p>
-        {shown.length > 0 ? (
-          <ol className="items" ref={listRef}>
-            {shown.map((item) => (
-              <li className="item" key={item.paper.id} data-id={item.paper.id}>
-                <span className="rank">
-                  <span aria-hidden="true">{item.rank}</span>
-                  {!isOfficial && <RankMove now={item.rank} was={officialRank.get(item.paper.id)} />}
-                </span>
-                {cards[item.paper.id]}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <div className="notice">
-            <h2>Nothing within your limits</h2>
-            <p>Every paper this week is harder or has more barriers than your limits allow. Loosen a limit to see more.</p>
-          </div>
-        )}
+        <div className="toolbar-actions">
+          {(!isOfficial || limited) && (
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                setMixDraft(officialPoint);
+                setViewDraft(DEFAULT_VIEW);
+                save(officialPoint, DEFAULT_VIEW);
+              }}
+            >
+              Reset
+            </button>
+          )}
+          <button type="button" className="button" aria-haspopup="dialog" onClick={() => panel.current?.showModal()}>
+            Change ranking
+          </button>
+        </div>
       </div>
 
-      <aside className="briefing-side">
-        <section className="side-section" aria-labelledby="limits-heading">
-          <h2 id="limits-heading" className="label">
-            Limits
-          </h2>
-          <label>
-            Hide papers harder than
-            <select value={view.maxDifficulty} onChange={(e) => commitView({ ...view, maxDifficulty: Number(e.target.value) })}>
-              {LEVELS.map((n) => (
-                <option key={n} value={n}>
-                  {n === MAX_LEVEL ? "No limit" : `${n} of 5`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Hide papers with barriers above
-            <select value={view.maxBarriers} onChange={(e) => commitView({ ...view, maxBarriers: Number(e.target.value) })}>
-              {LEVELS.map((n) => (
-                <option key={n} value={n}>
-                  {n === MAX_LEVEL ? "No limit" : `${n} of 5`}
-                </option>
-              ))}
-            </select>
-          </label>
-        </section>
-        {aside}
-        <p className="side-note meta">Your mix and limits stay in this browser. Everyone else sees the official ranking.</p>
-      </aside>
+      {shown.length > 0 ? (
+        <ol className="items" ref={listRef}>
+          {shown.map((item) => (
+            <li className="item" key={item.paper.id} data-id={item.paper.id}>
+              <span className="rank">
+                <span aria-hidden="true">{item.rank}</span>
+                {!isOfficial && <RankMove now={item.rank} was={officialRank.get(item.paper.id)} />}
+              </span>
+              {cards[item.paper.id]}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="notice">
+          <h2>Nothing within your limits</h2>
+          <p>Every paper this week is harder or has more barriers than your limits allow.</p>
+          <p>
+            <button type="button" className="link-button" onClick={() => commitView(DEFAULT_VIEW)}>
+              Show all papers
+            </button>
+          </p>
+        </div>
+      )}
+
+      {/* The ranking controls, out of the way until asked for: a drawer on wide screens, a sheet on phones. */}
+      <dialog
+        ref={panel}
+        className="panel"
+        aria-labelledby="panel-title"
+        onPointerDown={(e) => {
+          pressedBackdrop.current = e.target === panel.current;
+        }}
+        onClick={(e) => {
+          if (e.target === panel.current && pressedBackdrop.current) panel.current.close(); // a click on the backdrop
+        }}
+      >
+        <div className="panel-body">
+          <div className="panel-head">
+            <h2 id="panel-title">Change ranking</h2>
+            <button type="button" className="link-button" onClick={() => panel.current?.close()}>
+              Done
+            </button>
+          </div>
+          <p className="meta">Drag the point toward what matters to you. The list behind updates as you go.</p>
+          <MixPad mix={mix} weights={weights} presets={presets} map={map} leaderId={leaderId} first={ranked[0]?.paper.title} onChange={setMixDraft} onCommit={commitMix} />
+          <section className="panel-section" aria-labelledby="limits-heading">
+            <h3 id="limits-heading" className="label">
+              Limits
+            </h3>
+            <label>
+              Hide papers harder than
+              <select value={view.maxDifficulty} onChange={(e) => commitView({ ...view, maxDifficulty: Number(e.target.value) })}>
+                {LEVELS.map((n) => (
+                  <option key={n} value={n}>
+                    {n === MAX_LEVEL ? "No limit" : `${n} of 5`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Hide papers with barriers above
+              <select value={view.maxBarriers} onChange={(e) => commitView({ ...view, maxBarriers: Number(e.target.value) })}>
+                {LEVELS.map((n) => (
+                  <option key={n} value={n}>
+                    {n === MAX_LEVEL ? "No limit" : `${n} of 5`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </section>
+          <section className="panel-section">{settings}</section>
+          <p className="meta">Your ranking stays in this browser. Everyone else sees the official one.</p>
+        </div>
+      </dialog>
     </div>
   );
 }

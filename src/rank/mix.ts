@@ -130,3 +130,9 @@ export type PresetPoint = { id: string; name: string; mix: Mix };
 export function presetPoints(official: Weights): PresetPoint[] {
   return PRESETS.map((p) => ({ id: p.id, name: p.name, mix: "mix" in p ? { ...p.mix } : weightsToMix(official) }));
 }
+
+/** What to call a mix: a preset's name ("Official mix"), or a description of its weights. */
+export function nameMix(mix: Mix, presets: readonly PresetPoint[], weights: Weights): string {
+  const active = presets.find((p) => sameMix(p.mix, mix));
+  return active ? `${active.name} mix` : describeMix(weightShares(weights));
+}

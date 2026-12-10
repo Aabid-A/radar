@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { INDUSTRIES, INDUSTRY_LABELS, type Industry } from "@/config/industries";
 import { openStoreFromEnv } from "@/store";
 import { saveIndustries, sendLink, signOut } from "./actions";
@@ -15,9 +14,6 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   if (!authConfigured()) {
     return (
       <main>
-        <p className="label">
-          <Link href="/">Radar</Link> / Account
-        </p>
         <h1>Sign-in is unavailable</h1>
         <p className="lede">Sign-in is not set up on this site right now. Please try again later.</p>
       </main>
@@ -36,9 +32,6 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
   return (
     <main>
-      <p className="label">
-        <Link href="/">Radar</Link> / Account
-      </p>
       {reader ? (
         <>
           <h1>Your industries</h1>

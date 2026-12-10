@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { joinWaitlistAction } from "./actions";
 import { errorMessage } from "@/app/messages";
 
@@ -9,9 +8,6 @@ export default async function WaitlistPage({ searchParams }: { searchParams: Pro
   const message = errorMessage(error);
   return (
     <main>
-      <p className="label">
-        <Link href="/">Radar</Link> / Waitlist
-      </p>
       <h1>Join the waitlist</h1>
       <p className="lede">Radar is a weekly research briefing for builders. It opens to early readers soon.</p>
       {joined ? (

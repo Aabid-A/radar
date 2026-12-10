@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { STORAGE_KEY } from "./components/display-options";
+import { SiteFooter, SiteHeader } from "./components/SiteHeader";
 import "./tokens.css";
 import "./globals.css";
 
@@ -23,7 +24,14 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <a className="skip-link" href="#content">
+          Skip to content
+        </a>
+        <SiteHeader />
+        <div id="content">{children}</div>
+        <SiteFooter />
+      </body>
     </html>
   );
 }

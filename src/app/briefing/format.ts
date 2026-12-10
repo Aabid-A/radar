@@ -3,3 +3,8 @@ export function authorLine(authors: string[]): string {
   if (authors.length > 2) return `${authors[0]} et al.`;
   return authors.join(", ");
 }
+
+/** A briefing week as people say it: "2026-12-07" -> "7 Dec 2026". */
+export function formatWeek(week: string): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${week}T00:00:00Z`));
+}

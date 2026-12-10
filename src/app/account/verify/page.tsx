@@ -8,9 +8,6 @@ export default async function VerifyPage({ searchParams }: { searchParams: Promi
   const { token } = await searchParams;
   return (
     <main>
-      <p className="label">
-        <Link href="/">Radar</Link> / Sign in
-      </p>
       <h1>Finish signing in</h1>
       {token ? (
         <form action={verifyLink} className="stack">
