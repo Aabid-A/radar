@@ -36,7 +36,8 @@ export type Item = {
 
 export type RankedItem = Item & { rank: number; combined: number };
 
-export type Briefing = { industry: string; week: string; items: RankedItem[]; publishedAt: string };
+/** `items` is the official top 10. `candidates` are the next ranked items (empty for older briefings), kept so a reader's own weights can pick from them. */
+export type Briefing = { industry: string; week: string; items: RankedItem[]; candidates: RankedItem[]; publishedAt: string };
 
 export type Reader = { id: string; email: string; industries: string[]; unsubscribed: boolean };
 
@@ -66,7 +67,7 @@ export type Store = {
   /** Every scored paper as an item, with its enrichment. */
   listItems(): Promise<Item[]>;
   /** Store a briefing unless one exists for that industry and week. Returns false if it already existed. */
-  publishBriefing(industry: string, week: string, items: RankedItem[]): Promise<boolean>;
+  publishBriefing(industry: string, week: string, items: RankedItem[], candidates?: RankedItem[]): Promise<boolean>;
   getBriefing(industry: string, week: string): Promise<Briefing | undefined>;
   /** Weeks with a published briefing for an industry, newest first. */
   listBriefingWeeks(industry: string): Promise<string[]>;
@@ -90,6 +91,8 @@ export type Store = {
   /** The reader for a live session. */
   getSessionReader(tokenHash: string): Promise<Reader | undefined>;
   deleteSession(tokenHash: string): Promise<void>;
+  /** End every session a reader has. */
+  deleteReaderSessions(readerId: string): Promise<void>;
   /** Record "thumbs_up", "thumbs_down" or "save" for an anonymous browser or a reader. A new thumb replaces the other thumb; repeating a call changes nothing. */
   saveFeedback(owner: { anonId: string } | { readerId: string }, paperId: string, kind: string): Promise<void>;
   removeFeedback(owner: { anonId: string } | { readerId: string }, paperId: string, kind: string): Promise<void>;

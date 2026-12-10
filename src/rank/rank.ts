@@ -16,8 +16,9 @@ export const previousWeek = (date: Date): string => weekOf(new Date(date.getTime
 
 export const isIndustry = (s: string): s is Industry => Object.hasOwn(INDUSTRIES, s);
 
-export function combinedScore(j: Item["judged"]): number {
-  const w = RANK_CONFIG.weights;
+export type Weights = { opportunity: number; commercial: number; difficulty: number; barriers: number };
+
+export function combinedScore(j: Item["judged"], w: Weights = RANK_CONFIG.weights): number {
   return w.opportunity * j.opportunity + w.commercial * j.commercial + w.difficulty * j.difficulty + w.barriers * j.barriers;
 }
 
@@ -31,15 +32,8 @@ export function itemsFor(items: Item[], industry: Industry, week: string): Item[
   });
 }
 
-/** Top items by combined score plus `feedbackWeight` per net thumb in `feedback` (paper id -> net thumbs). Ties: more citations, then newer, then id, so the order is stable. */
-export function rankItems(
-  items: Item[],
-  size: number = RANK_CONFIG.briefingSize,
-  feedback: ReadonlyMap<string, number> = new Map(),
-  feedbackWeight: number = RANK_CONFIG.feedbackWeight,
-): RankedItem[] {
-  return items
-    .map((i) => ({ ...i, combined: combinedScore(i.judged) + feedbackWeight * (feedback.get(i.paper.id) ?? 0) }))
+function sortAndNumber(scored: (Item & { combined: number })[], size: number): RankedItem[] {
+  return scored
     .sort(
       (a, b) =>
         b.combined - a.combined ||
@@ -49,4 +43,25 @@ export function rankItems(
     )
     .slice(0, Math.max(0, size))
     .map((i, n) => ({ ...i, rank: n + 1 }));
+}
+
+/** Top items by combined score plus `feedbackWeight` per net thumb in `feedback` (paper id -> net thumbs). Ties: more citations, then newer, then id, so the order is stable. */
+export function rankItems(
+  items: Item[],
+  size: number = RANK_CONFIG.briefingSize,
+  feedback: ReadonlyMap<string, number> = new Map(),
+  feedbackWeight: number = RANK_CONFIG.feedbackWeight,
+): RankedItem[] {
+  return sortAndNumber(
+    items.map((i) => ({ ...i, combined: combinedScore(i.judged) + feedbackWeight * (feedback.get(i.paper.id) ?? 0) })),
+    size,
+  );
+}
+
+/** A reader's own top `size` from a briefing's frozen items, by their weights. Thumbs don't count here. */
+export function rerank(pool: Item[], weights: Weights, size: number = RANK_CONFIG.briefingSize): RankedItem[] {
+  return sortAndNumber(
+    pool.map((i) => ({ ...i, combined: combinedScore(i.judged, weights) })),
+    size,
+  );
 }

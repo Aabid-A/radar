@@ -6,7 +6,22 @@ Radar runs as three parts:
 |---|---|---|
 | The web app (Next.js) | Vercel | `vercel.json` |
 | The database (Postgres) | Neon (any Postgres works) | `src/store/migrations.ts`, applied automatically |
-| Scheduled jobs | GitHub Actions | `.github/workflows/import.yml` (daily), `monday.yml` (Mondays), `digest.yml` |
+| Scheduled jobs | GitHub Actions | `.github/workflows/import.yml` (daily), `monday.yml` (Mondays) |
+
+The scheduled jobs that run today:
+
+| Job | Runs | What it does |
+|---|---|---|
+| `import` | Daily, 06:30 UTC | `npm run import:arxiv`, then `npm run enrich:papers` |
+| `monday` | Mondays, 07:00 UTC | `npm run publish:briefings`, then `npm run send:monday` |
+
+Planned, not built yet: a scheduled job that runs the judge (`npm run judge:papers`).
+Until it exists, nothing in Actions judges papers, so run `npm run judge:papers`
+by hand with `DATABASE_URL` and `GEMINI_API_KEY` set. Tracked in
+[#41](https://github.com/Aabid-A/radar/issues/41).
+
+`digest.yml` and the `factory-*` workflows run the agent workflow, not Radar, and
+need no deploy secrets.
 
 The app creates its own tables on first request, so there is no migration step.
 SQLite does not work on Vercel; production needs a Postgres `DATABASE_URL`.
@@ -30,7 +45,7 @@ SQLite does not work on Vercel; production needs a Postgres `DATABASE_URL`.
 | `EMAIL_API_KEY` | Resend API key | Vercel, GitHub Actions |
 | `EMAIL_FROM` | An address on your verified Resend domain, e.g. `Radar <hello@your-domain>` | Vercel, GitHub Actions |
 | `APP_URL` | The live address, no trailing slash (e.g. `https://radar.vercel.app`) | Vercel, GitHub Actions |
-| `GEMINI_API_KEY` | Google AI Studio | GitHub Actions (judge jobs) |
+| `GEMINI_API_KEY` | Google AI Studio | The eval gate (`eval.yml`) today; the scheduled judge job once [#41](https://github.com/Aabid-A/radar/issues/41) lands |
 
 Never commit these. The waitlist page needs only `DATABASE_URL`.
 
@@ -44,6 +59,7 @@ Never commit these. The waitlist page needs only `DATABASE_URL`.
 4. In GitHub open **Settings > Secrets and variables > Actions** and add every
    secret marked GitHub Actions.
 5. Run the **import** workflow once from the Actions tab (Run workflow) to fill the database.
+   Briefings need judged papers, so also run `npm run judge:papers` by hand until [#41](https://github.com/Aabid-A/radar/issues/41) schedules it.
 6. Open `<APP_URL>/waitlist`, submit an email, and check that the page says you are on the list.
 7. Read the list: `psql "$DATABASE_URL" -c "select email, created_at from waitlist order by created_at"`.
 

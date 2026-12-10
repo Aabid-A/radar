@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { INDUSTRY_LABELS } from "@/config/industries";
+import { INDUSTRY_LABELS, RANK_CONFIG } from "@/config/industries";
 import { isIndustry, isWeek } from "@/rank/rank";
 import { openStoreFromEnv } from "@/store";
 import { react } from "@/app/feedback/actions";
 import { feedbackOwner } from "@/app/feedback/owner";
 import type { RankedItem } from "@/store/types";
+import { Reasons } from "@/app/components/Reasons";
+import { DisplaySettings } from "@/app/components/DisplaySettings";
+import { Ranking } from "./ranking";
 import { authorLine } from "@/app/briefing/format";
-import { BriefingView } from "./view-controls";
 
 export const dynamic = "force-dynamic";
 
@@ -43,15 +45,13 @@ function Reactions({ paperId, given }: { paperId: string; given: Set<string> }) 
 function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
   const { paper, judged, repos } = item;
   return (
-    <li className="item">
-      <span className="rank" aria-hidden="true">{item.rank}</span>
       <article>
         <h2>
           <a href={paper.absUrl}>{paper.title}</a>
         </h2>
         <p className="meta">
-          {authorLine(paper.authors)}
-          {item.citationCount !== null ? `, ${item.citationCount} citations` : ""}
+          <span className="authors">{authorLine(paper.authors)}</span>
+          {item.citationCount !== null ? <span className="citations">{`${authorLine(paper.authors) ? ", " : ""}${item.citationCount} citations`}</span> : ""}
         </p>
         {repos.length > 0 && (
           <p className="meta">
@@ -79,8 +79,7 @@ function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
             </li>
           ))}
         </ul>
-        <details className="why">
-          <summary>Why?</summary>
+        <Reasons>
           <dl>
             {AXES.map(([key, name]) => (
               <div key={key}>
@@ -89,10 +88,9 @@ function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
               </div>
             ))}
           </dl>
-        </details>
+        </Reasons>
         <Reactions paperId={paper.id} given={given} />
       </article>
-    </li>
   );
 }
 
@@ -102,11 +100,14 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
 
   const store = openStoreFromEnv();
   let items: RankedItem[] | undefined;
+  let candidates: RankedItem[] = [];
   let weeks: string[];
   const given = new Set<string>();
   try {
     await store.migrate();
-    items = (await store.getBriefing(industry, week))?.items;
+    const briefing = await store.getBriefing(industry, week);
+    items = briefing?.items;
+    candidates = briefing?.candidates ?? [];
     weeks = await store.listBriefingWeeks(industry);
     const owner = await feedbackOwner(store, false);
     if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
@@ -121,6 +122,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
       </p>
       <h1>Week of {week}</h1>
       <p className="lede">The best papers for {INDUSTRY_LABELS[industry]} this week, with the judge&apos;s reasons.</p>
+      <DisplaySettings />
       {weeks.length > 1 && (
         <nav aria-label="Other weeks">
           <ul className="weeks">
@@ -131,8 +133,11 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
         </nav>
       )}
       {items ? (
-        <BriefingView
-          cards={items.map((i) => ({ id: i.paper.id, rank: i.rank, judged: i.judged, node: <ItemCard key={i.paper.id} item={i} given={given} /> }))}
+        <Ranking
+          official={items}
+          candidates={candidates}
+          defaults={RANK_CONFIG.weights}
+          cards={Object.fromEntries([...items, ...candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} />]))}
         />
       ) : (
         <div className="notice">

@@ -1,4 +1,4 @@
-import { INDUSTRIES, type Industry } from "@/config/industries";
+import { INDUSTRIES, RANK_CONFIG, type Industry } from "@/config/industries";
 import type { Store } from "@/store";
 import { itemsFor, rankItems } from "./rank";
 
@@ -17,9 +17,10 @@ export async function publishBriefings(
       out.kept.push(industry);
       continue;
     }
-    const ranked = rankItems(itemsFor(all, industry, week), undefined, feedback);
+    const pool = rankItems(itemsFor(all, industry, week), RANK_CONFIG.candidatePoolSize, feedback);
+    const ranked = pool.slice(0, RANK_CONFIG.briefingSize);
     if (ranked.length === 0) out.empty.push(industry);
-    else if (await store.publishBriefing(industry, week, ranked)) out.published.push(industry);
+    else if (await store.publishBriefing(industry, week, ranked, pool.slice(RANK_CONFIG.briefingSize))) out.published.push(industry);
     else out.kept.push(industry);
   }
   return out;

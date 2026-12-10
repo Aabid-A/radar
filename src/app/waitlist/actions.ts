@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { InvalidEmailError } from "@/auth/email-address";
+import { clientId } from "../client-id";
 import { openStoreFromEnv } from "@/store";
 import { joinWaitlist, type WaitlistResult } from "@/waitlist/waitlist";
 
@@ -10,7 +11,7 @@ export async function joinWaitlistAction(formData: FormData): Promise<void> {
   let result: WaitlistResult;
   try {
     await store.migrate();
-    result = await joinWaitlist(store, String(formData.get("email") ?? ""));
+    result = await joinWaitlist(store, String(formData.get("email") ?? ""), new Date(), await clientId());
   } catch (e) {
     redirect(`/waitlist?error=${e instanceof InvalidEmailError ? "invalid_email" : "save_failed"}`);
   } finally {

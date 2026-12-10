@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { RankedItem } from "@/store/types";
-import { buildMondayEmail, sendMondayEmails } from "./monday";
+import { buildMondayEmail, sendMissedMondayEmails, sendMondayEmails } from "./monday";
 import { resendSender, type Email } from "./send";
 
 const judged = { opportunity: 4, opportunityReason: "Newly possible <now>", commercial: 3, commercialReason: "c", difficulty: 2, difficultyReason: "d", barriers: 1, barriersReason: "b" };
@@ -79,6 +79,25 @@ describe("sendMondayEmails", () => {
     expect(await sendMondayEmails(deps, week)).toEqual({ sent: 0, skipped: 1, failed: 1 });
     fail = false;
     expect(await sendMondayEmails(deps, week)).toEqual({ sent: 1, skipped: 1, failed: 0 });
+  });
+});
+
+describe("sendMissedMondayEmails", () => {
+  it("sends a missed week on the next run and nothing extra to readers who already got it", async () => {
+    const store = await setup();
+    const older = "2026-11-30";
+    await store.publishBriefing("robotics", older, [item(1)]);
+    const missed = await store.upsertReader("m@b.co");
+    await store.setIndustries(missed.id, ["robotics"]);
+    const got = await store.upsertReader("g@b.co");
+    await store.setIndustries(got.id, ["robotics"]);
+    await store.markEmailed(got.id, older);
+    const sent: Email[] = [];
+    const deps = { store, secret, baseUrl: "https://radar.test", send: async (e: Email) => void sent.push(e) };
+
+    expect(await sendMissedMondayEmails(deps, [older, week])).toEqual({ sent: 3, skipped: 0, failed: 0 });
+    expect(sent.map((e) => `${e.to} ${e.subject.slice(-10)}`).sort()).toEqual(["m@b.co 2026-11-30", "m@b.co 2026-12-07", "g@b.co 2026-12-07"].sort());
+    expect(await sendMissedMondayEmails(deps, [older, week])).toEqual({ sent: 0, skipped: 0, failed: 0 });
   });
 });
 

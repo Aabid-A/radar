@@ -1,6 +1,6 @@
 // Plain SQL that both Postgres and SQLite accept. Append new migrations; never edit old ones.
 // Lists (authors, categories) are JSON text so the two databases behave the same.
-export const MIGRATIONS: { id: number; sql: string }[] = [
+export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
   {
     id: 1,
     sql: `CREATE TABLE papers (
@@ -126,7 +126,22 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
   {
     id: 12,
     // One row per owner, paper and kind, so a double-click cannot count twice.
-    sql: `CREATE UNIQUE INDEX feedback_anon_unique ON feedback (anon_id, paper_id, kind) WHERE anon_id IS NOT NULL`,
+    // Collapse existing duplicates first (keeping the earliest) so the index can be built.
+    // Only rows in a duplicated (anon_id, paper_id, kind) group are touched, so a failure
+    // part-way (there is no transaction) cannot lose other rows. A no-op without duplicates.
+    sql: [
+      `DROP TABLE IF EXISTS feedback_dedup`,
+      `CREATE TABLE feedback_dedup AS
+        SELECT paper_id, kind, anon_id, MIN(reader_id) AS reader_id, MIN(created_at) AS created_at
+        FROM feedback WHERE anon_id IS NOT NULL GROUP BY paper_id, kind, anon_id HAVING COUNT(*) > 1`,
+      `DELETE FROM feedback WHERE anon_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM feedback_dedup d
+        WHERE d.anon_id = feedback.anon_id AND d.paper_id = feedback.paper_id AND d.kind = feedback.kind)`,
+      `INSERT INTO feedback (paper_id, kind, anon_id, reader_id, created_at)
+        SELECT paper_id, kind, anon_id, reader_id, created_at FROM feedback_dedup`,
+      `DROP TABLE feedback_dedup`,
+      `CREATE UNIQUE INDEX feedback_anon_unique ON feedback (anon_id, paper_id, kind) WHERE anon_id IS NOT NULL`,
+    ],
   },
   {
     id: 13,
@@ -165,5 +180,10 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
       n INTEGER NOT NULL,
       expires_at TEXT NOT NULL
     )`,
+  },
+  {
+    id: 19,
+    // The next candidates frozen with a briefing (ADR 0004). Briefings published before this have none.
+    sql: `ALTER TABLE briefings ADD COLUMN candidates TEXT NOT NULL DEFAULT '[]'`,
   },
 ];

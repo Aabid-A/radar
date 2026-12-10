@@ -12,19 +12,21 @@
  *   corner roundness      --radius-pill (buttons)
  *   feel of motion        --ease, --duration-ui, --duration-enter, --duration-shimmer
  *   page width            --measure
- * Dark colours: edit the prefers-color-scheme block at the bottom.
+ * Dark colours: the second value in each light-dark() pair.
+ * Display options: [data-theme] sets color-scheme, [data-density] re-sets the
+ * spacing tokens at the bottom; both are set on <html> by the settings control.
  * Media query widths cannot use variables; they live in globals.css.
  */
 :root {
   color-scheme: light dark;
 
-  /* colour (light) */
-  --bg: #f6f7f4;
-  --ink: #151413;
-  --muted: #5c5b57;
-  --line: #c8c8c4;
-  --accent: #1d4f8c;
-  --focus: #1d4f8c;
+  /* colour: light-dark(light, dark) */
+  --bg: light-dark(#f6f7f4, #121311);
+  --ink: light-dark(#151413, #f1efe9);
+  --muted: light-dark(#5c5b57, #a9a8a1);
+  --line: light-dark(#c8c8c4, #3a3b37);
+  --accent: light-dark(#1d4f8c, #8fb6ec);
+  --focus: light-dark(#1d4f8c, #8fb6ec);
 
   /* fonts */
   --font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
@@ -55,6 +57,7 @@
   --s7: 48px;
   --s8: 64px;
   --measure: 72ch;
+  --item-pad: var(--s5);
   --rank-col: 2.5rem;
   --dot-size: 0.625rem;
   --skeleton-height: 7rem;
@@ -75,13 +78,16 @@
   --rise-distance: 8px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #121311;
-    --ink: #f1efe9;
-    --muted: #a9a8a1;
-    --line: #3a3b37;
-    --accent: #8fb6ec;
-    --focus: #8fb6ec;
-  }
+/* display options (see components/display-options.ts) */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-density="compact"] {
+  --item-pad: var(--s3);
+  --leading-body: 1.35;
 }

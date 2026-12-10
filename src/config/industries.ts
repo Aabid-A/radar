@@ -59,6 +59,8 @@ export const JUDGE_CONFIG = {
 export const RANK_CONFIG = {
   /** Items in one weekly briefing. */
   briefingSize: 10,
+  /** Items frozen with a briefing: the official top `briefingSize` plus the rest as candidates for readers' own weights. */
+  candidatePoolSize: 30,
   /** Combined score = sum of weight x score. Opportunity leads; difficulty and barriers count against. */
   weights: { opportunity: 3, commercial: 2, difficulty: -1, barriers: -1 },
   /** Added to the combined score for each net thumb (thumbs up minus thumbs down) an item has had from readers. 0 turns feedback off. */
@@ -81,6 +83,8 @@ export const WAITLIST_CONFIG = {
   /** New waitlist addresses accepted per window across the whole site; more are asked to try later. */
   maxJoinsPerWindow: 30,
   windowMs: 10 * 60 * 1000,
+  /** Join attempts per client per window. Attempts past this never count against the site-wide cap. */
+  maxAttemptsPerClient: 10,
 } as const;
 
 export const AUTH_CONFIG = {
@@ -94,4 +98,6 @@ export const AUTH_CONFIG = {
   loginBindCookie: "radar_login",
   /** Sign-in emails per address per link-lifetime window (fixed windows); more requests send nothing. */
   maxLinksPerEmail: 3,
+  /** Sign-in requests per client per link-lifetime window. Attempts past this never count against an address's cap. */
+  maxRequestsPerClient: 10,
 } as const;

@@ -3,9 +3,10 @@ import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Email } from "@/email/send";
 import { InvalidEmailError } from "./email-address";
+import { AUTH_CONFIG } from "@/config/industries";
 import { completeLogin, readerForSession, requestLogin } from "./auth";
 import { chooseIndustries } from "./industries";
-import { hashToken, isValidUnsubscribe, unsubscribeSignature } from "./tokens";
+import { authConfigured, hashToken, isValidUnsubscribe, unsubscribeSignature } from "./tokens";
 
 const secret = "test-secret-of-16-plus-chars";
 
@@ -30,6 +31,25 @@ describe("magic link sign-in", () => {
     expect((await readerForSession(deps, done!.sessionToken))?.id).toBe(done!.reader.id);
     expect(await completeLogin(deps, token)).toBeUndefined();
     expect(hashToken(token, secret)).not.toBe(token);
+  });
+
+  it("stops one client from using up an address's link cap", async () => {
+    const { deps, sent } = await setup();
+    for (let i = 0; i < AUTH_CONFIG.maxRequestsPerClient; i++) await requestLogin(deps, `other${i}@b.co`, "bot");
+    const before = sent.length;
+    for (let i = 0; i < 5; i++) expect(await requestLogin(deps, "victim@b.co", "bot")).toBeUndefined();
+    expect(sent.length).toBe(before);
+    expect(await requestLogin(deps, "victim@b.co", "reader")).toBeDefined();
+  });
+
+  it("ends the reader's older sessions on a new sign-in", async () => {
+    const { deps, tokenFrom } = await setup();
+    await requestLogin(deps, "a@b.co");
+    const first = await completeLogin(deps, tokenFrom());
+    await requestLogin(deps, "a@b.co");
+    const second = await completeLogin(deps, tokenFrom());
+    expect(await readerForSession(deps, first!.sessionToken)).toBeUndefined();
+    expect((await readerForSession(deps, second!.sessionToken))?.id).toBe(second!.reader.id);
   });
 
   it("rejects an expired link and a bad address", async () => {
@@ -110,5 +130,17 @@ describe("unsubscribe signature", () => {
     expect(isValidUnsubscribe("r1", sig, secret)).toBe(true);
     expect(isValidUnsubscribe("r2", sig, secret)).toBe(false);
     expect(isValidUnsubscribe("r1", "x", secret)).toBe(false);
+  });
+});
+
+describe("auth configuration", () => {
+  it("reports a missing or short AUTH_SECRET by name without printing it", () => {
+    const logs: string[] = [];
+    expect(authConfigured({}, (m) => logs.push(m))).toBe(false);
+    expect(authConfigured({ AUTH_SECRET: "short-secret" }, (m) => logs.push(m))).toBe(false);
+    expect(logs).toHaveLength(2);
+    expect(logs.every((m) => m.includes("AUTH_SECRET") && !m.includes("short-secret"))).toBe(true);
+    expect(authConfigured({ AUTH_SECRET: secret }, (m) => logs.push(m))).toBe(true);
+    expect(logs).toHaveLength(2);
   });
 });

@@ -64,7 +64,7 @@ a:focus-visible {
 
 .weeks a,
 .industries a,
-.industries span {
+.industries li > span {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap-target);
@@ -92,7 +92,7 @@ a:focus-visible {
   display: grid;
   grid-template-columns: var(--rank-col) 1fr;
   gap: var(--s4);
-  padding: var(--s5) 0;
+  padding: var(--item-pad) 0;
   border-bottom: var(--border-width) solid var(--line);
   animation: rise var(--duration-enter) var(--ease) both;
 }
@@ -366,6 +366,45 @@ fieldset {
   font: inherit;
 }
 
+.front li {
+  padding: var(--s5) 0;
+}
+
+.front h2 {
+  font-size: var(--text-title);
+  margin: var(--s2) 0;
+}
+
+.scoreline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: var(--s2) 0;
+  font-size: var(--text-small);
+}
+
+:root[data-authors="off"] .authors {
+  display: none;
+}
+
+.display-options {
+  margin: var(--s5) 0 0;
+  padding: var(--s3) 0;
+  border-top: var(--border-width) solid var(--line);
+  font-size: var(--text-small);
+}
+
+.display-options summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  cursor: pointer;
+  color: var(--accent);
+}
+
+.display-options summary:focus-visible,
+.display-options select:focus-visible,
+.display-options input:focus-visible,
 .view-controls select:focus-visible,
 .link-button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
@@ -385,4 +424,53 @@ fieldset {
 .link-button:hover {
   background: transparent;
   color: var(--accent);
+}
+
+.display-options fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  align-items: center;
+}
+
+.display-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: var(--tap-target);
+}
+
+.display-options select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: var(--border-width) solid var(--line);
+  padding: var(--s1) var(--s2);
+}
+
+.weights {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin: 0 0 var(--s6);
+}
+
+.weights .label {
+  margin: 0;
+  flex-basis: 100%;
+}
+
+.weights-panel {
+  flex-basis: 100%;
+  display: grid;
+  gap: var(--s2);
+}
+
+.weights-panel label {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) 1fr 2rem;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--tap-target);
 }

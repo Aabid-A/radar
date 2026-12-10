@@ -42,7 +42,7 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       const done = new Set((await db.query("SELECT id FROM schema_migrations")).map((r) => Number(r.id)));
       for (const m of MIGRATIONS) {
         if (done.has(m.id)) continue;
-        await db.run(m.sql);
+        for (const stmt of Array.isArray(m.sql) ? m.sql : [m.sql]) await db.run(stmt);
         await db.run("INSERT INTO schema_migrations (id) VALUES (?)", [m.id]);
       }
     },
@@ -190,10 +190,10 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return items;
     },
 
-    async publishBriefing(industry, week, items: RankedItem[]) {
+    async publishBriefing(industry, week, items: RankedItem[], candidates: RankedItem[] = []) {
       const added = await db.run(
-        "INSERT INTO briefings (industry, week, items, published_at) VALUES (?, ?, ?, ?) ON CONFLICT (industry, week) DO NOTHING",
-        [industry, week, JSON.stringify(items), now().toISOString()],
+        "INSERT INTO briefings (industry, week, items, candidates, published_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (industry, week) DO NOTHING",
+        [industry, week, JSON.stringify(items), JSON.stringify(candidates), now().toISOString()],
       );
       return added > 0;
     },
@@ -201,7 +201,9 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     async getBriefing(industry, week): Promise<Briefing | undefined> {
       const [r] = await db.query("SELECT * FROM briefings WHERE industry = ? AND week = ?", [industry, week]);
       if (!r) return undefined;
-      return { industry, week, items: JSON.parse(String(r.items)) as RankedItem[], publishedAt: String(r.published_at) };
+      return { industry, week, items: JSON.parse(String(r.items)) as RankedItem[],
+        candidates: JSON.parse(String(r.candidates ?? "[]")) as RankedItem[],
+        publishedAt: String(r.published_at) };
     },
 
     async listBriefingWeeks(industry) {
@@ -304,6 +306,10 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
 
     async deleteSession(tokenHash) {
       await db.run("DELETE FROM sessions WHERE token_hash = ?", [tokenHash]);
+    },
+
+    async deleteReaderSessions(readerId) {
+      await db.run("DELETE FROM sessions WHERE reader_id = ?", [readerId]);
     },
 
     async saveFeedback(owner, paperId, kind) {
