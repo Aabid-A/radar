@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { describeMix, MIX_AXES, sameMix, snapMix, weightShares, type Mix, type PresetPoint } from "@/rank/mix";
+import { MIX_AXES, nameMix, sameMix, snapMix, weightShares, type Mix, type PresetPoint } from "@/rank/mix";
 import type { MixMap } from "@/rank/mix-map";
 import type { Weights } from "@/rank/rank";
 
@@ -51,8 +51,7 @@ export function MixPad({
   const describedBy = useId();
   const points = presets.map((p) => p.mix);
   const shares = weightShares(weights);
-  const active = presets.find((p) => sameMix(p.mix, mix));
-  const name = active ? `${active.name} mix` : describeMix(shares);
+  const name = nameMix(mix, presets, weights);
 
   function at(e: PointerEvent<HTMLDivElement>): Mix {
     const r = mapRef.current!.getBoundingClientRect();
@@ -196,7 +195,7 @@ export function MixPad({
             <button
               key={p.id}
               type="button"
-              aria-pressed={active?.id === p.id}
+              aria-pressed={sameMix(p.mix, mix)}
               onClick={() => {
                 setMoved(true);
                 onCommit(p.mix);

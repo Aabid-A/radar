@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { openStoreFromEnv } from "@/store";
 import { react } from "./actions";
 import { feedbackOwner } from "./owner";
@@ -20,9 +19,6 @@ export default async function SavedPage() {
   }
   return (
     <main>
-      <p className="label">
-        <Link href="/">Radar</Link> / Saved
-      </p>
       <h1>Saved items</h1>
       {saved.length === 0 ? (
         <p className="lede">Nothing saved yet. Use Save on an item in a briefing.</p>

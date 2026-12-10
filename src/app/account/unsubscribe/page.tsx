@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { authSecret, isValidUnsubscribe } from "@/auth/tokens";
 import { unsubscribeReader } from "../actions";
 
@@ -9,9 +8,6 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
   const valid = isValidUnsubscribe(reader, sig, authSecret());
   return (
     <main>
-      <p className="label">
-        <Link href="/">Radar</Link> / Unsubscribe
-      </p>
       {done ? (
         <>
           <h1>You are unsubscribed</h1>

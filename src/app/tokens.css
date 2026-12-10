@@ -29,6 +29,7 @@
   --focus: light-dark(#1d4f8c, #8fb6ec);
   --surface: light-dark(#fbfbf9, #191a18);
   --quiet-hover: light-dark(#ebece7, #242522);
+  --backdrop: light-dark(rgb(21 20 19 / 0.32), rgb(0 0 0 / 0.6));
 
   /* the mix map: four shades for territories (neighbours differ), the one the point is in,
      and the four attributes as steps from ink to pale in the share bar */
@@ -82,7 +83,7 @@
   --tap-target: 44px;
   --link-offset: 3px;
   --page-wide: 76rem;
-  --side-col: 17rem;
+  --panel-width: 30rem;
   --map-max: 30rem;
   --map-label-max: 34%;
   --handle-size: 1.125rem;

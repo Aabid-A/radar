@@ -2,15 +2,9 @@ import Link from "next/link";
 import { INDUSTRY_LABELS } from "@/config/industries";
 import { frontPage, type FrontEntry } from "@/rank/front";
 import { openStoreFromEnv } from "@/store";
+import { formatWeek } from "@/app/briefing/format";
 
 export const dynamic = "force-dynamic";
-
-const HEADLINE = [
-  ["opportunity", "Opportunity"],
-  ["commercial", "Commercial"],
-  ["difficulty", "Difficulty"],
-  ["barriers", "Barriers"],
-] as const;
 
 export default async function Home() {
   const store = openStoreFromEnv();
@@ -23,44 +17,47 @@ export default async function Home() {
   }
   return (
     <main>
-      <p className="label">Radar</p>
-      <h1>A weekly research briefing for builders.</h1>
-      <p className="lede">Ten papers a week for each industry, with the reasons behind every score.</p>
-      <ul className="industries front">
-        {entries.map(({ industry, week, top }) => (
-          <li key={industry}>
-            {top ? (
-              <article>
-                <p className="label">
-                  {INDUSTRY_LABELS[industry]}, week of {week}
-                </p>
-                <h2>
-                  <Link href={`/briefing/${industry}/${week}`}>{top.paper.title}</Link>
-                </h2>
-                <p className="scoreline">
-                  {HEADLINE.map(([key, name]) => (
-                    <span key={key}>
-                      {name} {top.judged[key]} of 5
-                    </span>
-                  ))}
-                </p>
-                <p className="meta">{top.judged.opportunityReason}</p>
-                <p className="meta">
-                  <Link href={`/briefing/${industry}/${week}`}>Read the full briefing</Link>
-                </p>
-              </article>
-            ) : (
-              <span>{INDUSTRY_LABELS[industry]}: no briefing yet. The first one appears after the Monday run.</span>
-            )}
-          </li>
-        ))}
-      </ul>
-      <p>
-        <Link href="/waitlist">Join the waitlist</Link>
-      </p>
-      <p>
-        <Link href="/account">Sign in to choose your industries and get the Monday email</Link>
-      </p>
+      <section className="hero">
+        <h1>The research worth building on, every Monday.</h1>
+        <p className="lede">
+          Radar reads each week&apos;s new papers and picks the ten a small team could turn into a product, with the reasons for every
+          pick.
+        </p>
+        <p className="hero-actions">
+          <Link className="button button-primary" href="/account">
+            Get the Monday email
+          </Link>
+          <Link href="/waitlist">or join the waitlist</Link>
+        </p>
+      </section>
+
+      <section aria-labelledby="this-week">
+        <h2 id="this-week" className="label">
+          This week&apos;s top picks
+        </h2>
+        <ul className="sector-grid">
+          {entries.map((entry) => (
+            <li key={entry.industry} className="sector-card">
+              <p className="sector-name">{INDUSTRY_LABELS[entry.industry]}</p>
+              {entry.top ? (
+                <>
+                  <h3>
+                    <Link href={`/briefing/${entry.industry}/${entry.week}`} className="card-link">
+                      {entry.top.paper.title}
+                    </Link>
+                  </h3>
+                  <p className="meta">{entry.top.judged.opportunityReason}</p>
+                  <p className="sector-foot meta">
+                    Week of {formatWeek(entry.week)} · <span aria-hidden="true">See all ten →</span>
+                  </p>
+                </>
+              ) : (
+                <p className="meta">First briefing after the next Monday run.</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
     </main>
   );
 }
