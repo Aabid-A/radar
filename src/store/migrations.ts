@@ -166,4 +166,9 @@ export const MIGRATIONS: { id: number; sql: string }[] = [
       expires_at TEXT NOT NULL
     )`,
   },
+  {
+    id: 19,
+    // The next candidates frozen with a briefing (ADR 0004). Briefings published before this have none.
+    sql: `ALTER TABLE briefings ADD COLUMN candidates TEXT NOT NULL DEFAULT '[]'`,
+  },
 ];
