@@ -18,9 +18,11 @@ export const loginBinding = (token: string, secret: string): string => hashToken
  * Returns the browser binding for the link, or undefined when nothing was sent because
  * the address has already had `maxLinksPerEmail` links in this link-lifetime window (stops inbox flooding).
  */
-export async function requestLogin(deps: Deps & { send: EmailSender; baseUrl: string }, rawEmail: string): Promise<string | undefined> {
+export async function requestLogin(deps: Deps & { send: EmailSender; baseUrl: string }, rawEmail: string, client?: string): Promise<string | undefined> {
   const email = normalizeEmail(rawEmail);
   const now = deps.now?.() ?? new Date();
+  // A client past its own limit is turned away before it can use up any address's cap.
+  if (client && !(await underCap(deps.store, `login-client:${client}`, AUTH_CONFIG.maxRequestsPerClient, AUTH_CONFIG.loginLinkTtlMs, now))) return undefined;
   if (!(await underCap(deps.store, `login:${email}`, AUTH_CONFIG.maxLinksPerEmail, AUTH_CONFIG.loginLinkTtlMs, now))) return undefined;
   const token = newToken();
   await deps.store.saveLoginToken(hashToken(token, deps.secret), email, new Date(now.getTime() + AUTH_CONFIG.loginLinkTtlMs));

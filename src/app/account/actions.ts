@@ -9,6 +9,7 @@ import { authSecret, isValidUnsubscribe } from "@/auth/tokens";
 import { AUTH_CONFIG } from "@/config/industries";
 import { appUrl, resendSender } from "@/email/send";
 import { openStoreFromEnv } from "@/store";
+import { clientId } from "../client-id";
 import { currentReader } from "./session";
 
 export async function sendLink(formData: FormData): Promise<void> {
@@ -16,7 +17,7 @@ export async function sendLink(formData: FormData): Promise<void> {
   const store = openStoreFromEnv();
   try {
     await store.migrate();
-    const binding = await requestLogin({ store, secret: authSecret(), send: resendSender(), baseUrl: appUrl() }, email);
+    const binding = await requestLogin({ store, secret: authSecret(), send: resendSender(), baseUrl: appUrl() }, email, await clientId());
     if (binding) {
       (await cookies()).set(AUTH_CONFIG.loginBindCookie, binding, {
         httpOnly: true,

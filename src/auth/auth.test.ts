@@ -3,6 +3,7 @@ import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Email } from "@/email/send";
 import { InvalidEmailError } from "./email-address";
+import { AUTH_CONFIG } from "@/config/industries";
 import { completeLogin, readerForSession, requestLogin } from "./auth";
 import { chooseIndustries } from "./industries";
 import { authConfigured, hashToken, isValidUnsubscribe, unsubscribeSignature } from "./tokens";
@@ -30,6 +31,15 @@ describe("magic link sign-in", () => {
     expect((await readerForSession(deps, done!.sessionToken))?.id).toBe(done!.reader.id);
     expect(await completeLogin(deps, token)).toBeUndefined();
     expect(hashToken(token, secret)).not.toBe(token);
+  });
+
+  it("stops one client from using up an address's link cap", async () => {
+    const { deps, sent } = await setup();
+    for (let i = 0; i < AUTH_CONFIG.maxRequestsPerClient; i++) await requestLogin(deps, `other${i}@b.co`, "bot");
+    const before = sent.length;
+    for (let i = 0; i < 5; i++) expect(await requestLogin(deps, "victim@b.co", "bot")).toBeUndefined();
+    expect(sent.length).toBe(before);
+    expect(await requestLogin(deps, "victim@b.co", "reader")).toBeDefined();
   });
 
   it("ends the reader's older sessions on a new sign-in", async () => {
