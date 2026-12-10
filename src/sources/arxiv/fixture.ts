@@ -17,6 +17,6 @@ const entry = (id: string, title: string, cats: string[]) => `
 export const FEED = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <title>ArXiv Query</title>
-  ${entry("2412.00001", "Robots that\n   learn &lt;fast&gt;", ["cs.RO", "cs.AI"])}
-  ${entry("2412.00002", "Second paper", ["cs.AI"])}
+  ${entry("2412.00001", "Robots that\n   learn &lt;fast&gt;", ["cs.RO", "cs.SE"])}
+  ${entry("2412.00002", "Second paper", ["cs.SE"])}
 </feed>`;

@@ -35,6 +35,18 @@ function ownerColumn(owner: { anonId: string } | { readerId: string }): [string,
   return "anonId" in owner ? ["anon_id", owner.anonId] : ["reader_id", owner.readerId];
 }
 
+/**
+ * A filter on `p.categories` for papers in at least one of `categories` (none given: no filter).
+ * Categories are stored as JSON text, so '"cs.CR"' matches that category exactly.
+ */
+function inCategories(categories: readonly string[] | undefined): { sql: string; params: string[] } {
+  if (!categories) return { sql: "", params: [] };
+  return {
+    sql: ` AND (${categories.map(() => "p.categories LIKE ?").join(" OR ") || "FALSE"})`,
+    params: categories.map((c) => `%${JSON.stringify(c)}%`),
+  };
+}
+
 export function createStore(db: Db, now: () => Date = () => new Date()): Store {
   return {
     async migrate() {
@@ -79,13 +91,14 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return (await db.query("SELECT * FROM papers ORDER BY published_at DESC, id")).map(toPaper);
     },
 
-    async listPapersToEnrich(limit) {
+    async listPapersToEnrich(limit, categories) {
+      const only = inCategories(categories);
       const rows = await db.query(
         `SELECT p.* FROM papers p LEFT JOIN paper_enrichment e ON e.paper_id = p.id
-         WHERE e.paper_id IS NULL OR e.status = 'not_enriched'
+         WHERE (e.paper_id IS NULL OR e.status = 'not_enriched')${only.sql}
          ORDER BY e.attempts IS NOT NULL, e.last_attempt_at, p.published_at DESC, p.id
          LIMIT ?`,
-        [limit],
+        [...only.params, limit],
       );
       return rows.map(toPaper);
     },
@@ -150,12 +163,11 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     },
 
     async listPapersToJudge(limit, categories) {
-      // categories is stored as JSON text, so '"cs.CR"' matches that category exactly.
-      const inCategories = categories ? ` AND (${categories.map(() => "p.categories LIKE ?").join(" OR ") || "FALSE"})` : "";
+      const only = inCategories(categories);
       const rows = await db.query(
         `SELECT p.* FROM papers p LEFT JOIN paper_scores s ON s.paper_id = p.id
-         WHERE s.paper_id IS NULL${inCategories} ORDER BY p.published_at DESC, p.id LIMIT ?`,
-        [...(categories ?? []).map((c) => `%${JSON.stringify(c)}%`), limit],
+         WHERE s.paper_id IS NULL${only.sql} ORDER BY p.published_at DESC, p.id LIMIT ?`,
+        [...only.params, limit],
       );
       return rows.map(toPaper);
     },

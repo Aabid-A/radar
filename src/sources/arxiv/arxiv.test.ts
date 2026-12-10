@@ -29,7 +29,7 @@ describe("parseAtomFeed", () => {
       title: "Robots that learn <fast>",
       authors: ["Ada Lovelace", "Alan Turing"],
       abstract: "An abstract & more on two lines.",
-      categories: ["cs.RO", "cs.AI"],
+      categories: ["cs.RO", "cs.SE"],
       publishedAt: "2026-12-04T09:00:00Z",
       updatedAt: "2026-12-05T10:00:00Z",
       absUrl: "https://arxiv.org/abs/2412.00001",
