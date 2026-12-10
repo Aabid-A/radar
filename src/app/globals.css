@@ -698,6 +698,7 @@ main.wide {
   align-items: start;
   gap: 0 var(--s4);
   margin-top: var(--s3);
+  container-type: inline-size;
 }
 
 /* "Why?" spans the whole footer so its reasons open full width; the reactions sit over its top right */
@@ -715,6 +716,7 @@ main.wide {
 }
 
 .item-foot .reactions button {
+  white-space: nowrap;
   min-height: var(--tap-target);
   border-color: transparent;
   border-radius: var(--radius-pill);
@@ -729,6 +731,15 @@ main.wide {
 .item-foot .reactions button[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+/* too narrow for "Why?" and the reactions side by side: the reactions take their own row below */
+@container (max-width: 17rem) {
+  .item-foot .reactions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: end;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
