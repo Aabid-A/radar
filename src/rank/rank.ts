@@ -41,9 +41,17 @@ export function tieOrder(a: Item, b: Item): number {
   );
 }
 
+/** Scores closer than this are a tie: weights from the mix pad carry floating-point noise. */
+const TIE = 1e-9;
+
+/** Negative puts `a` first: the higher score, or on a tie the tie order. */
+export function byScore(a: Item & { combined: number }, b: Item & { combined: number }): number {
+  return Math.abs(a.combined - b.combined) < TIE ? tieOrder(a, b) : b.combined - a.combined;
+}
+
 function sortAndNumber(scored: (Item & { combined: number })[], size: number): RankedItem[] {
   return scored
-    .sort((a, b) => b.combined - a.combined || tieOrder(a, b))
+    .sort(byScore)
     .slice(0, Math.max(0, size))
     .map((i, n) => ({ ...i, rank: n + 1 }));
 }

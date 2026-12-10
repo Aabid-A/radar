@@ -88,6 +88,15 @@ describe("mix map", () => {
     }
   });
 
+  it("treats scores equal but for rounding noise as a tie", () => {
+    // 0.1 + 0.2 is not exactly 0.3: without a tolerance, rounding would pick the winner
+    const w = { opportunity: 0.1 + 0.2, commercial: 0.3, difficulty: 0, barriers: 0 };
+    const twins = [item("a", 2, 1, 3, 3), item("b", 1, 2, 3, 3, 5)];
+    expect(leaderFor(twins, w).paper.id).toBe("b");
+    expect(leaderFor([...twins].reverse(), w).paper.id).toBe("b");
+    expect(rerank(twins, w, 2).map((i) => i.paper.id)).toEqual(["b", "a"]);
+  });
+
   it("is empty for an empty briefing", () => {
     expect(buildMixMap([], weightsAt)).toEqual({ runs: [], borders: "", territories: [], tones: {} });
   });

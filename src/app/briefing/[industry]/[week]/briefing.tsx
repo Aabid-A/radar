@@ -64,7 +64,7 @@ export function Briefing({
   const params = useSearchParams();
   const storedMix = useStored(MIX_KEY);
   const storedView = useStored(VIEW_KEY);
-  const presets = presetPoints(defaults);
+  const presets = useMemo(() => presetPoints(defaults), [defaults]);
   const officialPoint = presets[0]!.mix;
 
   const urlMix = parseMix(params.get("mix"));
@@ -76,15 +76,15 @@ export function Briefing({
 
   const pool = useMemo(() => [...official, ...candidates], [official, candidates]);
   // The weights at any point, exactly as the list uses them, so map and list always agree.
-  const weightsFor = useCallback((m: Mix) => (sameMix(m, officialPoint) ? defaults : mixToWeights(m, defaults)), [officialPoint.x, officialPoint.y, defaults]); // eslint-disable-line react-hooks/exhaustive-deps
+  const weightsFor = useCallback((m: Mix) => (sameMix(m, officialPoint) ? defaults : mixToWeights(m, defaults)), [officialPoint, defaults]);
   // The map depends only on the frozen papers, so it is worked out once per briefing.
   const map = useMemo(() => buildMixMap(pool, weightsFor), [pool, weightsFor]);
   const isOfficial = sameMix(mix, officialPoint);
   const weights = weightsFor(mix);
   const ranked = isOfficial ? official : rerank(pool, weights, official.length);
-  // The territory under the point. At the official point the published list can differ
-  // from it (reader thumbs count there); the caption names the list's own first paper.
-  const leaderId = pool.length > 0 ? leaderFor(pool, weights).paper.id : undefined;
+  // The highlighted territory is the list's first paper. At the official point that is the
+  // published #1, which reader thumbs can lift above the weights-only leader.
+  const leaderId = isOfficial ? official[0]?.paper.id : pool.length > 0 ? leaderFor(pool, weights).paper.id : undefined;
   const officialRank = new Map(official.map((i) => [i.paper.id, i.rank]));
   const shown = applyView(ranked, view);
   const hidden = ranked.length - shown.length;

@@ -38,6 +38,8 @@
   --map-tone-3: light-dark(#cdcec6, #3a3b37);
   --map-here: light-dark(#d5e1f0, #1d3049);
   --map-line: light-dark(#76756f, #8a8983);
+  /* territory names: at least 4.5:1 on every map tone */
+  --map-label: light-dark(#52514d, #a9a8a1);
   --mix-opportunity: var(--ink);
   --mix-commercial: light-dark(#5c5b57, #b5b4ad);
   --mix-ease: light-dark(#9a9992, #75746e);

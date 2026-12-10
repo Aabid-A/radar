@@ -611,7 +611,7 @@ main.wide {
   font-size: var(--text-label);
   line-height: var(--leading-heading);
   text-align: center;
-  color: var(--muted);
+  color: var(--map-label);
   pointer-events: none;
   display: -webkit-box;
   -webkit-box-orient: vertical;

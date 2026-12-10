@@ -5,7 +5,7 @@
  */
 import type { Item } from "@/store/types";
 import type { Mix } from "./mix";
-import { combinedScore, tieOrder, type Weights } from "./rank";
+import { combinedScore, byScore, type Weights } from "./rank";
 
 /** One horizontal run of fill cells that share a leader. */
 export type Run = { id: string; x: number; y: number; w: number; h: number };
@@ -28,17 +28,12 @@ type Pool = readonly Item[];
 
 /** The item that ranks first for these weights. */
 export function leaderFor(pool: Pool, w: Weights): Item {
-  let best = pool[0]!;
-  let top = combinedScore(best.judged, w);
+  let best = { ...pool[0]!, combined: combinedScore(pool[0]!.judged, w) };
   for (let i = 1; i < pool.length; i++) {
-    const it = pool[i]!;
-    const s = combinedScore(it.judged, w);
-    if (s > top || (s === top && tieOrder(it, best) < 0)) {
-      best = it;
-      top = s;
-    }
+    const it = { ...pool[i]!, combined: combinedScore(pool[i]!.judged, w) };
+    if (byScore(it, best) < 0) best = it;
   }
-  return best;
+  return pool.find((p) => p.paper.id === best.paper.id)!;
 }
 
 /**
