@@ -4,8 +4,8 @@ import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Item } from "@/store/types";
 import { mixToWeights, presetPoints, sameMix, type Mix } from "./mix";
-import { rankItems, rerank } from "./rank";
-import { parseSince, sinceDate, topList } from "./top";
+import { boostRanked, combinedScore, rankItems, rerank } from "./rank";
+import { parseSince, reachable, sinceDate, topList } from "./top";
 import { applyView } from "./view";
 
 const item = (id: string, o: number, c: number, d: number, b: number): Item => ({
@@ -85,6 +85,43 @@ describe("topList for a reader's mix and limits", () => {
     const mix = { x: 3, y: 1 };
     const mixed = topList(many, RANK_CONFIG.weights, feedback, { mix, view });
     expect(ids(rerank(applyView([...mixed.items, ...mixed.candidates], view), weightsAt(mix)))).toEqual(ids(rerank(within, weightsAt(mix))));
+  });
+});
+
+describe("topList with a personal boost (ADR 0006)", () => {
+  it("needs a boost only for reachable papers: the lists come out the same", () => {
+    let seed = 5;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const lv = () => 1 + Math.floor(rand() * 5);
+    const papers: Item[] = Array.from({ length: 2000 }, (_, n) => ({ ...item(`q${n}`, lv(), lv(), lv(), lv()), citationCount: rand() < 0.5 ? null : Math.floor(rand() * 50) }));
+    const feedback = new Map<string, number>([["q1", 2], ["q2", -1]]);
+    // worst case: the strongest papers lose the most and the weaker ones gain the most
+    const w = RANK_CONFIG.personalWeight;
+    const full = new Map(papers.map((i) => [i.paper.id, combinedScore(i.judged) >= 14 ? -w : w * (0.9 + rand() * 0.1)]));
+    for (const view of [undefined, { maxDifficulty: 2, maxBarriers: 3 }, { maxDifficulty: 1, maxBarriers: 1 }]) {
+      const near = reachable(papers, feedback, view);
+      expect(near.size).toBeLessThan(papers.length);
+      const some = new Map([...full].filter(([id]) => near.has(id)));
+      const a = topList(papers, RANK_CONFIG.weights, feedback, { view, boost: full });
+      const b = topList(papers, RANK_CONFIG.weights, feedback, { view, boost: some });
+      const firstTen = (t: typeof a) => applyView([...t.items, ...t.candidates], view ?? { maxDifficulty: 5, maxBarriers: 5 }).slice(0, 10).map((i) => i.paper.id);
+      expect(b.items.map((i) => i.paper.id)).toEqual(a.items.map((i) => i.paper.id));
+      expect(firstTen(b)).toEqual(firstTen(a));
+    }
+  });
+
+  it("ranks by the boost on top of the official score, and keeps the pool exact for limits", () => {
+    const feedback = new Map<string, number>();
+    const plain = topList(all, RANK_CONFIG.weights, feedback);
+    const low = all.find((i) => i.judged.opportunity === 3 && i.judged.difficulty === 3)!;
+    const boost = new Map([[low.paper.id, 100]]);
+    const mine = topList(all, RANK_CONFIG.weights, feedback, { boost });
+    expect(mine.items[0]?.paper.id).toBe(low.paper.id);
+    expect(mine.items.slice(1).map((i) => i.paper.id)).toEqual(plain.items.slice(0, 9).map((i) => i.paper.id));
+    const view = { maxDifficulty: 2, maxBarriers: 5 };
+    const limited = topList(all, RANK_CONFIG.weights, feedback, { boost, view });
+    const expected = boostRanked(rankItems(applyView(all, view), all.length, feedback), boost, 10).map((i) => i.paper.id);
+    expect(applyView([...limited.items, ...limited.candidates], view).slice(0, 10).map((i) => i.paper.id)).toEqual(expected);
   });
 });
 

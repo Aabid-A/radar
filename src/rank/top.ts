@@ -1,7 +1,7 @@
 import { RANK_CONFIG } from "@/config/industries";
 import type { Item, RankedItem } from "@/store/types";
 import { mixToWeights, presetPoints, sameMix, type Mix } from "./mix";
-import { rankItems, rerank, type Weights } from "./rank";
+import { boostRanked, rankItems, rerank, type Weights } from "./rank";
 import { applyView, DEFAULT_VIEW, type View } from "./view";
 
 /** How far back a top list looks. */
@@ -20,6 +20,35 @@ export function sinceDate(since: Since, now: Date = new Date()): string | undefi
   return days === undefined ? undefined : new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+/**
+ * Ids of the papers a personal boost of at most `weight` either way could bring into the lists
+ * topList ranks with it: the candidate pool (its top `candidatePoolSize`) and, with limits, the
+ * top `size` within them. A paper more than 2 x `weight` below the last place of a list can't
+ * reach it, so only these need a boost, which keeps the word-overlap work small (ADR 0006).
+ */
+export function reachable(
+  items: Item[],
+  feedback: ReadonlyMap<string, number>,
+  view: View = DEFAULT_VIEW,
+  weight: number = RANK_CONFIG.personalWeight,
+  size: number = RANK_CONFIG.briefingSize,
+): Set<string> {
+  const out = new Set<string>();
+  const add = (list: Item[], k: number) => {
+    const ranked = rankItems(list, list.length, feedback);
+    const last = ranked[Math.min(k, ranked.length) - 1];
+    if (!last) return;
+    for (const r of ranked) {
+      if (r.combined < last.combined - 2 * weight) break;
+      out.add(r.paper.id);
+    }
+  };
+  add(items, Math.max(RANK_CONFIG.candidatePoolSize, size));
+  const within = applyView(items, view);
+  if (within.length < items.length) add(within, size);
+  return out;
+}
+
 /** Points across the mix pad whose top papers join the candidates: a GRID x GRID lattice, corners included. */
 const GRID = 5;
 
@@ -35,20 +64,24 @@ export function topList(
   items: Item[],
   defaults: Weights,
   feedback: ReadonlyMap<string, number>,
-  reader: { mix?: Mix | null; view?: View } = {},
+  reader: { mix?: Mix | null; view?: View; boost?: ReadonlyMap<string, number> } = {},
   size: number = RANK_CONFIG.briefingSize,
 ): { items: RankedItem[]; candidates: RankedItem[] } {
   const byId = new Map(items.map((i) => [i.paper.id, i]));
-  const official = rankItems(items, size, feedback);
+  // The official order, or the reader's personal one (ADR 0006) when they have rated papers.
+  const boost = reader.boost;
+  const rank = (list: Item[], n: number) =>
+    boost && boost.size > 0 ? boostRanked(rankItems(list, list.length, feedback), boost, n) : rankItems(list, n, feedback);
+  const official = rank(items, size);
   const chosen = new Set(official.map((i) => i.paper.id));
   const extra = new Map<string, Item>();
   const consider = (list: RankedItem[]) => {
     for (const r of list) if (!chosen.has(r.paper.id)) extra.set(r.paper.id, byId.get(r.paper.id)!);
   };
-  consider(rankItems(items, RANK_CONFIG.candidatePoolSize, feedback));
+  consider(rank(items, RANK_CONFIG.candidatePoolSize));
   const view = reader.view ?? DEFAULT_VIEW;
   const within = applyView(items, view);
-  if (within.length < items.length) consider(rankItems(within, size, feedback));
+  if (within.length < items.length) consider(rank(within, size));
   const mix = reader.mix;
   if (mix && !sameMix(mix, presetPoints(defaults)[0]!.mix)) consider(rerank(within, mixToWeights(mix, defaults), size));
   for (let gy = 0; gy < GRID; gy++) {
@@ -56,6 +89,6 @@ export function topList(
       consider(rerank(items, mixToWeights({ x: (gx * 100) / (GRID - 1), y: (gy * 100) / (GRID - 1) }, defaults), size));
     }
   }
-  const candidates = rankItems([...extra.values()], extra.size, feedback).map((i) => ({ ...i, rank: i.rank + official.length }));
+  const candidates = rank([...extra.values()], extra.size).map((i) => ({ ...i, rank: i.rank + official.length }));
   return { items: official, candidates };
 }

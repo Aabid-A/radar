@@ -1,7 +1,8 @@
 import { INDUSTRY_LABELS, RANK_CONFIG, type Industry } from "@/config/industries";
 import { listNames, retiredChoices } from "@/auth/industries";
 import { unsubscribeSignature } from "@/auth/tokens";
-import { isIndustry } from "@/rank/rank";
+import { boostRanked, isIndustry } from "@/rank/rank";
+import { hasTaste, personalBoost, type Taste } from "@/rank/similar";
 import type { Briefing, Reader, Store } from "@/store/types";
 import type { Email, EmailSender } from "./send";
 
@@ -18,7 +19,7 @@ export const unsubscribeLink = (baseUrl: string, readerId: string, secret: strin
 export function buildMondayEmail(
   reader: Pick<Reader, "email">,
   briefings: Briefing[],
-  opts: { baseUrl: string; unsubscribeUrl: string; week: string; retired?: readonly string[] },
+  opts: { baseUrl: string; unsubscribeUrl: string; week: string; retired?: readonly string[]; ratings?: number },
 ): Email {
   const retired = opts.retired ?? [];
   const noticeOnly = briefings.length === 0;
@@ -32,6 +33,11 @@ export function buildMondayEmail(
     html.push(
       `<p>Radar no longer covers ${esc(names)}, so ${retired.length > 1 ? "they are" : "it is"} no longer in your Monday email. <a href="${esc(account)}">Pick other industries</a>.</p>`,
     );
+  }
+  if (!noticeOnly && opts.ratings) {
+    const note = `Ranked for you, using the ${opts.ratings === 1 ? "paper" : `${opts.ratings} papers`} you rated. Papers like the ones you liked move up.`;
+    text.push(note, "");
+    html.push(`<p>${esc(note)}</p>`);
   }
   for (const b of briefings) {
     const label = INDUSTRY_LABELS[b.industry as Industry] ?? b.industry;
@@ -55,6 +61,16 @@ export function buildMondayEmail(
   };
 }
 
+/**
+ * A briefing ranked for one reader (ADR 0006): its frozen items and candidates, re-ranked with
+ * the reader's personal boost. With no ratings it is the briefing as published.
+ */
+export function personalBriefing(b: Briefing, taste: Taste): Briefing {
+  if (!hasTaste(taste)) return b;
+  const pool = [...b.items, ...b.candidates];
+  return { ...b, items: boostRanked(pool, personalBoost(pool.map((i) => i.paper), taste), b.items.length) };
+}
+
 /** Send this week's email to every reader who is due one. A failed send is reported and retried by the next run. */
 export async function sendMondayEmails(
   deps: { store: Store; send: EmailSender; baseUrl: string; secret: string },
@@ -65,10 +81,11 @@ export async function sendMondayEmails(
   for (const reader of await deps.store.listReadersToEmail(week)) {
     const current = reader.industries.filter(isIndustry);
     const retired = retiredChoices(reader.industries);
+    const taste = await deps.store.listTaste({ readerId: reader.id });
     const briefings: Briefing[] = [];
     for (const industry of current) {
       const b = await deps.store.getBriefing(industry, week);
-      if (b) briefings.push(b);
+      if (b) briefings.push(personalBriefing(b, taste));
     }
     // Nothing to send this week, unless every industry they chose is gone: then they get the notice alone.
     if (briefings.length === 0 && (retired.length === 0 || current.length > 0)) {
@@ -76,7 +93,7 @@ export async function sendMondayEmails(
       continue;
     }
     try {
-      await deps.send(buildMondayEmail(reader, briefings, { baseUrl: deps.baseUrl, week, retired, unsubscribeUrl: unsubscribeLink(deps.baseUrl, reader.id, deps.secret) }));
+      await deps.send(buildMondayEmail(reader, briefings, { baseUrl: deps.baseUrl, week, retired, ratings: taste.liked.length + taste.disliked.length, unsubscribeUrl: unsubscribeLink(deps.baseUrl, reader.id, deps.secret) }));
       await deps.store.markEmailed(reader.id, week);
       // Told once: remove the dropped industries, so the notice doesn't repeat. The email is
       // already sent, so a failure here is only logged; the notice then repeats next week.

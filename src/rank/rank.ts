@@ -69,6 +69,17 @@ export function rankItems(
   );
 }
 
+/**
+ * Re-rank already ranked items with a reader's personal boost (paper id -> points, see
+ * similar.ts) added to each combined score. With no boost the order is unchanged.
+ */
+export function boostRanked(items: RankedItem[], boost: ReadonlyMap<string, number>, size: number = RANK_CONFIG.briefingSize): RankedItem[] {
+  return sortAndNumber(
+    items.map((i) => ({ ...i, combined: i.combined + (boost.get(i.paper.id) ?? 0) })),
+    size,
+  );
+}
+
 /** A reader's own top `size` from a briefing's frozen items, by their weights. Thumbs don't count here. */
 export function rerank(pool: Item[], weights: Weights, size: number = RANK_CONFIG.briefingSize): RankedItem[] {
   return sortAndNumber(

@@ -50,3 +50,22 @@ describe("store", () => {
     expect(numbered("INSERT INTO t VALUES (?, ?)")).toBe("INSERT INTO t VALUES ($1, $2)");
   });
 });
+
+describe("listTaste", () => {
+  it("counts each paper once, and a thumbs-down beats a save", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+    await store.savePapers([p("a"), p("b"), p("c")]);
+    const owner = { anonId: "anon-1" };
+    await store.saveFeedback(owner, "a", "save");
+    await store.saveFeedback(owner, "a", "thumbs_down");
+    await store.saveFeedback(owner, "b", "save");
+    await store.saveFeedback(owner, "b", "thumbs_up");
+    await store.saveFeedback({ anonId: "someone-else" }, "c", "thumbs_up");
+    const taste = await store.listTaste(owner);
+    expect(taste.liked.map((x) => x.id)).toEqual(["b"]);
+    expect(taste.disliked.map((x) => x.id)).toEqual(["a"]);
+  });
+});
