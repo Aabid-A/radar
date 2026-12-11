@@ -26,10 +26,21 @@ describe("parseQuery", () => {
     expect(matchScore({ title: "Newton's method", abstract: "a new approach" }, ok("news"))).toBe(0);
   });
 
+  it("finds the singular of short plurals as a whole word", () => {
+    expect(matchScore({ title: "Evaluating LLM agents", abstract: "" }, ok("llms"))).toBeGreaterThan(0);
+    expect(matchScore({ title: "Cheap LLMs", abstract: "" }, ok("llms"))).toBeGreaterThan(0);
+    expect(matchScore({ title: "Rate limits in public API gateways", abstract: "" }, ok("apis"))).toBeGreaterThan(0);
+    expect(matchScore({ title: "Shared GPU inference servers", abstract: "" }, ok("gpus"))).toBeGreaterThan(0);
+    expect(matchScore({ title: "Apiary data", abstract: "" }, ok("apis"))).toBe(0);
+    expect(matchScore({ title: "A new lens", abstract: "" }, ok("lens"))).toBeGreaterThan(0);
+    expect(matchScore({ title: "Length limits", abstract: "" }, ok("lens"))).toBe(0);
+  });
+
   it("ignores accents and keeps short words with digits", () => {
     expect(ok("Café naïve über").words).toEqual(["cafe", "naive", "uber"]);
     expect(matchScore({ title: "Caffeine and Bernoulli", abstract: "" }, ok("café über"))).toBe(0);
     expect(matchScore({ title: "Naive Bayes for spam", abstract: "" }, ok("naïve bayes"))).toBeGreaterThan(0);
+    expect(ok("ﬁne-tuning").words).toEqual(["fine", "tuning"]);
     expect(ok("5g networks").words).toEqual(["5g", "network"]);
     expect(ok("gpt-4 agents")).toMatchObject({ words: ["gpt", "agent"], ignored: ["4"] });
   });

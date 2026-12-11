@@ -15,15 +15,30 @@ export const MAX_RESULTS = 50;
 /** English filler a query can't be about. Kept short: a search for "data" or "model" should work. */
 const FILLER = new Set("a an and are as at be by for from in into is it of on or the to with about how what".split(" "));
 
-/** Lowercase words, accents removed ("café" is "cafe", "naïve" is "naive"). */
+/** Lowercase words, accents and ligatures undone ("café" is "cafe", "ﬁne" is "fine"). */
 const words = (text: string): string[] =>
-  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
 /** A word worth searching for: 3+ letters, or 2+ with a digit ("5g", "3d"). */
 const searchable = (w: string): boolean => !FILLER.has(w) && (w.length >= MIN_WORD_LETTERS || (w.length >= 2 && /\d/.test(w)));
 
-/** "passkeys" finds "passkey" too. Only where the rest is 4+ letters, so "news" doesn't become "new". */
-const stem = (w: string): string => (w.length >= 5 && w.endsWith("s") && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w);
+const pluralS = (w: string): boolean => w.endsWith("s") && !/(ss|us|is)$/.test(w);
+
+/** "passkeys" finds "passkey" too. Only where the rest is 4+ letters: shorter ones are in `shortPlural`. */
+const stem = (w: string): string => (w.length >= 5 && pluralS(w) ? w.slice(0, -1) : w);
+
+/** Four-letter words ending in s that aren't plurals. */
+const NOT_PLURAL = new Set("news lens mars this does goes axis iris bias plus".split(" "));
+
+/**
+ * A plural of a three-letter word ("llms", "apis", "gpus"). Its singular matches only as a whole word,
+ * so "llms" finds "LLM" without "news" finding "Newton".
+ */
+const shortPlural = (w: string): boolean => w.length === 4 && /[^s]s$/.test(w) && !NOT_PLURAL.has(w);
+
+/** Whether a word of the paper matches a query word. */
+const hits = (paperWord: string, w: string): boolean =>
+  paperWord.startsWith(w) || (shortPlural(w) && paperWord === w.slice(0, -1));
 
 /** `ignored`: words typed but not searched for (filler or too short), so the page can say so. */
 export type Query = { kind: "empty" } | { kind: "short"; ignored: string[] } | { kind: "ok"; words: string[]; phrase: string; ignored: string[] };
@@ -47,8 +62,8 @@ export function matchScore(paper: Pick<Paper, "title" | "abstract">, query: Extr
   const abstract = words(paper.abstract);
   let score = 0;
   for (const w of query.words) {
-    if (title.some((t) => t.startsWith(w))) score += 2;
-    else if (abstract.some((t) => t.startsWith(w))) score += 1;
+    if (title.some((t) => hits(t, w))) score += 2;
+    else if (abstract.some((t) => hits(t, w))) score += 1;
     else return 0;
   }
   const text = ` ${[...title, ...abstract].join(" ")} `;
