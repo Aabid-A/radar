@@ -4,8 +4,8 @@ import type { ReadingPath } from "@/learn/types";
 import type { Citations } from "@/sources/openalex/client";
 
 /**
- * The judge's four scores (1-5), each with a reason. Kept here so the store needn't import the judge.
- * src/judge/judge.ts still declares the same type; see the follow-up issue to make it import this one.
+ * The judge's four scores (1-5), each with a reason. Declared here so the store needn't import the
+ * judge; src/judge/judge.ts re-exports it.
  */
 export type Judged = {
   opportunity: number;
