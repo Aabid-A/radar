@@ -1,0 +1,93 @@
+/**
+ * Search across every stored, judged paper. A paper matches when each query word starts one of the
+ * words of its title or abstract ("passkey" finds "passkeys", "eval" finds "evaluation"). Results are
+ * ordered by how well they match, then by the reader's ranking (scores, thumbs and personal boost).
+ */
+import { INDUSTRIES, type Industry } from "@/config/industries";
+import type { Paper } from "@/sources/arxiv/types";
+import type { RankedItem } from "@/store/types";
+
+/** A query needs a word of at least this many letters. */
+export const MIN_WORD_LETTERS = 3;
+/** Most results shown. */
+export const MAX_RESULTS = 50;
+
+/** English filler a query can't be about. Kept short: a search for "data" or "model" should work. */
+const FILLER = new Set("a an and are as at be by for from in into is it of on or the to with about how what".split(" "));
+
+/** Lowercase words, accents and ligatures undone ("café" is "cafe", "ﬁne" is "fine"). */
+const words = (text: string): string[] =>
+  text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
+
+/** A word worth searching for: 3+ letters, or 2+ with a digit ("5g", "3d"). */
+const searchable = (w: string): boolean => !FILLER.has(w) && (w.length >= MIN_WORD_LETTERS || (w.length >= 2 && /\d/.test(w)));
+
+const pluralS = (w: string): boolean => w.endsWith("s") && !/(ss|us|is)$/.test(w);
+
+/** "passkeys" finds "passkey" too. Only where the rest is 4+ letters: shorter ones are in `shortPlural`. */
+const stem = (w: string): string => (w.length >= 5 && pluralS(w) ? w.slice(0, -1) : w);
+
+/** Four-letter words ending in s that aren't plurals. */
+const NOT_PLURAL = new Set("news lens mars this does goes axis iris bias plus".split(" "));
+
+/**
+ * A plural of a three-letter word ("llms", "apis", "gpus"). Its singular matches only as a whole word,
+ * so "llms" finds "LLM" without "news" finding "Newton".
+ */
+const shortPlural = (w: string): boolean => w.length === 4 && /[^s]s$/.test(w) && !NOT_PLURAL.has(w);
+
+/** Whether a word of the paper matches a query word. */
+const hits = (paperWord: string, w: string): boolean =>
+  paperWord.startsWith(w) || (shortPlural(w) && paperWord === w.slice(0, -1));
+
+/** `ignored`: words typed but not searched for (filler or too short), so the page can say so. */
+export type Query = { kind: "empty" } | { kind: "short"; ignored: string[] } | { kind: "ok"; words: string[]; phrase: string; ignored: string[] };
+
+/** Reads what was typed: nothing, too little to search on, or the words to look for. */
+export function parseQuery(q: string | null | undefined): Query {
+  const all = words(q ?? "");
+  if (all.length === 0) return { kind: "empty" };
+  const kept = [...new Set(all.filter(searchable))];
+  const ignored = [...new Set(all.filter((w) => !searchable(w) && !FILLER.has(w)))];
+  if (kept.length === 0) return { kind: "short", ignored };
+  return { kind: "ok", words: [...new Set(kept.map(stem))], phrase: all.join(" "), ignored };
+}
+
+/**
+ * How well a paper matches: 2 points per query word in the title, 1 per word only in the abstract,
+ * and 1 more when the whole query appears as typed. 0 when any word is missing.
+ */
+export function matchScore(paper: Pick<Paper, "title" | "abstract">, query: Extract<Query, { kind: "ok" }>): number {
+  const title = words(paper.title);
+  const abstract = words(paper.abstract);
+  let score = 0;
+  for (const w of query.words) {
+    if (title.some((t) => hits(t, w))) score += 2;
+    else if (abstract.some((t) => hits(t, w))) score += 1;
+    else return 0;
+  }
+  const text = ` ${[...title, ...abstract].join(" ")} `;
+  if (query.words.length > 1 && text.includes(` ${query.phrase} `)) score += 1;
+  return score;
+}
+
+/**
+ * The matching items, best match first; among equal matches, in the order of `ranked` (the reader's
+ * ranking of every item). Returns at most `limit` and how many matched in all.
+ */
+export function search(
+  ranked: readonly RankedItem[],
+  query: Extract<Query, { kind: "ok" }>,
+  limit: number = MAX_RESULTS,
+): { results: RankedItem[]; total: number } {
+  const matched = ranked
+    .map((item, order) => ({ item, order, score: matchScore(item.paper, query) }))
+    .filter((m) => m.score > 0)
+    .sort((a, b) => b.score - a.score || a.order - b.order);
+  return { results: matched.slice(0, limit).map((m) => m.item), total: matched.length };
+}
+
+/** The industries a paper belongs to, by its categories. */
+export function industriesOf(categories: readonly string[]): Industry[] {
+  return (Object.keys(INDUSTRIES) as Industry[]).filter((i) => (INDUSTRIES[i] as readonly string[]).some((c) => categories.includes(c)));
+}
