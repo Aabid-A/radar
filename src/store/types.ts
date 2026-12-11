@@ -26,15 +26,25 @@ export type Enrichment = {
   attempts: number;
 };
 
-/** A paper as it appears in a briefing: the paper plus its scores, reasons and enrichment. */
+/**
+ * A paper as it appears in a briefing: the paper plus its scores, reasons and enrichment. `judgedAt` (ISO
+ * time) comes with items read from the store; briefings published before it was added don't have it.
+ */
 export type Item = {
   paper: Paper;
   judged: Judged;
   citationCount: number | null;
   repos: LinkedRepo[];
+  judgedAt?: string;
 };
 
 export type RankedItem = Item & { rank: number; combined: number };
+
+/**
+ * One owner's views of one industry's top list (see src/rank/visits.ts). `seenBefore` is when the visit
+ * before the current one last viewed the list (null during a first visit); `lastSeen` is the latest view.
+ */
+export type Visit = { seenBefore: string | null; lastSeen: string };
 
 /** `items` is the official top 10. `candidates` are the next ranked items (empty for older briefings), kept so a reader's own weights can pick from them. */
 export type Briefing = { industry: string; week: string; items: RankedItem[]; candidates: RankedItem[]; publishedAt: string };
@@ -65,7 +75,7 @@ export type Store = {
   /** Unjudged papers, newest first; with `categories`, only papers in at least one of them. */
   listPapersToJudge(limit: number, categories?: readonly string[]): Promise<Paper[]>;
   /** Judged papers, newest first; optionally only those in `categories` or published on or after `since` (ISO date). */
-  listItems(filter?: { categories?: readonly string[]; since?: string }): Promise<Item[]>;
+  listItems(filter?: { categories?: readonly string[]; since?: string; judgedAfter?: string }): Promise<Item[]>;
   /** Store a briefing unless one exists for that industry and week. Returns false if it already existed. */
   publishBriefing(industry: string, week: string, items: RankedItem[], candidates?: RankedItem[]): Promise<boolean>;
   getBriefing(industry: string, week: string): Promise<Briefing | undefined>;
@@ -108,6 +118,9 @@ export type Store = {
   claimAnonymousFeedback(anonId: string, readerId: string): Promise<number>;
   /** Add an address to the waitlist (already lower-cased). Returns false if it was already there. */
   addToWaitlist(email: string): Promise<boolean>;
+  /** This owner's visit records, by industry. */
+  listVisits(owner: { anonId: string } | { readerId: string }): Promise<Map<string, Visit>>;
+  saveVisit(owner: { anonId: string } | { readerId: string }, industry: string, visit: Visit): Promise<void>;
   /**
    * Count one attempt against `key` and return the attempts so far, this one included.
    * Atomic, so concurrent callers each get a different number. The count lives until `expiresAt`.

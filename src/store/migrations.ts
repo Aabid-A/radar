@@ -186,4 +186,16 @@ export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
     // The next candidates frozen with a briefing (ADR 0004). Briefings published before this have none.
     sql: `ALTER TABLE briefings ADD COLUMN candidates TEXT NOT NULL DEFAULT '[]'`,
   },
+  {
+    id: 20,
+    // When each browser (owner "anon:<id>") or signed-in reader ("reader:<id>") viewed an industry's
+    // top list, to mark what's new since their last visit (src/rank/visits.ts).
+    sql: `CREATE TABLE visits (
+      owner TEXT NOT NULL,
+      industry TEXT NOT NULL,
+      seen_before TEXT,
+      last_seen TEXT NOT NULL,
+      PRIMARY KEY (owner, industry)
+    )`,
+  },
 ];
