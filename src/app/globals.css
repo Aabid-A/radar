@@ -325,12 +325,69 @@ fieldset {
 }
 
 .saved li {
+  padding: var(--s3) 0;
+  border-top: var(--border-width) solid var(--line);
+}
+
+.saved-group {
+  margin-top: var(--s6);
+}
+
+.saved-group h2 .count {
+  color: var(--muted);
+  font-weight: var(--weight-normal);
+}
+
+.saved-head {
   display: flex;
   justify-content: space-between;
   gap: var(--s4);
   align-items: center;
-  padding: var(--s3) 0;
-  border-top: var(--border-width) solid var(--line);
+}
+
+.saved-note {
+  margin: var(--s2) 0 0;
+  white-space: pre-wrap;
+}
+
+.saved-edit summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  font-size: var(--text-small);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.saved-edit summary:focus-visible,
+.saved-edit select:focus-visible,
+.saved-edit textarea:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+
+.saved-edit .stack {
+  margin-top: var(--s2);
+  max-width: 36rem;
+}
+
+.saved-edit textarea,
+.saved-edit select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  padding: var(--s2) var(--s3);
+}
+
+.saved-edit select {
+  min-height: var(--tap-target);
+}
+
+.saved-edit .stack button {
+  justify-self: start;
+  min-height: var(--tap-target);
 }
 
 :root[data-authors="off"] .authors {
