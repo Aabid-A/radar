@@ -3,6 +3,8 @@ import { INDUSTRY_LABELS } from "@/config/industries";
 import { isPersonal } from "@/config/mode";
 import { frontPage, type FrontEntry } from "@/rank/front";
 import { openStoreFromEnv } from "@/store";
+import { feedbackOwner } from "@/app/feedback/owner";
+import { newCutoff } from "@/rank/visits";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +13,16 @@ export default async function Home() {
   let entries: FrontEntry[];
   try {
     await store.migrate();
-    entries = await frontPage(store);
+    const owner = await feedbackOwner(store, false);
+    const cutoffs = new Map<string, string>();
+    if (owner) {
+      const now = new Date();
+      for (const [industry, visit] of await store.listVisits(owner)) {
+        const cutoff = newCutoff(visit, now);
+        if (cutoff !== undefined) cutoffs.set(industry, cutoff);
+      }
+    }
+    entries = await frontPage(store, cutoffs);
   } finally {
     await store.close();
   }
@@ -48,6 +59,11 @@ export default async function Home() {
           {entries.map((entry) => (
             <li key={entry.industry} className="sector-card">
               <p className="sector-name">{INDUSTRY_LABELS[entry.industry]}</p>
+              {entry.newCount !== undefined && entry.newCount > 0 && (
+                <p className="sector-new">
+                  <Link href={`/briefing/${entry.industry}?since=new`}>{entry.newCount} new since your last visit</Link>
+                </p>
+              )}
               {entry.top ? (
                 <>
                   <h3>

@@ -4,7 +4,7 @@ import type { Paper } from "@/sources/arxiv/types";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import type { Briefing, Db, Enrichment, Item, Judged, RankedItem, Reader, Store } from "./types";
+import { SAVED_STATUSES, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type Store, type Visit } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -30,6 +30,17 @@ function toReader(r: Record<string, unknown>): Reader {
     unsubscribed: r.unsubscribed_at !== null,
   };
 }
+
+/** One key per owner for tables keyed by owner (visits). */
+const ownerKey = (owner: { anonId: string } | { readerId: string }): string =>
+  "anonId" in owner ? `anon:${owner.anonId}` : `reader:${owner.readerId}`;
+
+const toStatus = (s: unknown): SavedStatus => (SAVED_STATUSES as readonly unknown[]).includes(s) ? (s as SavedStatus) : "exploring";
+
+const toVisit = (r: Record<string, unknown>): Visit => ({
+  seenBefore: r.seen_before === null ? null : String(r.seen_before),
+  lastSeen: String(r.last_seen),
+});
 
 function ownerColumn(owner: { anonId: string } | { readerId: string }): [string, string] {
   return "anonId" in owner ? ["anon_id", owner.anonId] : ["reader_id", owner.readerId];
@@ -175,11 +186,12 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     async listItems(filter = {}) {
       const only = inCategories(filter.categories);
       const since = filter.since ? " AND p.published_at >= ?" : "";
-      const where = `WHERE 1 = 1${only.sql}${since}`;
-      const params = [...only.params, ...(filter.since ? [filter.since] : [])];
+      const after = filter.judgedAfter ? " AND s.judged_at > ?" : "";
+      const where = `WHERE 1 = 1${only.sql}${since}${after}`;
+      const params = [...only.params, ...(filter.since ? [filter.since] : []), ...(filter.judgedAfter ? [filter.judgedAfter] : [])];
       const rows = await db.query(
         `SELECT p.*, s.opportunity, s.opportunity_reason, s.commercial, s.commercial_reason, s.difficulty,
-           s.difficulty_reason, s.barriers, s.barriers_reason, e.citation_count
+           s.difficulty_reason, s.barriers, s.barriers_reason, s.judged_at, e.citation_count
          FROM papers p JOIN paper_scores s ON s.paper_id = p.id
          LEFT JOIN paper_enrichment e ON e.paper_id = p.id
          ${where}
@@ -218,6 +230,7 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
           judged,
           citationCount: r.citation_count === null ? null : Number(r.citation_count),
           repos: repos.map((x) => ({ fullName: String(x.full_name), stars: Number(x.stars), pushedAt: String(x.pushed_at) })),
+          judgedAt: String(r.judged_at),
         });
       }
       return items;
@@ -269,6 +282,19 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     async addToWaitlist(email) {
       const added = await db.run("INSERT INTO waitlist (email, created_at) VALUES (?, ?) ON CONFLICT (email) DO NOTHING", [email, now().toISOString()]);
       return added > 0;
+    },
+
+    async listVisits(owner) {
+      const rows = await db.query("SELECT industry, seen_before, last_seen FROM visits WHERE owner = ?", [ownerKey(owner)]);
+      return new Map(rows.map((r) => [String(r.industry), toVisit(r)]));
+    },
+
+    async saveVisit(owner, industry, visit) {
+      await db.run(
+        `INSERT INTO visits (owner, industry, seen_before, last_seen) VALUES (?, ?, ?, ?)
+         ON CONFLICT (owner, industry) DO UPDATE SET seen_before = excluded.seen_before, last_seen = excluded.last_seen`,
+        [ownerKey(owner), industry, visit.seenBefore, visit.lastSeen],
+      );
     },
 
     async countAttempt(key, expiresAt) {
@@ -366,6 +392,40 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     async removeFeedback(owner, paperId, kind) {
       const [col, id] = ownerColumn(owner);
       await db.run(`DELETE FROM feedback WHERE ${col} = ? AND paper_id = ? AND kind = ?`, [id, paperId, kind]);
+      // unsaving keeps nothing behind
+      if (kind === "save") await db.run("DELETE FROM saved_notes WHERE owner = ? AND paper_id = ?", [ownerKey(owner), paperId]);
+    },
+
+    async listSaved(owner) {
+      const [col, id] = ownerColumn(owner);
+      const rows = await db.query(
+        `SELECT p.*, f.created_at AS saved_at, n.note, n.status FROM feedback f JOIN papers p ON p.id = f.paper_id
+         LEFT JOIN saved_notes n ON n.owner = ? AND n.paper_id = f.paper_id
+         WHERE f.${col} = ? AND f.kind = 'save' ORDER BY f.created_at DESC, p.id`,
+        [ownerKey(owner), id],
+      );
+      return rows.map((r) => ({
+        paper: toPaper(r),
+        note: r.note === null || r.note === undefined ? "" : String(r.note),
+        status: toStatus(r.status),
+        savedAt: String(r.saved_at),
+      }));
+    },
+
+    async updateSaved(owner, paperId, change) {
+      const [col, id] = ownerColumn(owner);
+      const [saved] = await db.query(`SELECT 1 AS x FROM feedback WHERE ${col} = ? AND paper_id = ? AND kind = 'save'`, [id, paperId]);
+      if (!saved) return false;
+      const key = ownerKey(owner);
+      const [row] = await db.query("SELECT note, status FROM saved_notes WHERE owner = ? AND paper_id = ?", [key, paperId]);
+      const note = change.note ?? (row ? String(row.note) : "");
+      const status = change.status ?? toStatus(row?.status);
+      await db.run(
+        `INSERT INTO saved_notes (owner, paper_id, note, status, updated_at) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (owner, paper_id) DO UPDATE SET note = excluded.note, status = excluded.status, updated_at = excluded.updated_at`,
+        [key, paperId, note, status, now().toISOString()],
+      );
+      return true;
     },
 
     async feedbackTotals() {
@@ -385,9 +445,16 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
         `SELECT DISTINCT p.*, f.kind FROM feedback f JOIN papers p ON p.id = f.paper_id WHERE f.${col} = ? ORDER BY p.id, f.kind`,
         [id],
       );
+      // a dropped save is neither a like nor a dislike; a thumb on the same paper still counts
+      const dropped = new Set(
+        (await db.query("SELECT paper_id FROM saved_notes WHERE owner = ? AND status = 'dropped'", [ownerKey(owner)])).map((r) => String(r.paper_id)),
+      );
       const liked = new Map<string, Paper>();
       const disliked = new Map<string, Paper>();
-      for (const r of rows) (r.kind === "thumbs_down" ? disliked : liked).set(String(r.id), toPaper(r));
+      for (const r of rows) {
+        if (r.kind === "save" && dropped.has(String(r.id))) continue;
+        (r.kind === "thumbs_down" ? disliked : liked).set(String(r.id), toPaper(r));
+      }
       // a thumbs-down beats a save of the same paper: it counts once, as disliked
       for (const id of disliked.keys()) liked.delete(id);
       return { liked: [...liked.values()], disliked: [...disliked.values()] };
@@ -407,6 +474,10 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
              AND (r.kind = feedback.kind OR (r.kind IN ('thumbs_up', 'thumbs_down') AND feedback.kind IN ('thumbs_up', 'thumbs_down'))))`,
         [anonId, readerId],
       );
+      // notes follow the saves; the reader's own note wins where both have one
+      const [anonKey, readerKey] = [ownerKey({ anonId }), ownerKey({ readerId })];
+      await db.run("DELETE FROM saved_notes WHERE owner = ? AND paper_id IN (SELECT paper_id FROM saved_notes WHERE owner = ?)", [anonKey, readerKey]);
+      await db.run("UPDATE saved_notes SET owner = ? WHERE owner = ?", [readerKey, anonKey]);
       return db.run("UPDATE feedback SET reader_id = ?, anon_id = NULL WHERE anon_id = ?", [readerId, anonId]);
     },
 

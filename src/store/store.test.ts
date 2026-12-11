@@ -69,3 +69,107 @@ describe("listTaste", () => {
     expect(taste.disliked.map((x) => x.id)).toEqual(["a"]);
   });
 });
+
+describe("what's new", () => {
+  const judged = { opportunity: 3, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 3, difficultyReason: "r", barriers: 3, barriersReason: "r" };
+  const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+
+  it("gives items their judged time and filters by it", async () => {
+    const { openSqlite } = await import("./sqlite");
+    let clock = new Date("2026-12-01T09:00:00Z");
+    const store = createStore(openSqlite(":memory:"), () => clock);
+    await store.migrate();
+    await store.savePapers([p("old"), p("fresh")]);
+    await store.saveScores("old", judged);
+    clock = new Date("2026-12-02T09:00:00Z");
+    await store.saveScores("fresh", judged);
+    const all = await store.listItems({ categories: ["cs.CR"] });
+    expect(Object.fromEntries(all.map((i) => [i.paper.id, i.judgedAt]))).toEqual({ old: "2026-12-01T09:00:00.000Z", fresh: "2026-12-02T09:00:00.000Z" });
+    const after = await store.listItems({ categories: ["cs.CR"], judgedAfter: "2026-12-01T09:00:00.000Z" });
+    expect(after.map((i) => i.paper.id)).toEqual(["fresh"]);
+  });
+
+  it("keeps one visit record per owner and industry", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    const anon = { anonId: "a1" };
+    const reader = { readerId: "a1" };
+    expect((await store.listVisits(anon)).size).toBe(0);
+    await store.saveVisit(anon, "security", { seenBefore: null, lastSeen: "2026-12-01T09:00:00.000Z" });
+    await store.saveVisit(anon, "security", { seenBefore: "2026-12-01T09:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" });
+    await store.saveVisit(anon, "fintech", { seenBefore: null, lastSeen: "2026-12-02T10:00:00.000Z" });
+    await store.saveVisit(reader, "security", { seenBefore: null, lastSeen: "2026-12-03T09:00:00.000Z" });
+    expect(Object.fromEntries(await store.listVisits(anon))).toEqual({
+      security: { seenBefore: "2026-12-01T09:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" },
+      fintech: { seenBefore: null, lastSeen: "2026-12-02T10:00:00.000Z" },
+    });
+    expect([...(await store.listVisits(reader))]).toEqual([["security", { seenBefore: null, lastSeen: "2026-12-03T09:00:00.000Z" }]]);
+  });
+});
+
+describe("saved workspace", () => {
+  const p = (id: string, title = id) => ({ id, title, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+  const open = async () => {
+    const { openSqlite } = await import("./sqlite");
+    let t = 0;
+    const store = createStore(openSqlite(":memory:"), () => new Date(Date.UTC(2026, 11, 1, 9, 0, t++)));
+    await store.migrate();
+    await store.savePapers([p("a"), p("b"), p("c")]);
+    return store;
+  };
+
+  it("lists saves newest first, with notes and status defaulting to exploring", async () => {
+    const store = await open();
+    const me = { anonId: "me" };
+    await store.saveFeedback(me, "a", "save");
+    await store.saveFeedback(me, "b", "save");
+    await store.saveFeedback(me, "c", "thumbs_up");
+    expect(await store.updateSaved(me, "a", { note: "Try with the CI scanner" })).toBe(true);
+    expect(await store.updateSaved(me, "a", { status: "building" })).toBe(true);
+    const saved = await store.listSaved(me);
+    expect(saved.map((s) => [s.paper.id, s.note, s.status])).toEqual([
+      ["b", "", "exploring"],
+      ["a", "Try with the CI scanner", "building"],
+    ]);
+    expect(await store.listSaved({ anonId: "someone-else" })).toEqual([]);
+  });
+
+  it("keeps no note for a paper that isn't saved, and unsaving deletes it", async () => {
+    const store = await open();
+    const me = { anonId: "me" };
+    expect(await store.updateSaved(me, "a", { note: "x" })).toBe(false);
+    await store.saveFeedback(me, "a", "save");
+    await store.updateSaved(me, "a", { note: "x", status: "dropped" });
+    await store.removeFeedback(me, "a", "save");
+    await store.saveFeedback(me, "a", "save");
+    expect((await store.listSaved(me)).map((s) => [s.note, s.status])).toEqual([["", "exploring"]]);
+  });
+
+  it("counts a dropped save as neither liked nor disliked, but keeps a thumb", async () => {
+    const store = await open();
+    const me = { anonId: "me" };
+    for (const id of ["a", "b", "c"]) await store.saveFeedback(me, id, "save");
+    await store.saveFeedback(me, "b", "thumbs_up");
+    await store.updateSaved(me, "a", { status: "dropped" });
+    await store.updateSaved(me, "b", { status: "dropped" });
+    const taste = await store.listTaste(me);
+    expect(taste.liked.map((x) => x.id)).toEqual(["b", "c"]);
+    expect(taste.disliked).toEqual([]);
+  });
+
+  it("moves notes to the reader on sign-in; the reader's own note wins", async () => {
+    const store = await open();
+    const anon = { anonId: "anon" };
+    const reader = { readerId: (await store.upsertReader("r@x.test")).id };
+    await store.saveFeedback(anon, "a", "save");
+    await store.saveFeedback(anon, "b", "save");
+    await store.updateSaved(anon, "a", { note: "anon a" });
+    await store.updateSaved(anon, "b", { note: "anon b" });
+    await store.saveFeedback(reader, "b", "save");
+    await store.updateSaved(reader, "b", { note: "reader b" });
+    await store.claimAnonymousFeedback("anon", reader.readerId);
+    expect(Object.fromEntries((await store.listSaved(reader)).map((s) => [s.paper.id, s.note]))).toEqual({ a: "anon a", b: "reader b" });
+    expect(await store.listSaved(anon)).toEqual([]);
+  });
+});

@@ -58,8 +58,12 @@ export const ENRICH_CONFIG = {
 } as const;
 
 export const JUDGE_CONFIG = {
-  /** Gemini model; the GEMINI_MODEL environment variable overrides it. */
-  model: "gemini-flash-latest",
+  /**
+   * Gemini model: the cheapest tier, Flash-Lite (the "latest" alias follows Google's newest).
+   * The GEMINI_MODEL environment variable overrides it. A change here should go through the
+   * eval gate: see evals/README.md.
+   */
+  model: "gemini-flash-lite-latest",
   /** Papers judged per run. */
   maxPapersPerRun: 200,
   /** Free-tier limits are low: back off on 429 and 5xx. */

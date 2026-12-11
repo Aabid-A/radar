@@ -6,6 +6,11 @@ agrees with the owner. The eval gate (`.github/workflows/eval.yml`) runs it on
 every pull request that changes `src/judge/` or `evals/`, so judge changes can
 merge without the owner, but only if they don't make the judge worse.
 
+The judge is scored with the model in `JUDGE_CONFIG.model`
+(`src/config/industries.ts`), now `gemini-flash-lite-latest`. The gate doesn't
+watch that file, so a PR that changes the model should also touch this README
+to get scored.
+
 ## Files
 
 - `config.json` (the gate reads main's copy; see below)
