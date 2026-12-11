@@ -207,9 +207,10 @@ describe("personal ranking in the Monday email (ADR 0006)", () => {
     expect(Number(rankOf(await withReader("save"), "Prompt injection filters"))).toBeLessThanOrEqual(10);
   });
 
-  it("a thumbs-down on a paper pushes a similar one down the reader's ten", async () => {
+  it("a thumbs-down on a paper pushes a similar one down or out of the reader's ten", async () => {
     expect(rankOf(await withReader(undefined, 5), "Prompt injection filters")).toBe("5");
-    expect(Number(rankOf(await withReader("thumbs_down", 5), "Prompt injection filters"))).toBeGreaterThan(5);
+    const down = rankOf(await withReader("thumbs_down", 5), "Prompt injection filters");
+    expect(down === undefined || Number(down) > 5).toBe(true); // lower, or out of the ten
   });
 
   it("with no ratings the email has the published order", async () => {

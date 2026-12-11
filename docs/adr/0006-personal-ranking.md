@@ -17,7 +17,8 @@ one.
   twice) and abstract, using words and neighbouring word pairs, and compare
   them by cosine similarity. It runs locally (`src/rank/similar.ts`): no API
   calls, it is deterministic, and it stays on the free Gemini tier.
-- **Boost.** A paper gains `personalWeight` (3, one step of opportunity)
+- **Boost.** A paper gains `personalWeight` (6, two steps of opportunity; it
+  was 3 until the owner asked for a stronger pull)
   times its similarity to the closest liked paper. It loses the same for the
   closest disliked paper. Similarity at or below `similarityFloor` (0.1) counts
   as 0, so unrelated papers don't move. Both values are in `RANK_CONFIG`.
@@ -37,10 +38,12 @@ one.
 - The email can only reach the briefing's 30 frozen items. The top list draws
   on every stored paper.
 - A boost moves a paper at most `personalWeight` either way, so the top list
-  scores only papers within 2 x `personalWeight` of a list's last place (about
-  a third of them). IDF is taken over those papers. At 5,000 papers per industry
-  that costs about 0.4 s per page view for a reader with ratings (measured).
-  Readers without ratings pay nothing. Past that, cache term counts per paper.
+  scores only papers within 2 x `personalWeight` of a list's last place. IDF is
+  taken over those papers. At weight 6 that is nearly every paper: measured
+  0.27 s at 1,000 papers per industry and 1.45 s at 5,000, per page view for a
+  reader with ratings. Readers without ratings pay nothing. At about 300 new
+  papers a week per industry, caching term counts per paper is needed within a
+  few months.
 - A rated paper is as similar as can be to itself, so it gains or loses the full
   boost too, on top of the shared thumb count.
 - At the official point, a reader with ratings sees their own order. The
