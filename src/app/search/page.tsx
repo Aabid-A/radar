@@ -63,6 +63,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             (total === 0
               ? "No judged paper mentions all of those words. Try fewer or shorter words."
               : `${total} ${total === 1 ? "paper" : "papers"}, best match first${total > results.length ? `; showing the first ${results.length}` : ""}.`)}
+          {query.kind !== "empty" && query.ignored.length > 0 && ` Left out: ${query.ignored.join(", ")} (too short).`}
         </p>
       </header>
       {results.length > 0 && (

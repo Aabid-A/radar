@@ -24,6 +24,9 @@ export function SiteHeader() {
           <input id="site-search-q" type="search" name="q" placeholder="Search" />
         </form>
         <nav className="site-links" aria-label="Your Radar">
+          <NavLink href="/search" match="/search" className="search-link">
+            Search
+          </NavLink>
           <NavLink href="/learn" match="/learn">
             Learn
           </NavLink>

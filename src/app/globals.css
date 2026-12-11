@@ -843,10 +843,25 @@ fieldset {
 
 .site-search input {
   width: 10rem;
+  min-height: var(--tap-target);
   margin: var(--s1) 0;
-  line-height: 1;
-  padding: var(--s2) var(--s3);
+  padding: 0 var(--s3);
   font-size: var(--text-small);
+}
+
+/* the header box on wide screens; a plain Search link on phones, where the box would take a row */
+.site-links .search-link {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .site-search {
+    display: none;
+  }
+
+  .site-links .search-link {
+    display: inline-flex;
+  }
 }
 
 .search-form {

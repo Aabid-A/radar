@@ -15,19 +15,27 @@ export const MAX_RESULTS = 50;
 /** English filler a query can't be about. Kept short: a search for "data" or "model" should work. */
 const FILLER = new Set("a an and are as at be by for from in into is it of on or the to with about how what".split(" "));
 
-const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+/** Lowercase words, accents removed ("café" is "cafe", "naïve" is "naive"). */
+const words = (text: string): string[] =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
-export type Query = { kind: "empty" } | { kind: "short" } | { kind: "ok"; words: string[]; phrase: string };
+/** A word worth searching for: 3+ letters, or 2+ with a digit ("5g", "3d"). */
+const searchable = (w: string): boolean => !FILLER.has(w) && (w.length >= MIN_WORD_LETTERS || (w.length >= 2 && /\d/.test(w)));
+
+/** "passkeys" finds "passkey" too. Only where the rest is 4+ letters, so "news" doesn't become "new". */
+const stem = (w: string): string => (w.length >= 5 && w.endsWith("s") && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w);
+
+/** `ignored`: words typed but not searched for (filler or too short), so the page can say so. */
+export type Query = { kind: "empty" } | { kind: "short"; ignored: string[] } | { kind: "ok"; words: string[]; phrase: string; ignored: string[] };
 
 /** Reads what was typed: nothing, too little to search on, or the words to look for. */
 export function parseQuery(q: string | null | undefined): Query {
   const all = words(q ?? "");
   if (all.length === 0) return { kind: "empty" };
-  const kept = [...new Set(all.filter((w) => !FILLER.has(w) && w.length >= MIN_WORD_LETTERS))];
-  if (kept.length === 0) return { kind: "short" };
-  // "passkeys" should find "passkey": drop a plural s, then match by prefix
-  const stems = kept.map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w));
-  return { kind: "ok", words: stems, phrase: all.join(" ") };
+  const kept = [...new Set(all.filter(searchable))];
+  const ignored = [...new Set(all.filter((w) => !searchable(w) && !FILLER.has(w)))];
+  if (kept.length === 0) return { kind: "short", ignored };
+  return { kind: "ok", words: [...new Set(kept.map(stem))], phrase: all.join(" "), ignored };
 }
 
 /**

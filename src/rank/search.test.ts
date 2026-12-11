@@ -14,9 +14,24 @@ describe("parseQuery", () => {
   it("tells empty, too short and real queries apart", () => {
     expect(parseQuery("")).toEqual({ kind: "empty" });
     expect(parseQuery("   ")).toEqual({ kind: "empty" });
-    expect(parseQuery("ai")).toEqual({ kind: "short" });
-    expect(parseQuery("the of")).toEqual({ kind: "short" });
-    expect(ok("Passkeys for the web")).toEqual({ kind: "ok", words: ["passkey", "web"], phrase: "passkeys for the web" });
+    expect(parseQuery("ai")).toEqual({ kind: "short", ignored: ["ai"] });
+    expect(parseQuery("the of")).toEqual({ kind: "short", ignored: [] });
+    expect(ok("Passkeys for the web")).toEqual({ kind: "ok", words: ["passkey", "web"], phrase: "passkeys for the web", ignored: [] });
+  });
+
+  it("drops a plural s only from longer words", () => {
+    expect(ok("news").words).toEqual(["news"]);
+    expect(ok("analysis").words).toEqual(["analysis"]);
+    expect(ok("evals agents").words).toEqual(["eval", "agent"]);
+    expect(matchScore({ title: "Newton's method", abstract: "a new approach" }, ok("news"))).toBe(0);
+  });
+
+  it("ignores accents and keeps short words with digits", () => {
+    expect(ok("Café naïve über").words).toEqual(["cafe", "naive", "uber"]);
+    expect(matchScore({ title: "Caffeine and Bernoulli", abstract: "" }, ok("café über"))).toBe(0);
+    expect(matchScore({ title: "Naive Bayes for spam", abstract: "" }, ok("naïve bayes"))).toBeGreaterThan(0);
+    expect(ok("5g networks").words).toEqual(["5g", "network"]);
+    expect(ok("gpt-4 agents")).toMatchObject({ words: ["gpt", "agent"], ignored: ["4"] });
   });
 
   it("keeps words that are common in papers but meaningful to search for", () => {
