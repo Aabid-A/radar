@@ -4,7 +4,7 @@ import type { Paper } from "@/sources/arxiv/types";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import type { Briefing, Db, Enrichment, Item, Judged, RankedItem, Reader, Store } from "./types";
+import type { Briefing, Db, Enrichment, Item, Judged, RankedItem, Reader, Store, Visit } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -30,6 +30,15 @@ function toReader(r: Record<string, unknown>): Reader {
     unsubscribed: r.unsubscribed_at !== null,
   };
 }
+
+/** One key per owner for tables keyed by owner (visits). */
+const ownerKey = (owner: { anonId: string } | { readerId: string }): string =>
+  "anonId" in owner ? `anon:${owner.anonId}` : `reader:${owner.readerId}`;
+
+const toVisit = (r: Record<string, unknown>): Visit => ({
+  seenBefore: r.seen_before === null ? null : String(r.seen_before),
+  lastSeen: String(r.last_seen),
+});
 
 function ownerColumn(owner: { anonId: string } | { readerId: string }): [string, string] {
   return "anonId" in owner ? ["anon_id", owner.anonId] : ["reader_id", owner.readerId];
@@ -175,11 +184,12 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     async listItems(filter = {}) {
       const only = inCategories(filter.categories);
       const since = filter.since ? " AND p.published_at >= ?" : "";
-      const where = `WHERE 1 = 1${only.sql}${since}`;
-      const params = [...only.params, ...(filter.since ? [filter.since] : [])];
+      const after = filter.judgedAfter ? " AND s.judged_at > ?" : "";
+      const where = `WHERE 1 = 1${only.sql}${since}${after}`;
+      const params = [...only.params, ...(filter.since ? [filter.since] : []), ...(filter.judgedAfter ? [filter.judgedAfter] : [])];
       const rows = await db.query(
         `SELECT p.*, s.opportunity, s.opportunity_reason, s.commercial, s.commercial_reason, s.difficulty,
-           s.difficulty_reason, s.barriers, s.barriers_reason, e.citation_count
+           s.difficulty_reason, s.barriers, s.barriers_reason, s.judged_at, e.citation_count
          FROM papers p JOIN paper_scores s ON s.paper_id = p.id
          LEFT JOIN paper_enrichment e ON e.paper_id = p.id
          ${where}
@@ -218,6 +228,7 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
           judged,
           citationCount: r.citation_count === null ? null : Number(r.citation_count),
           repos: repos.map((x) => ({ fullName: String(x.full_name), stars: Number(x.stars), pushedAt: String(x.pushed_at) })),
+          judgedAt: String(r.judged_at),
         });
       }
       return items;
@@ -269,6 +280,19 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     async addToWaitlist(email) {
       const added = await db.run("INSERT INTO waitlist (email, created_at) VALUES (?, ?) ON CONFLICT (email) DO NOTHING", [email, now().toISOString()]);
       return added > 0;
+    },
+
+    async listVisits(owner) {
+      const rows = await db.query("SELECT industry, seen_before, last_seen FROM visits WHERE owner = ?", [ownerKey(owner)]);
+      return new Map(rows.map((r) => [String(r.industry), toVisit(r)]));
+    },
+
+    async saveVisit(owner, industry, visit) {
+      await db.run(
+        `INSERT INTO visits (owner, industry, seen_before, last_seen) VALUES (?, ?, ?, ?)
+         ON CONFLICT (owner, industry) DO UPDATE SET seen_before = excluded.seen_before, last_seen = excluded.last_seen`,
+        [ownerKey(owner), industry, visit.seenBefore, visit.lastSeen],
+      );
     },
 
     async countAttempt(key, expiresAt) {

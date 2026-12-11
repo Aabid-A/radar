@@ -1023,6 +1023,37 @@ fieldset {
   border-bottom-color: var(--ink);
 }
 
+.since .count {
+  margin-left: var(--s1);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a paper judged since the reader's last visit */
+.badge-new,
+.sector-new {
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.badge-new {
+  margin: 0 0 var(--s1);
+}
+
+.sector-new {
+  margin: 0 0 var(--s2);
+}
+
+/* above the card's stretched link, so it opens the "new" filter rather than the whole list */
+.sector-new a {
+  position: relative;
+  z-index: 1;
+  color: inherit;
+}
+
 /* past weekly briefings under a top list */
 .archive {
   margin-top: var(--s7);

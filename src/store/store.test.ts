@@ -69,3 +69,41 @@ describe("listTaste", () => {
     expect(taste.disliked.map((x) => x.id)).toEqual(["a"]);
   });
 });
+
+describe("what's new", () => {
+  const judged = { opportunity: 3, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 3, difficultyReason: "r", barriers: 3, barriersReason: "r" };
+  const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+
+  it("gives items their judged time and filters by it", async () => {
+    const { openSqlite } = await import("./sqlite");
+    let clock = new Date("2026-12-01T09:00:00Z");
+    const store = createStore(openSqlite(":memory:"), () => clock);
+    await store.migrate();
+    await store.savePapers([p("old"), p("fresh")]);
+    await store.saveScores("old", judged);
+    clock = new Date("2026-12-02T09:00:00Z");
+    await store.saveScores("fresh", judged);
+    const all = await store.listItems({ categories: ["cs.CR"] });
+    expect(Object.fromEntries(all.map((i) => [i.paper.id, i.judgedAt]))).toEqual({ old: "2026-12-01T09:00:00.000Z", fresh: "2026-12-02T09:00:00.000Z" });
+    const after = await store.listItems({ categories: ["cs.CR"], judgedAfter: "2026-12-01T09:00:00.000Z" });
+    expect(after.map((i) => i.paper.id)).toEqual(["fresh"]);
+  });
+
+  it("keeps one visit record per owner and industry", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    const anon = { anonId: "a1" };
+    const reader = { readerId: "a1" };
+    expect((await store.listVisits(anon)).size).toBe(0);
+    await store.saveVisit(anon, "security", { seenBefore: null, lastSeen: "2026-12-01T09:00:00.000Z" });
+    await store.saveVisit(anon, "security", { seenBefore: "2026-12-01T09:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" });
+    await store.saveVisit(anon, "fintech", { seenBefore: null, lastSeen: "2026-12-02T10:00:00.000Z" });
+    await store.saveVisit(reader, "security", { seenBefore: null, lastSeen: "2026-12-03T09:00:00.000Z" });
+    expect(Object.fromEntries(await store.listVisits(anon))).toEqual({
+      security: { seenBefore: "2026-12-01T09:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" },
+      fintech: { seenBefore: null, lastSeen: "2026-12-02T10:00:00.000Z" },
+    });
+    expect([...(await store.listVisits(reader))]).toEqual([["security", { seenBefore: null, lastSeen: "2026-12-03T09:00:00.000Z" }]]);
+  });
+});

@@ -32,12 +32,13 @@ function Reactions({ paperId, given }: { paperId: string; given: Set<string> }) 
   );
 }
 
-/** One paper in a list: title, the judge's one-line reason, scores, and where it comes from. */
-export function ItemCard({ item, given }: { item: RankedItem; given: Set<string> }) {
+/** One paper in a list: title, the judge's one-line reason, scores, and where it comes from. `isNew`: judged since the reader's last visit. */
+export function ItemCard({ item, given, isNew = false }: { item: RankedItem; given: Set<string>; isNew?: boolean }) {
   const { paper, judged, repos } = item;
   const authors = authorLine(paper.authors);
   return (
     <article>
+      {isNew && <p className="badge-new">New</p>}
       <h2>
         <a href={paper.absUrl}>{paper.title}</a>
       </h2>
