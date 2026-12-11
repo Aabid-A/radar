@@ -1,18 +1,19 @@
 import { openStoreFromEnv } from "@/store";
-import { MAX_NOTE_LENGTH, type Saved, type SavedStatus } from "@/store/types";
+import { MAX_NOTE_LENGTH, SAVED_STATUSES, type Saved, type SavedStatus } from "@/store/types";
 import { react, updateSaved } from "./actions";
 import { feedbackOwner } from "./owner";
 
 export const dynamic = "force-dynamic";
 
-/** The groups in the order they show, each with what it means for the reader. */
-const GROUPS: { status: SavedStatus; heading: string; hint: string }[] = [
-  { status: "building", heading: "Building", hint: "Ideas you are working on." },
-  { status: "exploring", heading: "Exploring", hint: "Saved to look into." },
-  { status: "dropped", heading: "Dropped", hint: "Kept for reference. These no longer count toward your taste." },
-];
+/** Each status's name and what it means for the reader. */
+const STATUS: Record<SavedStatus, { label: string; hint: string }> = {
+  building: { label: "Building", hint: "Ideas you are working on." },
+  exploring: { label: "Exploring", hint: "Saved to look into." },
+  dropped: { label: "Dropped", hint: "Kept for reference. These no longer count toward your taste." },
+};
 
-const STATUS_LABEL: Record<SavedStatus, string> = { building: "Building", exploring: "Exploring", dropped: "Dropped" };
+/** The order the groups show in. */
+const GROUP_ORDER: SavedStatus[] = ["building", "exploring", "dropped"];
 
 export default async function SavedPage() {
   const store = openStoreFromEnv();
@@ -30,13 +31,14 @@ export default async function SavedPage() {
       {saved.length === 0 ? (
         <p className="lede">Nothing saved yet. Use Save on an item in a briefing.</p>
       ) : (
-        GROUPS.map(({ status, heading, hint }) => {
+        GROUP_ORDER.map((status) => {
+          const { label, hint } = STATUS[status];
           const group = saved.filter((s) => s.status === status);
           if (group.length === 0) return null;
           return (
             <section key={status} className="saved-group" aria-labelledby={`saved-${status}`}>
               <h2 id={`saved-${status}`}>
-                {heading} <span className="count">{group.length}</span>
+                {label} <span className="count">{group.length}</span>
               </h2>
               <p className="meta">{hint}</p>
               <ul className="saved">
@@ -74,8 +76,8 @@ function SavedEntry({ saved: { paper, note, status } }: { saved: Saved }) {
           <textarea id={noteId} name="note" defaultValue={note} maxLength={MAX_NOTE_LENGTH} rows={4} />
           <label htmlFor={statusId}>Status</label>
           <select id={statusId} name="status" defaultValue={status}>
-            {(Object.keys(STATUS_LABEL) as SavedStatus[]).map((s) => (
-              <option key={s} value={s}>{STATUS_LABEL[s]}</option>
+            {SAVED_STATUSES.map((s) => (
+              <option key={s} value={s}>{STATUS[s].label}</option>
             ))}
           </select>
           <button type="submit">Keep</button>

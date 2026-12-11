@@ -13,6 +13,7 @@ one.
 
 - **Taste.** The papers a reader gave a thumbs-up or saved are liked. Their
   thumbs-down papers are disliked. A thumbs-down beats a save of the same paper.
+  A save the reader marked dropped is neither (a thumbs-up on it still counts).
 - **Similarity is word overlap.** We build TF-IDF vectors over title (counted
   twice) and abstract, using words and neighbouring word pairs, and compare
   them by cosine similarity. It runs locally (`src/rank/similar.ts`): no API

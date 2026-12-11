@@ -376,7 +376,12 @@ fieldset {
   color: var(--ink);
   background: var(--bg);
   border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
   padding: var(--s2) var(--s3);
+}
+
+.saved-edit select {
+  min-height: var(--tap-target);
 }
 
 .saved-edit .stack button {
