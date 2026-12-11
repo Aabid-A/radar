@@ -9,6 +9,31 @@ commercial potential and build difficulty, with its reasons stated. Any item
 can become a "get up to speed" reading path built from its citations, with
 summaries and check questions.
 
+## Run it on your laptop
+
+Radar can run just for you, on your own machine: no accounts, no emails, your
+ratings and saves kept in a local file. Needs Node 22 and a free Gemini API key
+from https://aistudio.google.com/apikey.
+
+```bash
+npm ci
+cp .env.example .env.local   # put your key on the GEMINI_API_KEY line
+npm run update               # fetch, judge and enrich new papers
+npm run radar                # open http://localhost:3000
+```
+
+- Your data lives in `data/radar.db` (git-ignored). Set `DATABASE_URL` in
+  `.env.local` to keep it somewhere else.
+- `npm run update` judges at the free tier's pace, about 8 papers a minute, and
+  at most 200 a run. If the daily quota or the network runs out, it says how far
+  it got; the next run picks up the rest. Run it once a day, by hand or from
+  cron.
+- `npm run radar` builds the site the first time and after the code changes,
+  then serves it. Set `PORT` to use another port.
+- It runs in personal mode (`RADAR_MODE=personal`), which hides sign-up, the
+  waitlist and the Monday email. Set `RADAR_MODE=hosted` in `.env.local` to see
+  them.
+
 ## Stack
 
 TypeScript on Node 22 (ESM, strict), Next.js (App Router), vitest, Postgres

@@ -10,6 +10,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "radar": "tsx --tsconfig tsconfig.json src/jobs/run-radar.ts",
+    "update": "tsx --tsconfig tsconfig.json src/jobs/run-update.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",

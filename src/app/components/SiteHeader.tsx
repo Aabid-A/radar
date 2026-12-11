@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { INDUSTRIES, INDUSTRY_LABELS, type Industry } from "@/config/industries";
+import { isPersonal } from "@/config/mode";
 import { NavLink } from "./NavLink";
 
-/** The bar on every page: the name, one tab per industry, and the reader's own pages. */
+/** The bar on every page: the name, one tab per industry, and the reader's own pages (no Account on a laptop Radar). */
 export function SiteHeader() {
   return (
     <header className="site-header">
@@ -24,9 +25,11 @@ export function SiteHeader() {
           <NavLink href="/feedback" match="/feedback">
             Saved
           </NavLink>
-          <NavLink href="/account" match="/account">
-            Account
-          </NavLink>
+          {isPersonal() ? null : (
+            <NavLink href="/account" match="/account">
+              Account
+            </NavLink>
+          )}
         </nav>
       </div>
     </header>

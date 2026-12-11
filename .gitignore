@@ -25,7 +25,8 @@ yarn-debug.log*
 yarn-error.log*
 *.log
 
-# local databases
+# local databases (a laptop Radar keeps its data in data/)
+data/
 *.db
 *.sqlite
 *.sqlite3

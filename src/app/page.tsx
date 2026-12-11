@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { INDUSTRY_LABELS } from "@/config/industries";
+import { isPersonal } from "@/config/mode";
 import { frontPage, type FrontEntry } from "@/rank/front";
 import { openStoreFromEnv } from "@/store";
 
@@ -16,19 +17,28 @@ export default async function Home() {
   }
   return (
     <main>
-      <section className="hero">
-        <h1>The research worth building on, every Monday.</h1>
-        <p className="lede">
-          Radar reads each week&apos;s new papers and picks the ten a small team could turn into a product, with the reasons for every
-          pick.
-        </p>
-        <p className="hero-actions">
-          <Link className="button button-primary" href="/account">
-            Get the Monday email
-          </Link>
-          <Link href="/waitlist">or join the waitlist</Link>
-        </p>
-      </section>
+      {isPersonal() ? (
+        <section className="hero">
+          <h1>The research worth building on.</h1>
+          <p className="lede">
+            Radar reads new papers every day, picks the ones a small team could turn into a product, and learns from what you rate.
+          </p>
+        </section>
+      ) : (
+        <section className="hero">
+          <h1>The research worth building on, every Monday.</h1>
+          <p className="lede">
+            Radar reads each week&apos;s new papers and picks the ten a small team could turn into a product, with the reasons for every
+            pick.
+          </p>
+          <p className="hero-actions">
+            <Link className="button button-primary" href="/account">
+              Get the Monday email
+            </Link>
+            <Link href="/waitlist">or join the waitlist</Link>
+          </p>
+        </section>
+      )}
 
       <section aria-labelledby="this-week">
         <h2 id="this-week" className="label">
@@ -51,7 +61,7 @@ export default async function Home() {
                   </p>
                 </>
               ) : (
-                <p className="meta">The first papers appear after the next daily run.</p>
+                <p className="meta">{isPersonal() ? "No papers yet: run npm run update to fetch some." : "The first papers appear after the next daily run."}</p>
               )}
             </li>
           ))}
