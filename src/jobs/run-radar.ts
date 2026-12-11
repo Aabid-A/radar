@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { loadLocalEnv } from "@/local/env";
 import { openStoreFromEnv } from "@/store";
@@ -9,11 +10,17 @@ const port = process.env.PORT || "3000";
 const next = "node_modules/.bin/next";
 const marker = ".next/radar-built-from";
 
-// What the last build was made from: the commit, any uncommitted edits, and the mode (a few pages are fixed at build time).
+// What the last build was made from: the commit, the contents of edited and new files, and the mode (a few pages are
+// fixed at build time). Empty outside a git checkout, which always builds.
 const version = (): string => {
   try {
     const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
-    return [git("rev-parse", "HEAD"), git("status", "--porcelain", "--untracked-files=no"), process.env.RADAR_MODE].join("\n");
+    const hash = createHash("sha256").update(`${git("rev-parse", "HEAD")}\n${process.env.RADAR_MODE}\n`);
+    for (const file of git("ls-files", "--modified", "--others", "--exclude-standard").split("\n").filter(Boolean).sort()) {
+      hash.update(`${file}\n`);
+      if (existsSync(file)) hash.update(readFileSync(file));
+    }
+    return hash.digest("hex");
   } catch {
     return "";
   }
