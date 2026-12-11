@@ -27,3 +27,7 @@ export function nextVisit(visit: Visit | undefined, now: Date): Visit {
 /** Whether an item was judged after the cutoff (never, without one). */
 export const isNew = (judgedAt: string | undefined, cutoff: string | undefined): boolean =>
   cutoff !== undefined && judgedAt !== undefined && judgedAt > cutoff;
+
+/** How many of `items` were judged after the cutoff. */
+export const countNew = (items: readonly { judgedAt?: string }[], cutoff: string | undefined): number =>
+  items.filter((i) => isNew(i.judgedAt, cutoff)).length;

@@ -6,7 +6,7 @@ import { parseSince, reachable, SINCE, sinceDate, topList, type Since } from "@/
 import { parseMix } from "@/rank/mix";
 import { parseView } from "@/rank/view";
 import { hasTaste, personalBoost } from "@/rank/similar";
-import { isNew, newCutoff } from "@/rank/visits";
+import { countNew, isNew, newCutoff } from "@/rank/visits";
 import { openStoreFromEnv } from "@/store";
 import { feedbackOwner } from "@/app/feedback/owner";
 import type { RankedItem } from "@/store/types";
@@ -52,7 +52,8 @@ export default async function TopPage({
     const categories = categoriesFor([industry]);
     const onlyNew = askedNew && cutoff !== undefined;
     const items = await store.listItems({ categories, since: sinceDate(since), judgedAfter: onlyNew ? cutoff : undefined });
-    if (cutoff !== undefined) newCount = since === "any" ? items.filter((i) => isNew(i.judgedAt, cutoff)).length : (await store.listItems({ categories, judgedAfter: cutoff })).length;
+    // the count is over every date: the loaded items when they are all, else just the new ones
+    if (cutoff !== undefined) newCount = countNew(since === "any" && !onlyNew ? items : await store.listItems({ categories, judgedAfter: cutoff }), cutoff);
     if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
     // Ranked for this reader when they have rated papers (ADR 0006); everyone else sees the official order.
     const taste = owner ? await store.listTaste(owner) : { liked: [], disliked: [] };

@@ -2,7 +2,7 @@ import { categoriesFor, INDUSTRIES, type Industry } from "@/config/industries";
 import type { Store } from "@/store";
 import type { RankedItem } from "@/store/types";
 import { rankItems } from "./rank";
-import { isNew } from "./visits";
+import { countNew } from "./visits";
 
 /** `newCount`: papers judged since the reader's last visit to that industry, when there was one. */
 export type FrontEntry = { industry: Industry; top?: RankedItem; newCount?: number };
@@ -18,7 +18,7 @@ export async function frontPage(store: Store, cutoffs: ReadonlyMap<string, strin
     const items = await store.listItems({ categories: categoriesFor([industry]) });
     const [top] = rankItems(items, 1, feedback);
     const cutoff = cutoffs.get(industry);
-    out.push({ industry, top, ...(cutoff === undefined ? {} : { newCount: items.filter((i) => isNew(i.judgedAt, cutoff)).length }) });
+    out.push({ industry, top, ...(cutoff === undefined ? {} : { newCount: countNew(items, cutoff) }) });
   }
   return out;
 }

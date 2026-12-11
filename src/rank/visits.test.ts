@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNew, newCutoff, nextVisit, VISIT_GAP_MS } from "./visits";
+import { countNew, isNew, newCutoff, nextVisit, VISIT_GAP_MS } from "./visits";
 
 const t = (min: number) => new Date(Date.UTC(2026, 11, 1, 9, 0) + min * 60_000);
 const iso = (min: number) => t(min).toISOString();
@@ -38,5 +38,6 @@ describe("visits", () => {
     expect(isNew(iso(0), iso(0))).toBe(false);
     expect(isNew(iso(5), undefined)).toBe(false);
     expect(isNew(undefined, iso(0))).toBe(false);
+    expect(countNew([{ judgedAt: iso(5) }, { judgedAt: iso(-5) }, {}], iso(0))).toBe(1);
   });
 });
