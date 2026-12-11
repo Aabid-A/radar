@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { AUTH_CONFIG } from "@/config/industries";
+import { isPersonal } from "@/config/mode";
 import type { Store } from "@/store/types";
 import { currentReader } from "../account/session";
 
@@ -17,7 +18,8 @@ export async function feedbackOwner(store: Store, create: boolean): Promise<Owne
     jar.set(AUTH_CONFIG.anonCookie, anonId, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      // A laptop Radar is served over plain http://localhost, where some browsers drop secure cookies.
+      secure: process.env.NODE_ENV === "production" && !isPersonal(),
       path: "/",
       maxAge: 365 * 24 * 60 * 60,
     });

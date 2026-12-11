@@ -9,9 +9,11 @@ const port = process.env.PORT || "3000";
 const next = "node_modules/.bin/next";
 const marker = ".next/radar-built-from";
 
+// What the last build was made from: the commit, any uncommitted edits, and the mode (a few pages are fixed at build time).
 const version = (): string => {
   try {
-    return execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+    return [git("rev-parse", "HEAD"), git("status", "--porcelain", "--untracked-files=no"), process.env.RADAR_MODE].join("\n");
   } catch {
     return "";
   }
@@ -37,4 +39,5 @@ console.log(`\nRadar is running at http://localhost:${port}  (data: ${db}, ${pap
 if (papers === 0) console.log("No papers yet: run `npm run update` in another terminal to fetch and judge some.");
 console.log("Stop it with Ctrl+C.\n");
 const server = spawn(next, ["start", "-p", port], { stdio: "inherit", env: process.env });
-server.on("exit", (code) => process.exit(code ?? 0));
+for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => server.kill(signal));
+server.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));

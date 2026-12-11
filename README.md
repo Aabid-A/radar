@@ -28,8 +28,8 @@ npm run radar                # open http://localhost:3000
   at most 200 a run. If the daily quota or the network runs out, it says how far
   it got; the next run picks up the rest. Run it once a day, by hand or from
   cron.
-- `npm run radar` builds the site the first time and after the code changes,
-  then serves it. Set `PORT` to use another port.
+- `npm run radar` builds the site the first time and whenever the code or
+  `RADAR_MODE` changed, then serves it. Set `PORT` to use another port.
 - It runs in personal mode (`RADAR_MODE=personal`), which hides sign-up, the
   waitlist and the Monday email. Set `RADAR_MODE=hosted` in `.env.local` to see
   them.
