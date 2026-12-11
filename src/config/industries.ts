@@ -80,9 +80,9 @@ export const RANK_CONFIG = {
   feedbackWeight: 0.5,
   /**
    * Personal ranking (ADR 0006): most points a paper gains (or loses) for being like one the
-   * reader liked (or disliked). 3 is one step on the opportunity score. 0 turns it off.
+   * reader liked (or disliked). 6 is two steps on the opportunity score. 0 turns it off.
    */
-  personalWeight: 3,
+  personalWeight: 6,
   /** Word-overlap similarity (0..1) at or below which two papers count as unrelated. */
   similarityFloor: 0.1,
 } as const;

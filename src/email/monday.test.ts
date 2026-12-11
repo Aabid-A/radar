@@ -196,7 +196,7 @@ describe("personal ranking in the Monday email (ADR 0006)", () => {
   }
   const rankOf = (text: string, title: string) => text.split("\n").find((l) => l.includes(title))?.split(".")[0];
 
-  // Each rank is 1 point apart here and a close match gains up to 3, so #11 can climb into the ten.
+  // Each rank is 1 point apart here and a close match gains up to personalWeight, so #11 can climb into the ten.
   it("a thumbs-up on a paper brings a similar new paper into the reader's ten", async () => {
     const text = await withReader("thumbs_up");
     expect(Number(rankOf(text, "Prompt injection filters"))).toBeLessThanOrEqual(10);
@@ -207,9 +207,14 @@ describe("personal ranking in the Monday email (ADR 0006)", () => {
     expect(Number(rankOf(await withReader("save"), "Prompt injection filters"))).toBeLessThanOrEqual(10);
   });
 
-  it("a thumbs-down on a paper pushes a similar one down the reader's ten", async () => {
+  it("a thumbs-down on a paper pushes a similar one down or out of the reader's ten", async () => {
     expect(rankOf(await withReader(undefined, 5), "Prompt injection filters")).toBe("5");
-    expect(Number(rankOf(await withReader("thumbs_down", 5), "Prompt injection filters"))).toBeGreaterThan(5);
+    const text = await withReader("thumbs_down", 5);
+    const down = rankOf(text, "Prompt injection filters");
+    expect(down === undefined || Number(down) > 5).toBe(true); // lower, or out of the ten
+    // still a full ten: the paper fell, it didn't go missing
+    expect(text.split("\n").filter((l) => /^\d+\. /.test(l))).toHaveLength(10);
+    if (down === undefined) expect(text).toContain("Query planner study 11");
   });
 
   it("with no ratings the email has the published order", async () => {
