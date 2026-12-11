@@ -123,7 +123,9 @@ export function claudeAdapter(opts: ClaudeOptions = {}): ModelAdapter {
       spent.outputTokens += res.usage.output_tokens;
       spent.calls += 1;
       if (res.stop_reason === "refusal") throw new Error("Claude declined to answer");
-      if (res.stop_reason === "max_tokens") throw new Error("Claude's reply was cut off at the token limit");
+      if (res.stop_reason === "max_tokens" || res.stop_reason === "model_context_window_exceeded") {
+        throw new Error("Claude's reply was cut off at the token limit");
+      }
       const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
       if (!text) throw new Error("Claude returned no text");
       return text;

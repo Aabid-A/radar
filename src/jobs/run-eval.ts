@@ -1,12 +1,11 @@
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { capEvalSet, loadEvalSet } from "@/evals/eval-set";
 import { runEval } from "@/evals/run-eval";
 import { modelAdapter, modelProvider } from "@/judge/model";
-import { loadLocalEnv } from "@/local/env";
 
 // The contract is in evals/README.md. Never print the API key.
 // On a laptop, keys and RADAR_MODEL_PROVIDER can sit in .env.local; in CI the environment has them.
-loadLocalEnv();
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 const need = (name: string) => {
   const v = process.env[name];
   if (!v) throw new Error(`${name} is not set`);
@@ -21,7 +20,7 @@ const count = (name: string) => {
 const set = capEvalSet(loadEvalSet(need("EVAL_SET")), count("EVAL_MAX_PAPERS"));
 const model = modelAdapter();
 const summary = await runEval(model, set, count("EVAL_RUNS"));
-writeFileSync(need("EVAL_OUTPUT"), JSON.stringify(summary));
+writeFileSync(need("EVAL_OUTPUT"), JSON.stringify({ ...summary, provider: modelProvider() }));
 const spent = model.usage?.();
 if (spent && spent.calls > 0) {
   const per = (n: number) => Math.round(n / spent.calls);

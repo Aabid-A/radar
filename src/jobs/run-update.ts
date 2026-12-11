@@ -1,4 +1,4 @@
-import { MISSING_CREDENTIAL, modelAdapter, modelProvider } from "@/judge/model";
+import { MISSING_CREDENTIAL, modelAdapter, modelProvider, type ModelProvider } from "@/judge/model";
 import { loadLocalEnv } from "@/local/env";
 import { createArxivClient } from "@/sources/arxiv/client";
 import { createFileCache } from "@/sources/file-cache";
@@ -12,7 +12,13 @@ import { runUpdate } from "./update";
 
 // `npm run update`: fetch, judge and enrich new papers for a laptop Radar. API keys are read, never logged.
 const db = loadLocalEnv();
-const provider = modelProvider();
+let provider: ModelProvider;
+try {
+  provider = modelProvider();
+} catch (e) {
+  console.error(e instanceof Error ? e.message : e);
+  process.exit(1);
+}
 // Claude's credential may be an `ant auth login` profile, which only the SDK can find: a missing one shows up on the first call.
 if (provider === "gemini" && !process.env.GEMINI_API_KEY) {
   console.error(`${MISSING_CREDENTIAL.gemini}\nThen run \`npm run update\` again.`);

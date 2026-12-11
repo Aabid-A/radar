@@ -51,11 +51,12 @@ To compare the two on your own ratings before switching (this spends credit on
 both):
 
 ```bash
-EVAL_SET=evals EVAL_MAX_PAPERS=40 EVAL_RUNS=3 EVAL_OUTPUT=/tmp/gemini.json npm run eval
+RADAR_MODEL_PROVIDER=gemini EVAL_SET=evals EVAL_MAX_PAPERS=40 EVAL_RUNS=3 EVAL_OUTPUT=/tmp/gemini.json npm run eval
 RADAR_MODEL_PROVIDER=claude EVAL_SET=evals EVAL_MAX_PAPERS=40 EVAL_RUNS=3 EVAL_OUTPUT=/tmp/claude.json npm run eval
 ```
 
-Each prints its score; the Claude run also prints the tokens spent per paper.
+Each prints its score and provider (a value set on the command line wins over
+`.env.local`); the Claude run also prints the tokens spent per paper.
 
 ## Stack
 
