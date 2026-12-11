@@ -71,6 +71,14 @@ export const JUDGE_CONFIG = {
   backoffBaseMs: 15000,
   /** Gemini free tier allows about 10 requests per minute. */
   minRequestIntervalMs: 7000,
+  /** Used when RADAR_MODEL_PROVIDER=claude. CLAUDE_MODEL overrides the model. */
+  claude: {
+    model: "claude-haiku-5-5",
+    /** A scoring reply is short; this leaves room for the model's thinking too. */
+    maxTokens: 8000,
+    /** Haiku's default is medium. Low is cheaper; the eval decides whether it holds up (issue #76). */
+    effort: "low",
+  },
 } as const;
 
 export const RANK_CONFIG = {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { LEARN_CONFIG } from "@/config/industries";
-import type { ModelAdapter } from "@/judge/model";
+import type { JsonSchema, ModelAdapter } from "@/judge/model";
 import type { GraphPaper, OpenAlexClient } from "@/sources/openalex/client";
 import type { Store } from "@/store";
 import type { ReadingPath, ReadingStep } from "./types";
@@ -26,6 +26,25 @@ export function buildStepPrompt(target: string, paper: GraphPaper): string {
   };
   return promptFile("step.md").replace(/\{\{(\w+)\}\}/g, (m, key: string) => values[key] ?? m);
 }
+
+/** The reply's shape, for providers that can hold to it. `parseStep` is still the check. */
+export const STEP_SCHEMA: JsonSchema = {
+  type: "object",
+  properties: {
+    summary: { type: "string" },
+    questions: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { question: { type: "string" }, answer: { type: "string" } },
+        required: ["question", "answer"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["summary", "questions"],
+  additionalProperties: false,
+};
 
 /** Check the model's reply against the schema. Anything else is an error, never stored. */
 export function parseStep(text: string): Pick<ReadingStep, "summary" | "questions"> {
@@ -79,7 +98,7 @@ export async function getReadingPath(deps: {
   const path: ReadingPath = [];
   for (const c of chosen) {
     try {
-      const step = parseStep(await model.generateJson(buildStepPrompt(paper.title, c)));
+      const step = parseStep(await model.generateJson(buildStepPrompt(paper.title, c), STEP_SCHEMA));
       path.push({ paperId: c.id, title: c.title, year: c.year, ...step });
     } catch (e) {
       // internal: model or schema failures are logged by the caller, never shown to the reader

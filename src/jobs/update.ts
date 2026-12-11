@@ -1,3 +1,4 @@
+import { ModelSetupError } from "@/judge/model";
 import type { EnrichSummary } from "./enrich-papers";
 import type { ImportSummary } from "./import-arxiv";
 import type { JudgeSummary } from "./judge-papers";
@@ -14,6 +15,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : "unknown error
 
 /** What to tell the reader when a step failed: a rejected key needs fixing, anything else can wait for the next run. */
 export function failureLine(name: string, e: unknown): string {
+  if (e instanceof ModelSetupError) return `${name}: failed. ${e.message}`;
   const m = message(e);
   if (/API_KEY_INVALID|API key not valid/.test(m)) return `${name}: failed. Gemini rejected the key: check GEMINI_API_KEY in .env.local.`;
   return `${name}: failed (${m.length > 160 ? `${m.slice(0, 160)}…` : m}). Run \`npm run update\` again later.`;
@@ -38,7 +40,7 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   };
   await step("Import", steps.importPapers, (r) => `${r.added} new papers (${r.fetched} fetched, ${r.skipped} already stored)`);
   await step("Judge", steps.judge, (r) =>
-    [`${r.judged} papers judged`, r.skipped ? `${r.skipped} skipped` : "", r.waiting ? `${r.waiting} wait for the next update` : "", r.quotaReached ? "Gemini's daily quota is used up" : ""]
+    [`${r.judged} papers judged`, r.skipped ? `${r.skipped} skipped` : "", r.waiting ? `${r.waiting} wait for the next update` : "", r.quotaReached ? "the model's quota is used up for now" : ""]
       .filter(Boolean)
       .join(", "),
   );

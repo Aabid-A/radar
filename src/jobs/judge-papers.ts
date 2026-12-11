@@ -1,6 +1,6 @@
 import { JUDGE_CONFIG, categoriesFor } from "@/config/industries";
 import { judgePaper } from "@/judge/judge";
-import type { ModelAdapter } from "@/judge/model";
+import { ModelSetupError, type ModelAdapter } from "@/judge/model";
 import type { Store } from "@/store";
 
 export type JudgeSummary = { judged: number; skipped: number; waiting: number; quotaReached: boolean };
@@ -13,8 +13,8 @@ export const FAILURES_IN_A_ROW = 3;
 
 /**
  * Judge stored papers the judge has not seen yet, saving each as it goes. Running out of
- * Gemini quota is a normal end on the free tier: the run stops cleanly and the rest wait
- * for tomorrow. A paper that fails on its own (say, a reply that fails validation) is
+ * model quota (Gemini's free tier, or a Claude rate limit) is a normal end: the run stops
+ * cleanly and the rest wait for the next run. A paper that fails on its own (say, a reply that fails validation) is
  * skipped and tried again next run, so it can't hold up the papers behind it. Failures
  * in a row fail the run.
  */
@@ -38,7 +38,7 @@ export async function judgeNewPapers(deps: {
         judged++;
         inARow = 0;
       } catch (e) {
-        if (isQuotaError(e) || ++inARow >= FAILURES_IN_A_ROW) throw e;
+        if (isQuotaError(e) || e instanceof ModelSetupError || ++inARow >= FAILURES_IN_A_ROW) throw e;
         skipped++;
         log(`skipped paper ${p.id}: ${e instanceof Error ? e.message : "judge failed"}`);
       }
@@ -46,7 +46,7 @@ export async function judgeNewPapers(deps: {
   } catch (e) {
     if (!isQuotaError(e)) throw e;
     const waiting = papers.length - judged - skipped;
-    log(`Gemini quota reached after ${judged} of ${papers.length} papers; the rest wait for the next run`);
+    log(`Model quota reached after ${judged} of ${papers.length} papers; the rest wait for the next run`);
     return { judged, skipped, waiting, quotaReached: true };
   } finally {
     log(`judged ${judged} of ${papers.length} papers${skipped ? `, skipped ${skipped}` : ""}`);

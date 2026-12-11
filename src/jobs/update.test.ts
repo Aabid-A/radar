@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MISSING_CREDENTIAL, ModelSetupError } from "@/judge/model";
 import { failureLine, runUpdate, type UpdateSteps } from "./update";
 
 const ok: UpdateSteps = {
@@ -21,7 +22,7 @@ describe("runUpdate", () => {
   it("says when the quota ran out and what waits for the next update", async () => {
     const r = await runUpdate({ ...ok, judge: async () => ({ judged: 5, skipped: 1, waiting: 7, quotaReached: true }) });
     expect(r.ok).toBe(true);
-    expect(r.lines[1]).toBe("Judge: 5 papers judged, 1 skipped, 7 wait for the next update, Gemini's daily quota is used up");
+    expect(r.lines[1]).toBe("Judge: 5 papers judged, 1 skipped, 7 wait for the next update, the model's quota is used up for now");
   });
 
   it("keeps going after a failed step and reports the failure", async () => {
@@ -45,6 +46,11 @@ describe("failureLine", () => {
   it("points at the key when Gemini rejects it", () => {
     const e = new Error('Gemini call failed (HTTP 400): {"error":{"message":"API key not valid. Please pass a valid API key."}}');
     expect(failureLine("Judge", e)).toBe("Judge: failed. Gemini rejected the key: check GEMINI_API_KEY in .env.local.");
+  });
+
+  it("shows a setup problem in full, with what to do", () => {
+    const e = new ModelSetupError(MISSING_CREDENTIAL.claude);
+    expect(failureLine("Judge", e)).toBe(`Judge: failed. ${MISSING_CREDENTIAL.claude}`);
   });
 
   it("shortens long errors", () => {
