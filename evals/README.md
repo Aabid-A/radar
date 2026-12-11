@@ -3,13 +3,14 @@
 The eval set is a list of recent papers the owner rated by hand. `npm run eval`
 asks the judge to score the same papers and reports how closely the judge
 agrees with the owner. The eval gate (`.github/workflows/eval.yml`) runs it on
-every pull request that changes `src/judge/` or `evals/`, so judge changes can
-merge without the owner, but only if they don't make the judge worse.
+every pull request that changes `src/judge/`, `src/config/` (where
+`JUDGE_CONFIG` holds the judge's model and settings) or `evals/`, so judge
+changes can merge without the owner, but only if they don't make the judge
+worse.
 
 The judge is scored with the model in `JUDGE_CONFIG.model`
-(`src/config/industries.ts`), now `gemini-flash-lite-latest`. The gate doesn't
-watch that file, so a PR that changes the model should also touch this README
-to get scored.
+(`src/config/industries.ts`); `GEMINI_MODEL` overrides it on a laptop, and no
+workflow sets it.
 
 ## Files
 
@@ -88,7 +89,7 @@ scores are comparable between a PR and main.
 
 ## How the gate decides
 
-1. No change under `src/judge/` or `evals/`: pass, nothing run.
+1. No change under `src/judge/`, `src/config/` or `evals/`: pass, nothing run.
 2. No rated papers yet, or the PR's `npm run eval` is still the placeholder
    (ratings landed before the judge): pass with a notice.
 3. Score the PR, then main, both on the PR's eval set, `runs` times each.

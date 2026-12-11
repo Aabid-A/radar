@@ -3,8 +3,9 @@ name: eval
 # The eval gate: a PR that changes the judge or the eval set must not make the
 # judge agree less with the owner's ratings. See evals/README.md.
 #
-# The job starts on every PR and exits early unless src/judge/ or evals/
-# changed, so it always reports a status and can be made a required check.
+# The job starts on every PR and exits early unless src/judge/, src/config/
+# (the judge's model and settings) or evals/ changed, so it always reports a
+# status and can be made a required check.
 
 on:
   pull_request:
@@ -33,10 +34,10 @@ jobs:
       - name: Did the judge or the eval set change?
         id: scope
         run: |
-          if git diff --name-only "origin/$BASE_REF...HEAD" | grep -qE '^(src/judge/|evals/)'; then
+          if git diff --name-only "origin/$BASE_REF...HEAD" | grep -qE '^(src/judge/|src/config/|evals/)'; then
             echo "run=yes" >> "$GITHUB_OUTPUT"
           else
-            echo "No change under src/judge/ or evals/; nothing to evaluate."
+            echo "No change under src/judge/, src/config/ or evals/; nothing to evaluate."
             echo "run=no" >> "$GITHUB_OUTPUT"
           fi
 

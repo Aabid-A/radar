@@ -98,8 +98,8 @@ safety is in the checks, the eval gate and the review. An agent merges a PR
 when all of these hold on the final commit:
 - `/review-loop` passed, with no open bug findings;
 - the ruleset's checks (`checks`, `pr-hygiene`) passed;
-- if the diff touches `src/judge/` or `evals/`, the `eval` job passed. The
-  ruleset doesn't require it (it is advisory), so check it yourself;
+- if the diff touches `src/judge/`, `src/config/` or `evals/`, the `eval` job
+  passed. The ruleset doesn't require it (it is advisory), so check it yourself;
 - the diff touches no path listed in `.github/CODEOWNERS` (the factory's
   rules: its workflows, gates, checks, hooks and agent instructions).
 

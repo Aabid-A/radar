@@ -3,7 +3,7 @@
 # PR is parked for the owner instead.
 #
 # Deliberately not listed:
-# - src/judge/ and evals/: the eval gate (.github/workflows/eval.yml) protects them.
+# - src/judge/, src/config/ and evals/: the eval gate (.github/workflows/eval.yml) protects them.
 # - feature workflows such as .github/workflows/import.yml: they merge through
 #   the normal checks and review, like any other feature code.
 
