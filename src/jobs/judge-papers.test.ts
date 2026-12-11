@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ModelAdapter } from "@/judge/model";
+import { ModelSetupError, type ModelAdapter } from "@/judge/model";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Paper } from "@/sources/arxiv/types";
@@ -48,6 +48,14 @@ describe("judging new papers", () => {
     const store = await storeWith(FAILURES_IN_A_ROW + 2);
     await expect(judgeNewPapers({ model: model(1, new Error("Gemini call failed (HTTP 400): bad request")), store })).rejects.toThrow("HTTP 400");
     expect(await store.listPapersToJudge(10)).toHaveLength(FAILURES_IN_A_ROW + 1);
+  });
+
+  it("stops at once on a setup problem, rather than trying the next papers", async () => {
+    const store = await storeWith(FAILURES_IN_A_ROW + 2);
+    let calls = 0;
+    const noCredential: ModelAdapter = { generateJson: async () => { calls++; throw new ModelSetupError("No Claude credential found."); } };
+    await expect(judgeNewPapers({ model: noCredential, store })).rejects.toThrow("No Claude credential");
+    expect(calls).toBe(1);
   });
 
   it("skips one paper with a bad reply and judges the rest", async () => {

@@ -34,6 +34,29 @@ npm run radar                # open http://localhost:3000
   waitlist and the Monday email. Set `RADAR_MODE=hosted` in `.env.local` to see
   them.
 
+### Judging with Claude instead of Gemini
+
+Gemini's free tier judges about 200 papers a day. To judge every paper without
+waiting, Radar can use Claude Haiku on the pay-as-you-go Claude API instead:
+about $0.001 a paper, a few dollars a month. It needs a Claude Console account
+with credit, which is separate from a claude.ai plan.
+
+1. Sign in once with `ant auth login`, or put an API key from the Console on the
+   `ANTHROPIC_API_KEY` line of `.env.local`. Set a monthly spend limit in the
+   Console if you want a hard cap.
+2. Set `RADAR_MODEL_PROVIDER=claude` in `.env.local`.
+3. Run `npm run update` as usual. Reading paths use the same provider.
+
+To compare the two on your own ratings before switching (this spends credit on
+both):
+
+```bash
+EVAL_SET=evals EVAL_MAX_PAPERS=40 EVAL_RUNS=3 EVAL_OUTPUT=/tmp/gemini.json npm run eval
+RADAR_MODEL_PROVIDER=claude EVAL_SET=evals EVAL_MAX_PAPERS=40 EVAL_RUNS=3 EVAL_OUTPUT=/tmp/claude.json npm run eval
+```
+
+Each prints its score; the Claude run also prints the tokens spent per paper.
+
 ## Stack
 
 TypeScript on Node 22 (ESM, strict), Next.js (App Router), vitest, Postgres

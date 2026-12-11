@@ -1,4 +1,4 @@
-import { geminiAdapter } from "@/judge/model";
+import { MISSING_CREDENTIAL, modelAdapter, modelProvider } from "@/judge/model";
 import { loadLocalEnv } from "@/local/env";
 import { createArxivClient } from "@/sources/arxiv/client";
 import { createFileCache } from "@/sources/file-cache";
@@ -10,23 +10,26 @@ import { importArxiv } from "./import-arxiv";
 import { judgeNewPapers } from "./judge-papers";
 import { runUpdate } from "./update";
 
-// `npm run update`: fetch, judge and enrich new papers for a laptop Radar. GEMINI_API_KEY is read, never logged.
+// `npm run update`: fetch, judge and enrich new papers for a laptop Radar. API keys are read, never logged.
 const db = loadLocalEnv();
-if (!process.env.GEMINI_API_KEY) {
-  console.error(
-    "GEMINI_API_KEY is missing. Get a free key at https://aistudio.google.com/apikey, then add a line\n" +
-      "  GEMINI_API_KEY=<your key>\nto .env.local in this folder (it is git-ignored) and run `npm run update` again.",
-  );
+const provider = modelProvider();
+// Claude's credential may be an `ant auth login` profile, which only the SDK can find: a missing one shows up on the first call.
+if (provider === "gemini" && !process.env.GEMINI_API_KEY) {
+  console.error(`${MISSING_CREDENTIAL.gemini}\nThen run \`npm run update\` again.`);
   process.exit(1);
 }
-console.log(`Updating ${db}. Judging runs at Gemini's free-tier pace (about 8 papers a minute), so a big batch takes a while.`);
+console.log(
+  provider === "gemini"
+    ? `Updating ${db}. Judging runs at Gemini's free-tier pace (about 8 papers a minute), so a big batch takes a while.`
+    : `Updating ${db}, judging with Claude.`,
+);
 const store = openStoreFromEnv();
 try {
   await store.migrate();
   const { ok, lines } = await runUpdate(
     {
       importPapers: () => importArxiv({ client: createArxivClient({ cache: createFileCache(".cache/arxiv") }), store, log: console.log }),
-      judge: () => judgeNewPapers({ model: geminiAdapter(), store, log: console.log }),
+      judge: () => judgeNewPapers({ model: modelAdapter(), store, log: console.log }),
       enrich: () =>
         enrichPapers({
           openAlex: createOpenAlexClient({ cache: createFileCache(".cache/openalex") }),

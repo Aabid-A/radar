@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { JUDGE_CONFIG } from "@/config/industries";
-import type { ModelAdapter } from "./model";
+import type { JsonSchema, ModelAdapter } from "./model";
 
 export type Judged = {
   opportunity: number;
@@ -28,6 +28,19 @@ export function buildPrompt(paper: JudgeInput): string {
     .replace("{{abstract}}", () => paper.abstract);
 }
 
+/** The reply's shape, for providers that can hold to it. `parseJudged` is still the check. */
+export const JUDGED_SCHEMA: JsonSchema = {
+  type: "object",
+  properties: Object.fromEntries(
+    SCORES.flatMap((key) => [
+      [key, { type: "integer", enum: [1, 2, 3, 4, 5] }],
+      [`${key}Reason`, { type: "string" }],
+    ]),
+  ),
+  required: SCORES.flatMap((key) => [key, `${key}Reason`]),
+  additionalProperties: false,
+};
+
 /** Check the model's reply against the schema. Anything else is an error, never passed on. */
 export function parseJudged(text: string): Judged {
   let raw: unknown;
@@ -53,7 +66,7 @@ export function parseJudged(text: string): Judged {
 }
 
 export async function judgePaper(model: ModelAdapter, paper: JudgeInput): Promise<Judged> {
-  return parseJudged(await model.generateJson(buildPrompt(paper)));
+  return parseJudged(await model.generateJson(buildPrompt(paper), JUDGED_SCHEMA));
 }
 
 /** Judge at most `max` papers (config by default), one at a time. Returns scores keyed by paper id. */

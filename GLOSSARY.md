@@ -15,7 +15,7 @@ idea needs a name; change one only in a PR that renames it everywhere.
 | **personal ranking** | A reader's own order, from their **taste**: papers they gave a thumbs-up or saved lift similar papers (by word overlap), thumbs-down ones push similar papers down. Used in their Monday email and on the top list as "Ranked for you" (ADR 0006). |
 | **mix** | A reader's point on the mix pad (x, y from 0 to 100) that sets all four ranking weights at once: corners stand for opportunity, commercial potential, ease of building and low barriers, and points between blend them. The official point gives the default weights. Kept in the URL (`?mix=`) and the browser. Lives in `src/rank/mix.ts`. |
 | **mix map** | The mix pad drawn as territories: each shaded region is where one paper ranks first. Lives in `src/rank/mix-map.ts`. |
-| **judge** | The LLM step that scores a paper and writes its reasons. Lives in `src/judge/`; its output is always schema-validated. |
+| **judge** | The LLM step that scores a paper and writes its reasons. Lives in `src/judge/`; its output is always schema-validated. Gemini by default; `RADAR_MODEL_PROVIDER=claude` uses Claude Haiku. |
 | **score** | A number the judge gives a paper on one axis: newly possible (opportunity), commercial potential, build difficulty. Ranking combines scores with feedback. |
 | **reason** | The judge's short stated justification for a score, shown to the user next to the item. |
 | **reading path** | A "get up to speed" sequence built from an item's citation graph: ordered papers, each with a summary and check questions. Lives in `src/learn/`. |

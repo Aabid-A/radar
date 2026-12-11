@@ -59,6 +59,10 @@ The gate calls `npm run eval` with these environment variables:
 | `EVAL_RUNS` | score the set this many times |
 | `EVAL_OUTPUT` | write the result here as JSON |
 | `GEMINI_API_KEY` | Gemini API key (never log or store it) |
+| `RADAR_MODEL_PROVIDER` | optional: `claude` scores with Claude instead (key from `ANTHROPIC_API_KEY` or `ant auth login`). The gate doesn't set it yet, so it scores Gemini. |
+
+Run by hand, `npm run eval` also reads `.env.local`, and with Claude it prints the
+tokens spent per paper.
 
 Each run scores every paper; `measureRun` in `src/evals/metrics.ts` compares the
 judge's opportunity scores with the owner's (Spearman rank correlation, and

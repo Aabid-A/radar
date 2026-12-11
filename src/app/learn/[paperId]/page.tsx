@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { geminiAdapter } from "@/judge/model";
+import { modelAdapter } from "@/judge/model";
 import { getReadingPath, ReadingPathError } from "@/learn/path";
 import { createOpenAlexClient } from "@/sources/openalex/client";
 import { openStoreFromEnv } from "@/store";
@@ -15,7 +15,7 @@ export default async function ReadingPathPage({ params }: { params: Promise<{ pa
     if (!paper) return <Message title="Not found">We don&apos;t have that paper.</Message>;
     let path;
     try {
-      path = await getReadingPath({ store, openAlex: createOpenAlexClient(), model: geminiAdapter(), paperId });
+      path = await getReadingPath({ store, openAlex: createOpenAlexClient(), model: modelAdapter(), paperId });
     } catch (e) {
       if (e instanceof ReadingPathError) return <Message title={paper.title}>{e.message}</Message>;
       console.error(e instanceof Error ? e.message : e);
