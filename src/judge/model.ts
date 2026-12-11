@@ -18,7 +18,8 @@ const retryable = (e: unknown) => {
 export function geminiAdapter(opts: Options = {}): ModelAdapter {
   const apiKey = opts.apiKey ?? process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY is not set");
-  const model = opts.model ?? process.env.GEMINI_MODEL ?? JUDGE_CONFIG.model;
+  // `||`, not `??`: an empty GEMINI_MODEL= line (as in .env.example) means "use the default".
+  const model = opts.model || process.env.GEMINI_MODEL || JUDGE_CONFIG.model;
   const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
   let last = 0;
