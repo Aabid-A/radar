@@ -265,7 +265,8 @@ button:focus-visible {
   margin-top: var(--s5);
 }
 
-input[type="email"] {
+input[type="email"],
+input[type="search"] {
   font: inherit;
   padding: var(--s2) var(--s3);
   border: var(--border-width) solid var(--line);
@@ -324,12 +325,69 @@ fieldset {
 }
 
 .saved li {
+  padding: var(--s3) 0;
+  border-top: var(--border-width) solid var(--line);
+}
+
+.saved-group {
+  margin-top: var(--s6);
+}
+
+.saved-group h2 .count {
+  color: var(--muted);
+  font-weight: var(--weight-normal);
+}
+
+.saved-head {
   display: flex;
   justify-content: space-between;
   gap: var(--s4);
   align-items: center;
-  padding: var(--s3) 0;
-  border-top: var(--border-width) solid var(--line);
+}
+
+.saved-note {
+  margin: var(--s2) 0 0;
+  white-space: pre-wrap;
+}
+
+.saved-edit summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  font-size: var(--text-small);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.saved-edit summary:focus-visible,
+.saved-edit select:focus-visible,
+.saved-edit textarea:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+
+.saved-edit .stack {
+  margin-top: var(--s2);
+  max-width: 36rem;
+}
+
+.saved-edit textarea,
+.saved-edit select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  padding: var(--s2) var(--s3);
+}
+
+.saved-edit select {
+  min-height: var(--tap-target);
+}
+
+.saved-edit .stack button {
+  justify-self: start;
+  min-height: var(--tap-target);
 }
 
 :root[data-authors="off"] .authors {
@@ -831,6 +889,56 @@ fieldset {
   margin-left: auto;
 }
 
+/* search: a quiet box in the header, a full one on the search page */
+.site-search {
+  margin-left: auto;
+}
+
+.site-search + .site-links {
+  margin-left: 0;
+}
+
+.site-search input {
+  width: 10rem;
+  min-height: var(--tap-target);
+  padding: 0 var(--s3);
+  font-size: var(--text-small);
+}
+
+/* the header box on wide screens; a plain Search link below, where the box would push the links to a new row */
+.site-links .search-link {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .site-search {
+    display: none;
+  }
+
+  .site-links .search-link {
+    display: inline-flex;
+  }
+}
+
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin: var(--s5) 0 0;
+}
+
+.search-form input {
+  flex: 1 1 16rem;
+  min-height: var(--tap-target);
+}
+
+/* which industries a search result belongs to */
+.result-industry {
+  margin: 0 0 var(--s1);
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
 .site-tabs a,
 .site-links a {
   display: inline-flex;
@@ -1021,6 +1129,37 @@ fieldset {
 .since a[aria-current="page"] {
   color: var(--ink);
   border-bottom-color: var(--ink);
+}
+
+.since .count {
+  margin-left: var(--s1);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* a paper judged since the reader's last visit */
+.badge-new,
+.sector-new {
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.badge-new {
+  margin: 0 0 var(--s1);
+}
+
+.sector-new {
+  margin: 0 0 var(--s2);
+}
+
+/* above the card's stretched link, so it opens the "new" filter rather than the whole list */
+.sector-new a {
+  position: relative;
+  z-index: 1;
+  color: inherit;
 }
 
 /* past weekly briefings under a top list */

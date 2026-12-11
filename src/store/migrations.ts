@@ -186,4 +186,29 @@ export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
     // The next candidates frozen with a briefing (ADR 0004). Briefings published before this have none.
     sql: `ALTER TABLE briefings ADD COLUMN candidates TEXT NOT NULL DEFAULT '[]'`,
   },
+  {
+    id: 20,
+    // When each browser (owner "anon:<id>") or signed-in reader ("reader:<id>") viewed an industry's
+    // top list, to mark what's new since their last visit (src/rank/visits.ts).
+    sql: `CREATE TABLE visits (
+      owner TEXT NOT NULL,
+      industry TEXT NOT NULL,
+      seen_before TEXT,
+      last_seen TEXT NOT NULL,
+      PRIMARY KEY (owner, industry)
+    )`,
+  },
+  {
+    id: 21,
+    // A saved paper's note and status (exploring, building, dropped), per owner as in visits.
+    // Only saved papers have a row; unsaving deletes it.
+    sql: `CREATE TABLE saved_notes (
+      owner TEXT NOT NULL,
+      paper_id TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'exploring',
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (owner, paper_id)
+    )`,
+  },
 ];

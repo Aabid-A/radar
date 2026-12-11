@@ -3,7 +3,7 @@ import { INDUSTRIES, INDUSTRY_LABELS, type Industry } from "@/config/industries"
 import { isPersonal } from "@/config/mode";
 import { NavLink } from "./NavLink";
 
-/** The bar on every page: the name, one tab per industry, and the reader's own pages (no Account on a laptop Radar). */
+/** The bar on every page: the name, one tab per industry, search, and the reader's own pages (no Account on a laptop Radar). */
 export function SiteHeader() {
   return (
     <header className="site-header">
@@ -18,7 +18,16 @@ export function SiteHeader() {
             </NavLink>
           ))}
         </nav>
+        <form className="site-search" action="/search" role="search">
+          <label htmlFor="site-search-q" className="visually-hidden">
+            Search papers
+          </label>
+          <input id="site-search-q" type="search" name="q" placeholder="Search" />
+        </form>
         <nav className="site-links" aria-label="Your Radar">
+          <NavLink href="/search" match="/search" className="search-link">
+            Search
+          </NavLink>
           <NavLink href="/learn" match="/learn">
             Learn
           </NavLink>
