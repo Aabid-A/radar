@@ -46,6 +46,15 @@ export type RankedItem = Item & { rank: number; combined: number };
  */
 export type Visit = { seenBefore: string | null; lastSeen: string };
 
+/** Where a saved paper stands for the reader. "dropped" is not a dislike: it just stops counting as a like. */
+export const SAVED_STATUSES = ["exploring", "building", "dropped"] as const;
+/** The longest note kept on a saved paper; anything past it is cut. */
+export const MAX_NOTE_LENGTH = 2000;
+export type SavedStatus = (typeof SAVED_STATUSES)[number];
+
+/** A saved paper with the reader's note and status. */
+export type Saved = { paper: Paper; note: string; status: SavedStatus; savedAt: string };
+
 /** `items` is the official top 10. `candidates` are the next ranked items (empty for older briefings), kept so a reader's own weights can pick from them. */
 export type Briefing = { industry: string; week: string; items: RankedItem[]; candidates: RankedItem[]; publishedAt: string };
 
@@ -120,6 +129,10 @@ export type Store = {
   addToWaitlist(email: string): Promise<boolean>;
   /** This owner's visit records, by industry. */
   listVisits(owner: { anonId: string } | { readerId: string }): Promise<Map<string, Visit>>;
+  /** This owner's saved papers, most recently saved first, with notes and status. */
+  listSaved(owner: { anonId: string } | { readerId: string }): Promise<Saved[]>;
+  /** Sets the note and/or status of a paper the owner has saved; false (and nothing kept) if it isn't saved. */
+  updateSaved(owner: { anonId: string } | { readerId: string }, paperId: string, change: { note?: string; status?: SavedStatus }): Promise<boolean>;
   saveVisit(owner: { anonId: string } | { readerId: string }, industry: string, visit: Visit): Promise<void>;
   /**
    * Count one attempt against `key` and return the attempts so far, this one included.

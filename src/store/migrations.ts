@@ -198,4 +198,17 @@ export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
       PRIMARY KEY (owner, industry)
     )`,
   },
+  {
+    id: 21,
+    // A saved paper's note and status (exploring, building, dropped), per owner as in visits.
+    // Only saved papers have a row; unsaving deletes it.
+    sql: `CREATE TABLE saved_notes (
+      owner TEXT NOT NULL,
+      paper_id TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'exploring',
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (owner, paper_id)
+    )`,
+  },
 ];
