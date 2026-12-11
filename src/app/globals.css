@@ -265,7 +265,8 @@ button:focus-visible {
   margin-top: var(--s5);
 }
 
-input[type="email"] {
+input[type="email"],
+input[type="search"] {
   font: inherit;
   padding: var(--s2) var(--s3);
   border: var(--border-width) solid var(--line);
@@ -829,6 +830,42 @@ fieldset {
 
 .site-links {
   margin-left: auto;
+}
+
+/* search: a quiet box in the header, a full one on the search page */
+.site-search {
+  margin-left: auto;
+}
+
+.site-search + .site-links {
+  margin-left: 0;
+}
+
+.site-search input {
+  width: 10rem;
+  margin: var(--s1) 0;
+  line-height: 1;
+  padding: var(--s2) var(--s3);
+  font-size: var(--text-small);
+}
+
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin: var(--s5) 0 0;
+}
+
+.search-form input {
+  flex: 1 1 16rem;
+  min-height: var(--tap-target);
+}
+
+/* which industries a search result belongs to */
+.result-industry {
+  margin: 0 0 var(--s1);
+  font-size: var(--text-small);
+  color: var(--muted);
 }
 
 .site-tabs a,
