@@ -5,7 +5,7 @@ import { isPersonal } from "@/config/mode";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import { SAVED_STATUSES, TODAY_VISIT_KEY, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type Store, type Visit } from "./types";
+import { PERSONAL_ANON_ID, SAVED_STATUSES, TODAY_VISIT_KEY, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type Store, type Visit } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -540,6 +540,8 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
     },
 
     async claimAnonymousFeedback(anonId, readerId) {
+      // the personal reader's data is never claimed, whatever a cookie says
+      if (anonId === PERSONAL_ANON_ID) return 0;
       // The reader's own answer wins: drop anonymous rows that clash with it, so a paper keeps one thumb.
       await db.run(
         `DELETE FROM feedback WHERE anon_id = ? AND EXISTS (

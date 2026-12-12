@@ -51,7 +51,8 @@ export type Visit = { seenBefore: string | null; lastSeen: string };
 
 /**
  * The anonymous id of the one reader of a personal Radar: every browser and device is this reader (#94).
- * Not a random id, so it can never clash with a browser's cookie id.
+ * Browsers get random UUIDs, so only a hand-set cookie could carry this value: hosted mode treats such a
+ * cookie as none, and it is never claimed by a signed-in reader.
  */
 export const PERSONAL_ANON_ID = "personal";
 

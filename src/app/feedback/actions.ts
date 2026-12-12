@@ -97,6 +97,8 @@ export async function saveNote(paperId: string, note: string): Promise<{ stored:
  * ranking. Personal mode only (#94): a hosted Radar keeps the mix in the link and the browser.
  */
 export async function saveMix(raw: string | null): Promise<void> {
+  // a server action takes anything a client sends
+  if (raw !== null && typeof raw !== "string") return;
   const mix = raw === null ? undefined : parseMix(raw);
   if (!isPersonal() || (raw !== null && !mix)) return;
   const store = openStoreFromEnv();

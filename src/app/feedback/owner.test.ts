@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Store } from "@/store/types";
+import { PERSONAL_ANON_ID, type Store } from "@/store/types";
 
 // One request's cookies: a browser is just its cookie jar.
 let jar = new Map<string, string>();
@@ -48,5 +48,14 @@ describe("feedbackOwner", () => {
     expect(ipadCookie).not.toBe("laptop-id");
     expect(reader).toEqual({ readerId: "reader-1" });
     expect(new Set([laptop, ipad, reader, PERSONAL_OWNER].map((o) => JSON.stringify(o))).size).toBe(4);
+  });
+
+  it("treats a hand-set cookie naming the personal reader as no cookie in hosted mode", async () => {
+    vi.stubEnv("RADAR_MODE", "hosted");
+    const owner = await ownerOf({ radar_anon: PERSONAL_ANON_ID });
+    expect(owner).not.toEqual(PERSONAL_OWNER);
+    expect(jar.get("radar_anon")).toBe((owner as { anonId: string }).anonId);
+    jar = new Map([["radar_anon", PERSONAL_ANON_ID]]);
+    expect(await feedbackOwner(store, false)).toBeUndefined();
   });
 });

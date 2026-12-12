@@ -9,7 +9,8 @@ const THUMBS = "('thumbs_up', 'thumbs_down')";
  * - saves (and any other non-thumb feedback): one per paper, keeping the first save's time;
  * - thumbs: where browsers rated the same paper, the most recent rating wins (a tie keeps the thumbs-up);
  * - notes: notes on the same paper are joined, newest first, and the newest note's saved status is kept;
- * - hidden items: one per paper, keeping the earliest;
+ * - hidden items: one per paper, keeping the earliest, unless the winning thumb is a thumbs-up: a later
+ *   Save or thumbs-up on another browser showed the paper again, as it does on one browser;
  * - visits: per industry (and Today), the latest visit.
  *
  * Signed-in readers' rows are left alone. There is no transaction, so every step copies before it
@@ -50,12 +51,15 @@ export async function mergeAnonymousReaders(db: Db): Promise<void> {
 
   await mergeNotes(db, key);
 
+  // Hidden items follow the thumbs above: one whose winning thumb is a thumbs-up is shown again.
+  const liked = "EXISTS (SELECT 1 FROM feedback f WHERE f.anon_id = ? AND f.reader_id IS NULL AND f.paper_id = hidden_items.paper_id AND f.kind = 'thumbs_up')";
   await db.run(
     `INSERT INTO hidden_items (owner, paper_id, hidden_at)
-     SELECT ?, paper_id, MIN(hidden_at) FROM hidden_items WHERE owner LIKE 'anon:%' GROUP BY paper_id
+     SELECT ?, paper_id, MIN(hidden_at) FROM hidden_items WHERE owner LIKE 'anon:%' AND NOT ${liked} GROUP BY paper_id
      ON CONFLICT DO NOTHING`,
-    [key],
+    [key, me],
   );
+  await db.run(`DELETE FROM hidden_items WHERE owner = ? AND ${liked}`, [key, me]);
   await db.run("DELETE FROM hidden_items WHERE owner LIKE 'anon:%' AND owner <> ?", [key]);
 
   // The latest visit per industry; on a tie, the lowest owner key, so a rerun picks the same row.

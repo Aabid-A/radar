@@ -19,7 +19,9 @@ export async function feedbackOwner(store: Store, create: boolean): Promise<Owne
   const reader = await currentReader(store);
   if (reader) return { readerId: reader.id };
   const jar = await cookies();
+  // a hand-set cookie must not reach the personal reader's data
   let anonId = jar.get(AUTH_CONFIG.anonCookie)?.value;
+  if (anonId === PERSONAL_ANON_ID) anonId = undefined;
   if (!anonId && create) {
     anonId = randomUUID();
     jar.set(AUTH_CONFIG.anonCookie, anonId, {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createStore } from ".";
+import { notForMe, saveItem } from "@/rank/feedback";
 import { mergeAnonymousReaders } from "./one-reader";
 import { openSqlite } from "./sqlite";
 import { PERSONAL_ANON_ID, type Db } from "./types";
@@ -105,6 +106,47 @@ describe("one reader in personal mode (#94)", () => {
     await db.run("INSERT INTO feedback (paper_id, kind, anon_id, reader_id, created_at) VALUES ('c', 'thumbs_up', 'laptop', NULL, '2026-12-01T09:00:04.000Z')");
     await mergeAnonymousReaders(db);
     expect(await snapshot(db)).toEqual(once);
+  });
+
+  it("shows a hidden paper again when another browser's later thumbs-up wins, and keeps it hidden when the hide is later", async () => {
+    const db = openSqlite(":memory:");
+    let t = 0;
+    const clock = () => new Date(Date.UTC(2026, 11, 1, 9, 0, t++));
+    const before = createStore(db, clock);
+    await before.migrate();
+    await before.savePapers(["p5", "p6", "p7"].map(p));
+    const [laptop, ipad] = [{ anonId: "laptop" }, { anonId: "ipad" }];
+    await notForMe(before, laptop, "p5"); // hidden first ...
+    await before.saveFeedback(ipad, "p5", "thumbs_up"); // ... then liked elsewhere: shown again
+    await saveItem(before, ipad, "p6"); // saved first ...
+    await notForMe(before, laptop, "p6"); // ... then Not for me elsewhere: hidden, still saved
+    await notForMe(before, ipad, "p7"); // hidden on one browser only
+
+    const store = createStore(db, clock, { personal: true });
+    await store.migrate();
+    const thumbs = (await store.listFeedback(me)).filter((f) => f.kind !== "save").sort((x, y) => x.paperId.localeCompare(y.paperId));
+    expect(thumbs).toEqual([
+      { paperId: "p5", kind: "thumbs_up" },
+      { paperId: "p6", kind: "thumbs_down" },
+      { paperId: "p7", kind: "thumbs_down" },
+    ]);
+    expect(await store.listHidden(me)).toEqual(["p6", "p7"]);
+    expect((await store.listSaved(me)).map((s) => s.paper.id)).toEqual(["p6"]);
+    // and again, with the browsers' rows put back as if the first run had stopped before deleting them
+    const once = await snapshot(db);
+    await db.run("INSERT INTO hidden_items (owner, paper_id, hidden_at) VALUES ('anon:laptop', 'p5', '2026-12-01T09:00:00.000Z')");
+    await mergeAnonymousReaders(db);
+    expect(await snapshot(db)).toEqual(once);
+  });
+
+  it("never lets a signed-in reader claim the personal reader's data", async () => {
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    await store.savePapers([p("a")]);
+    await store.saveFeedback(me, "a", "save");
+    const reader = await store.upsertReader("r@x.test");
+    expect(await store.claimAnonymousFeedback(PERSONAL_ANON_ID, reader.id)).toBe(0);
+    expect(await store.listFeedback(me)).toEqual([{ paperId: "a", kind: "save" }]);
   });
 
   it("runs only on a personal Radar, and still runs there after a hosted migrate", async () => {
