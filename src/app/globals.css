@@ -302,8 +302,7 @@ fieldset {
   margin-top: var(--s4);
 }
 
-.reactions button,
-.saved button {
+.reactions button {
   font: inherit;
   font-size: var(--text-small);
   padding: var(--s1) var(--s3);
@@ -319,50 +318,151 @@ fieldset {
   font-weight: var(--weight-strong);
 }
 
-.reactions button:focus-visible,
-.saved button:focus-visible {
+.reactions button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-width);
 }
 
-.saved {
-  list-style: none;
-  padding: 0;
-}
-
-.saved li {
-  padding: var(--s3) 0;
-  border-top: var(--border-width) solid var(--line);
+/* ---- Saved ---- */
+.saved-page h1 {
+  margin-top: var(--s2);
 }
 
 .saved-group {
-  margin-top: var(--s6);
+  margin-top: var(--s7);
+}
+
+.saved-group h2 {
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-title);
 }
 
 .saved-group h2 .count {
-  color: var(--muted);
+  color: var(--faint);
   font-weight: var(--weight-normal);
+  font-variant-numeric: tabular-nums;
 }
 
-.saved-head {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--s4);
-  align-items: center;
+.saved-empty {
+  margin: var(--s4) 0 0;
+  padding-top: var(--s4);
+  border-top: var(--border-width) solid var(--line);
+  color: var(--muted);
+}
+
+.saved {
+  list-style: none;
+  margin: var(--s4) 0 0;
+  padding: 0;
+}
+
+.saved-entry {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s5) 0;
+  border-top: var(--border-width) solid var(--line);
+}
+
+.saved-entry .label {
+  margin: 0;
+}
+
+.saved-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-title);
+  overflow-wrap: anywhere;
+}
+
+.saved-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.saved-title a:hover {
+  color: var(--link-hover);
 }
 
 .saved-note {
-  margin: var(--s2) 0 0;
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink-soft);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
+/* the three actions on one wrapping row; an open note form drops below them, full width */
+.saved-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+
+.saved-actions form {
+  margin: 0;
+}
+
+.saved-actions button,
 .saved-edit summary {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap-target);
+  padding: 0 var(--s4);
+  border: var(--border-width) solid var(--line-control);
+  border-radius: var(--radius-pill);
   font-size: var(--text-small);
-  color: var(--accent);
+}
+
+.saved-actions button.quiet {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+.saved-actions button:hover,
+.saved-actions button.quiet:hover,
+.saved-edit summary:hover {
+  background: var(--quiet-hover);
+  color: var(--ink);
+}
+
+.saved-actions .stack button.button-primary,
+.saved-actions .stack button.button-primary:hover {
+  justify-self: start;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.saved-edit summary {
+  list-style: none;
   cursor: pointer;
+  color: var(--ink);
+  transition: background var(--duration-ui) var(--ease);
+}
+
+.saved-edit summary::-webkit-details-marker {
+  display: none;
+}
+
+.saved-edit .when-open,
+.saved-edit[open] .when-closed {
+  display: none;
+}
+
+.saved-edit[open] .when-open {
+  display: inline;
+}
+
+.saved-edit[open] {
+  order: 1;
+  flex-basis: 100%;
 }
 
 .saved-edit summary:focus-visible,
@@ -373,25 +473,30 @@ fieldset {
 }
 
 .saved-edit .stack {
-  margin-top: var(--s2);
-  max-width: 36rem;
+  max-width: none;
+  margin-top: var(--s3);
+}
+
+.saved-edit label {
+  font-size: var(--text-small);
+  color: var(--muted);
 }
 
 .saved-edit textarea,
 .saved-edit select {
   font: inherit;
   color: var(--ink);
-  background: var(--bg);
+  background: var(--surface);
   border: var(--border-width) solid var(--line-control);
   border-radius: var(--radius-control);
   padding: var(--s2) var(--s3);
 }
 
-.saved-edit select {
-  min-height: var(--tap-target);
+.saved-edit textarea {
+  resize: vertical;
 }
 
-.saved-edit .stack button {
+.saved-edit select {
   justify-self: start;
   min-height: var(--tap-target);
 }
