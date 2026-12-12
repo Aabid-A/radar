@@ -14,6 +14,8 @@ export type PoliteFetchDeps = {
   maxRetries: number;
   backoffBaseMs: number;
   cacheTtlMs: number;
+  /** Most time one `getText` call may take, its waits, retries and reading the body included. Unset: no limit. */
+  maxTotalMs?: number;
   userAgent: string;
   /** Extra request headers, for example an API token read from the environment. Never logged. */
   headers?: Record<string, string>;
@@ -34,13 +36,10 @@ export function createPoliteFetcher(deps: PoliteFetchDeps) {
     lastRequestAt = now();
   }
 
-  return async function getText(url: string): Promise<string | undefined> {
-    const cached = await deps.cache?.get(url);
-    if (cached && now() - cached.storedAt < deps.cacheTtlMs) return cached.body;
-
+  async function request(url: string, deadline = Infinity, signal?: AbortSignal): Promise<string | undefined> {
     for (let attempt = 0; ; attempt++) {
       await rateLimit();
-      const res = await doFetch(url, { headers: { "User-Agent": deps.userAgent, ...deps.headers } });
+      const res = await doFetch(url, { headers: { "User-Agent": deps.userAgent, ...deps.headers }, signal });
       if (res.ok) {
         const body = await res.text();
         await deps.cache?.set(url, body, now());
@@ -49,11 +48,30 @@ export function createPoliteFetcher(deps: PoliteFetchDeps) {
       if (res.status === 404) return undefined;
       const rateLimited = res.status === 429 || (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0");
       const retryable = rateLimited || res.status >= 500;
-      if (!retryable || attempt >= deps.maxRetries) {
+      const retryAfter = Number(res.headers.get("retry-after"));
+      const wait = retryAfter > 0 ? retryAfter * 1000 : deps.backoffBaseMs * 2 ** attempt;
+      if (!retryable || attempt >= deps.maxRetries || now() + wait >= deadline) {
         throw deps.makeError(`request failed with status ${res.status}`);
       }
-      const retryAfter = Number(res.headers.get("retry-after"));
-      await sleep(retryAfter > 0 ? retryAfter * 1000 : deps.backoffBaseMs * 2 ** attempt);
+      await sleep(wait);
+    }
+  }
+
+  return async function getText(url: string): Promise<string | undefined> {
+    const cached = await deps.cache?.get(url);
+    if (cached && now() - cached.storedAt < deps.cacheTtlMs) return cached.body;
+    if (deps.maxTotalMs === undefined) return request(url);
+
+    // The signal also makes retries real on a page: without one, Next.js answers a repeated fetch with the first reply.
+    const limit = new AbortController();
+    const timer = setTimeout(() => limit.abort(), deps.maxTotalMs);
+    try {
+      return await request(url, now() + deps.maxTotalMs, limit.signal);
+    } catch (e) {
+      if (limit.signal.aborted) throw deps.makeError(`request got no full answer within ${deps.maxTotalMs} ms`);
+      throw e;
+    } finally {
+      clearTimeout(timer);
     }
   };
 }

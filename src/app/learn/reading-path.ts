@@ -1,3 +1,4 @@
+import { LEARN_CONFIG } from "@/config/industries";
 import { modelAdapter, type ModelAdapter } from "@/judge/model";
 import { getReadingPath, ReadingPathError } from "@/learn/path";
 import type { ReadingPath } from "@/learn/types";
@@ -13,10 +14,12 @@ function lazyModel(): ModelAdapter {
 /** An item's reading path, or a message for the reader saying why there is none. Internal failures are logged, not shown. */
 export async function loadReadingPath(store: Store, paperId: string): Promise<{ path: ReadingPath } | { message: string }> {
   try {
-    return { path: await getReadingPath({ store, openAlex: createOpenAlexClient(), model: lazyModel(), paperId }) };
+    // a reader is waiting, so this client gives up long before the update's would
+    const openAlex = createOpenAlexClient({ maxTotalMs: LEARN_CONFIG.maxOpenAlexWaitMs });
+    return { path: await getReadingPath({ store, openAlex, model: lazyModel(), paperId }) };
   } catch (e) {
     if (e instanceof ReadingPathError) return { message: e.message };
     console.error(e instanceof Error ? e.message : e);
-    return { message: "Could not build the reading path. Try again later." };
+    return { message: "The reading path isn't available right now. Try again later." };
   }
 }
