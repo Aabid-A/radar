@@ -40,12 +40,13 @@ export type Item = {
 
 export type RankedItem = Item & { rank: number; combined: number };
 
+/** The visits table key for the Today page; it is not an industry, so it can't collide with one. */
+export const TODAY_VISIT_KEY = "today";
+
 /**
  * One owner's views of one industry's top list (see src/rank/visits.ts). `seenBefore` is when the visit
  * before the current one last viewed the list (null during a first visit); `lastSeen` is the latest view.
  */
-/** The visits table key for the Today page; it is not an industry, so it can't collide with one. */
-export const TODAY_VISIT_KEY = "today";
 export type Visit = { seenBefore: string | null; lastSeen: string };
 
 /** Where a saved paper stands for the reader. "dropped" is not a dislike: it just stops counting as a like. */

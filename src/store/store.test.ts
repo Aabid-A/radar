@@ -185,6 +185,7 @@ describe("saved workspace", () => {
     await store.saveVisit(anon, "security", { seenBefore: null, lastSeen: "2026-12-05T09:00:00.000Z" });
     expect(await store.getTodayVisit(anon)).toEqual({ seenBefore: "2026-12-01T09:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" });
     expect(await store.getTodayVisit(reader)).toBeUndefined();
-    expect((await store.listVisits(anon)).get("security")?.lastSeen).toBe("2026-12-05T09:00:00.000Z");
+    // industry visits and Today's don't mix
+    expect([...(await store.listVisits(anon)).keys()]).toEqual(["security"]);
   });
 });

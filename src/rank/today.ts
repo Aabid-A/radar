@@ -1,10 +1,8 @@
 import { categoriesFor, RANK_CONFIG, type Industry } from "@/config/industries";
-import { TODAY_VISIT_KEY, type Item, type RankedItem, type Visit } from "@/store/types";
+import type { Item, RankedItem, Visit } from "@/store/types";
 import { mixToWeights, type Mix } from "./mix";
 import { byScore, combinedScore, type Weights } from "./rank";
 import { newCutoff } from "./visits";
-
-export { TODAY_VISIT_KEY };
 
 /** The most items Today shows. */
 export const TODAY_SIZE = 10;

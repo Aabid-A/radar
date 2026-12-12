@@ -42,6 +42,19 @@ const toVisit = (r: Record<string, unknown>): Visit => ({
   lastSeen: String(r.last_seen),
 });
 
+async function readVisits(db: Db, owner: { anonId: string } | { readerId: string }): Promise<Map<string, Visit>> {
+  const rows = await db.query("SELECT industry, seen_before, last_seen FROM visits WHERE owner = ?", [ownerKey(owner)]);
+  return new Map(rows.map((r) => [String(r.industry), toVisit(r)]));
+}
+
+async function writeVisit(db: Db, owner: { anonId: string } | { readerId: string }, key: string, visit: Visit): Promise<void> {
+  await db.run(
+    `INSERT INTO visits (owner, industry, seen_before, last_seen) VALUES (?, ?, ?, ?)
+     ON CONFLICT (owner, industry) DO UPDATE SET seen_before = excluded.seen_before, last_seen = excluded.last_seen`,
+    [ownerKey(owner), key, visit.seenBefore, visit.lastSeen],
+  );
+}
+
 function ownerColumn(owner: { anonId: string } | { readerId: string }): [string, string] {
   return "anonId" in owner ? ["anon_id", owner.anonId] : ["reader_id", owner.readerId];
 }
@@ -285,29 +298,21 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     },
 
     async listVisits(owner) {
-      const rows = await db.query("SELECT industry, seen_before, last_seen FROM visits WHERE owner = ?", [ownerKey(owner)]);
-      return new Map(rows.map((r) => [String(r.industry), toVisit(r)]));
+      const visits = await readVisits(db, owner);
+      visits.delete(TODAY_VISIT_KEY);
+      return visits;
     },
 
     async getTodayVisit(owner) {
-      const [row] = await db.query("SELECT seen_before, last_seen FROM visits WHERE owner = ? AND industry = ?", [ownerKey(owner), TODAY_VISIT_KEY]);
-      return row ? toVisit(row) : undefined;
+      return (await readVisits(db, owner)).get(TODAY_VISIT_KEY);
     },
 
     async saveTodayVisit(owner, visit) {
-      await db.run(
-        `INSERT INTO visits (owner, industry, seen_before, last_seen) VALUES (?, ?, ?, ?)
-         ON CONFLICT (owner, industry) DO UPDATE SET seen_before = excluded.seen_before, last_seen = excluded.last_seen`,
-        [ownerKey(owner), TODAY_VISIT_KEY, visit.seenBefore, visit.lastSeen],
-      );
+      await writeVisit(db, owner, TODAY_VISIT_KEY, visit);
     },
 
     async saveVisit(owner, industry, visit) {
-      await db.run(
-        `INSERT INTO visits (owner, industry, seen_before, last_seen) VALUES (?, ?, ?, ?)
-         ON CONFLICT (owner, industry) DO UPDATE SET seen_before = excluded.seen_before, last_seen = excluded.last_seen`,
-        [ownerKey(owner), industry, visit.seenBefore, visit.lastSeen],
-      );
+      await writeVisit(db, owner, industry, visit);
     },
 
     async countAttempt(key, expiresAt) {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { RANK_CONFIG } from "@/config/industries";
-import type { Item } from "@/store/types";
+import { TODAY_VISIT_KEY, type Item } from "@/store/types";
 import { mixToWeights } from "./mix";
-import { rerank } from "./rank";
+import { isIndustry, rerank } from "./rank";
 import { nextVisit } from "./visits";
 import { todayCutoff, todayItems } from "./today";
 
@@ -82,4 +82,8 @@ describe("todayItems", () => {
     expect(r.newCount).toBe(14);
     expect(r.items.map((i) => i.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
+});
+
+it("keeps the Today visit key out of the industries", () => {
+  expect(isIndustry(TODAY_VISIT_KEY)).toBe(false);
 });
