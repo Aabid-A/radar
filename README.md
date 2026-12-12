@@ -58,6 +58,29 @@ RADAR_MODEL_PROVIDER=claude EVAL_SET=evals EVAL_MAX_PAPERS=40 EVAL_RUNS=3 EVAL_O
 Each prints its score and provider (a value set on the command line wins over
 `.env.local`); the Claude run also prints the tokens spent per paper.
 
+## Use it on your iPad
+
+Radar runs on your Mac. Tailscale can serve it to your iPad over a private
+connection, with no change to how Radar listens (it stays on localhost) and no
+login to add.
+
+1. Install Tailscale on the Mac and on the iPad, and sign in to the same
+   Tailscale account on both.
+2. With Radar running (`npm run radar`), run `tailscale serve --bg 3000` on the
+   Mac. Use your `PORT` instead of 3000 if you changed it. It prints an
+   `https://<your-mac>.<your-tailnet>.ts.net` address.
+3. Open that address in Safari on the iPad.
+4. Tap Share, then Add to Home Screen. Radar opens from the Home Screen without
+   Safari's address bar.
+5. To turn it off, run `tailscale serve --https=443 off` on the Mac.
+
+Keep the Mac awake and on power while you want to use it: Radar stops when the
+Mac sleeps. Saves and notes live on the Mac.
+
+It stays private because only devices signed in to your Tailscale account can
+open the address. Never run `tailscale funnel`: it puts Radar on the public
+internet.
+
 ## Stack
 
 TypeScript on Node 22 (ESM, strict), Next.js (App Router), vitest, Postgres
