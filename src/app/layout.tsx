@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import type { ReactNode } from "react";
 import { STORAGE_KEY } from "./components/display-options";
 import { SiteFooter, SiteHeader } from "./components/SiteHeader";
+import { themeColor } from "./theme-color";
 import "./tokens.css";
 import "./globals.css";
 
@@ -24,7 +25,11 @@ const fontVariables = [display.variable, body.variable, label.variable].join(" "
 export const metadata: Metadata = {
   title: "Radar",
   description: "A weekly research briefing for builders.",
+  appleWebApp: { capable: true, title: "Radar", statusBarStyle: "black-translucent" },
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
+
+export const viewport: Viewport = { themeColor: themeColor() };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (

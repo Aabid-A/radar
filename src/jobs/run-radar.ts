@@ -45,6 +45,6 @@ if (!v || !existsSync(marker) || readFileSync(marker, "utf8") !== v) {
 console.log(`\nRadar is running at http://localhost:${port}  (data: ${db}, ${papers} judged papers)`);
 if (papers === 0) console.log("No papers yet: run `npm run update` in another terminal to fetch and judge some.");
 console.log("Stop it with Ctrl+C.\n");
-const server = spawn(next, ["start", "-p", port], { stdio: "inherit", env: process.env });
+const server = spawn(next, ["start", "-p", port, "-H", "127.0.0.1"], { stdio: "inherit", env: process.env });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => server.kill(signal));
 server.on("exit", (code, signal) => process.exit(code ?? (signal ? 1 : 0)));
