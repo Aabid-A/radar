@@ -46,7 +46,7 @@ async function autopilotRun(steps: Extract<ReturnType<typeof planAutopilot>, { r
   try {
     for (const s of steps) {
       if (s.step === "skip-pull") pull = { status: "skipped", reason: s.reason };
-      else if (s.step === "pull") pull = pullFastForward();
+      else if (s.step === "pull") pull = await pullFastForward();
       else {
         console.log(pull ? `Pull: ${pull.status}${pull.reason ? ` (${pull.reason})` : ""}.` : "");
         result = await runLocalUpdate(db);
@@ -57,7 +57,7 @@ async function autopilotRun(steps: Extract<ReturnType<typeof planAutopilot>, { r
   } catch (e) {
     result = failedResult("Update", e);
     console.error(result.lines[0]);
-    record = run.finish({ outcome: "failed", lines: result.lines, waiting: 0, ...(result.failed && { failed: result.failed }) });
+    record = run.finish({ outcome: "failed", lines: result.lines, waiting: 0, ...(result.failed && { failed: result.failed }), ...(pull && { pull }) });
   }
   stopWatching();
   console.log(`Run recorded (${record.outcome}); log in data/logs/${record.log}.`);

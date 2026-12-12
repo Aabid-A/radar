@@ -42,6 +42,7 @@ describe("databaseLabel", () => {
 
   it("shows nothing of a URL it can't read", () => {
     expect(databaseLabel("postgres://radar:s3cret@:bad:/radar")).toBe("the database in DATABASE_URL");
+    for (const c of ["/", "?", "#"]) expect(databaseLabel(`postgres://radar:123${c}s3cret@db.example/radar`)).toBe("the database in DATABASE_URL");
     expect(databaseLabel("radar:s3cret@db.example/radar")).toBe("the database in DATABASE_URL");
   });
 });

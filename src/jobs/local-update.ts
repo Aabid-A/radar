@@ -1,3 +1,4 @@
+import { categoriesFor } from "@/config/industries";
 import { MISSING_CREDENTIAL, modelAdapter, ModelSetupError, modelProvider, type ModelProvider } from "@/judge/model";
 import { databaseLabel } from "@/local/env";
 import { createArxivClient } from "@/sources/arxiv/client";
@@ -45,6 +46,7 @@ export async function runLocalUpdate(databaseUrl: string): Promise<UpdateResult>
             store,
             log: console.log,
           }),
+        countWaiting: () => store.countPapersToJudge(categoriesFor()),
       },
       console.log,
     );

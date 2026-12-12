@@ -16,6 +16,8 @@ export function recordIfStopped(finish: (r: Pick<RunRecord, "outcome" | "lines" 
       console.error(lines[0]);
       const record = finish({ outcome: updateOutcome(INTERRUPTED), lines, waiting, failed });
       console.log(`Run recorded (${record.outcome}); log in data/logs/${record.log}.`);
+    } catch (e) {
+      console.error(`The run record could not be written: ${e instanceof Error ? e.message : "unknown error"}`);
     } finally {
       release();
       process.exit(128 + constants.signals[signal]);

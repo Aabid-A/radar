@@ -15,8 +15,12 @@ describe("readGitState", () => {
 });
 
 describe("pullFastForward", () => {
-  it("fast-forwards when behind", () => expect(pullFastForward(fake({ "rev-list": "0\t2" }))).toEqual({ status: "pulled" }));
-  it("is up to date", () => expect(pullFastForward(fake({ "rev-list": "0\t0" }))).toEqual({ status: "up-to-date" }));
-  it("skips when diverged", () => expect(pullFastForward(fake({ "rev-list": "1\t2" }))).toEqual({ status: "skipped", reason: "diverged from origin/main" }));
-  it("skips when fetch fails", () => expect(pullFastForward(fake({ "fetch origin main": new Error("offline") }))).toEqual({ status: "skipped", reason: "no network" }));
+  const online = async () => {};
+  const offline = async () => {
+    throw new Error("offline");
+  };
+  it("fast-forwards when behind", async () => expect(await pullFastForward(fake({ "rev-list": "0\t2" }), online)).toEqual({ status: "pulled" }));
+  it("is up to date", async () => expect(await pullFastForward(fake({ "rev-list": "0\t0" }), online)).toEqual({ status: "up-to-date" }));
+  it("skips when diverged", async () => expect(await pullFastForward(fake({ "rev-list": "1\t2" }), online)).toEqual({ status: "skipped", reason: "diverged from origin/main" }));
+  it("skips when fetch fails", async () => expect(await pullFastForward(fake({}), offline)).toEqual({ status: "skipped", reason: "no network" }));
 });

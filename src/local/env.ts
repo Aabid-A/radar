@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { isMisreadUrl } from "@/store/postgres";
 
 /** Where a laptop Radar keeps its database unless DATABASE_URL says otherwise. */
 export const LOCAL_DATABASE_URL = "sqlite:data/radar.db";
@@ -9,7 +10,7 @@ export function databaseLabel(url: string): string {
   if (url.startsWith("sqlite:")) return url;
   try {
     const { protocol, host, pathname } = new URL(url);
-    if (host) return `${protocol}//${host}${pathname}`;
+    if (host && !isMisreadUrl(url)) return `${protocol}//${host}${pathname}`;
   } catch {
     // Not a URL: fall through, since it may still hold a password.
   }

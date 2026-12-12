@@ -6,6 +6,7 @@ const ok: UpdateSteps = {
   importPapers: async () => ({ fetched: 40, added: 12, skipped: 28 }),
   judge: async () => ({ judged: 12, skipped: 0, waiting: 0, quotaReached: false }),
   enrich: async () => ({ enriched: 9, notFound: 3, retried: 0 }),
+  countWaiting: async () => 0,
 };
 
 describe("runUpdate", () => {
@@ -35,12 +36,24 @@ describe("runUpdate", () => {
       },
       judge: async () => (order.push("judge"), ok.judge()),
       enrich: async () => (order.push("enrich"), ok.enrich()),
+      countWaiting: ok.countWaiting,
     });
     expect(order).toEqual(["import", "judge", "enrich"]);
     expect(r.ok).toBe(false);
     expect(r.lines[0]).toBe("Import: failed (arXiv did not answer). Run `npm run update` again later.");
     expect(r.lines[1]).toBe("Judge: 12 papers judged");
     expect(r.failed).toEqual({ step: "Import", reason: "arXiv did not answer" });
+  });
+
+  it("still counts the waiting papers when the judge step failed", async () => {
+    const judge = async () => {
+      throw new Error("Gemini call failed (HTTP 500)");
+    };
+    expect(await runUpdate({ ...ok, judge, countWaiting: async () => 220 })).toMatchObject({ ok: false, waiting: 220 });
+    const closed = async () => {
+      throw new Error("the database closed");
+    };
+    expect(await runUpdate({ ...ok, judge, countWaiting: closed })).toMatchObject({ ok: false, waiting: 0, failed: { step: "Judge" } });
   });
 
   it("names only the first failed step", async () => {

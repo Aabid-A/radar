@@ -8,6 +8,8 @@ export type UpdateSteps = {
   importPapers: () => Promise<ImportSummary>;
   judge: () => Promise<JudgeSummary>;
   enrich: () => Promise<EnrichSummary>;
+  /** Papers still unjudged, for a run whose judge step failed and so gave no summary. */
+  countWaiting: () => Promise<number>;
 };
 
 /** The first step that failed, and why in one short line. */
@@ -63,7 +65,7 @@ export function failureLine(name: string, e: unknown): string {
 export async function runUpdate(steps: UpdateSteps, log: (line: string) => void = () => {}): Promise<UpdateResult> {
   const lines: string[] = [];
   let ok = true;
-  let waiting = 0;
+  let waiting: number | undefined;
   let failed: UpdateFailure | undefined;
   const step = async <T>(name: string, run: () => Promise<T>, say: (r: T) => string) => {
     log(`${name}...`);
@@ -82,6 +84,8 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
       .filter(Boolean)
       .join(", ");
   });
+  // If even the count fails, the judge step's failure already says what went wrong.
+  waiting ??= await steps.countWaiting().catch(() => 0);
   await step("Enrich", steps.enrich, (r) => `${r.enriched} papers given citations and code${r.notFound ? `, ${r.notFound} not found yet` : ""}`);
   return failed ? { ok, lines, waiting, failed } : { ok, lines, waiting };
 }
