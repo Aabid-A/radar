@@ -1,7 +1,7 @@
-import { RANK_CONFIG } from "@/config/industries";
+import { categoriesFor, RANK_CONFIG, type Industry } from "@/config/industries";
 import type { Item, RankedItem } from "@/store/types";
 import { mixToWeights, presetPoints, sameMix, type Mix } from "./mix";
-import { boostRanked, rankItems, rerank, type Weights } from "./rank";
+import { boostRanked, byScore, combinedScore, rankItems, rerank, type Weights } from "./rank";
 import { applyView, DEFAULT_VIEW, type View } from "./view";
 
 /** How far back a top list looks. */
@@ -91,4 +91,38 @@ export function topList(
   }
   const candidates = rank([...extra.values()], extra.size).map((i) => ({ ...i, rank: i.rank + official.length }));
   return { items: official, candidates };
+}
+
+/** What a reader's own order is made of: their mix, everyone's thumbs, their personal boost, and what they hid. */
+export type ReaderRanking = {
+  /** Paper id -> net thumbs from every reader. */
+  feedback?: ReadonlyMap<string, number>;
+  /** Personal ranking boost (paper id -> points, ADR 0006). */
+  boost?: ReadonlyMap<string, number>;
+  mix?: Mix | null;
+  /** Ids of papers the reader marked Not for me: left out. */
+  hidden?: ReadonlySet<string>;
+  /** Only papers of this industry. */
+  industry?: Industry;
+};
+
+/**
+ * Every item in the reader's order, best first and numbered from 1: the mix's weights (the official ones
+ * without a mix), plus thumbs and personal boost, hidden items and other industries left out. `combined` is
+ * that score, so the overall score's dots follow the order. Today and Explore both rank this way.
+ */
+export function readerRanked(items: readonly Item[], reader: ReaderRanking = {}, defaults: Weights = RANK_CONFIG.weights): RankedItem[] {
+  const categories = reader.industry ? new Set(categoriesFor([reader.industry])) : undefined;
+  const weights = reader.mix ? mixToWeights(reader.mix, defaults) : defaults;
+  return items
+    .filter((i) => !reader.hidden?.has(i.paper.id) && (!categories || i.paper.categories.some((c) => categories.has(c))))
+    .map((i) => ({
+      ...i,
+      combined:
+        combinedScore(i.judged, weights) +
+        RANK_CONFIG.feedbackWeight * (reader.feedback?.get(i.paper.id) ?? 0) +
+        (reader.boost?.get(i.paper.id) ?? 0),
+    }))
+    .sort(byScore)
+    .map((i, n) => ({ ...i, rank: n + 1 }));
 }

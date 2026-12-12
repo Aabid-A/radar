@@ -2,7 +2,9 @@ import Link from "next/link";
 import { INDUSTRY_LABELS } from "@/config/industries";
 import { feedbackOwner } from "@/app/feedback/owner";
 import { loadReactions } from "@/app/feedback/reactions";
-import { ItemCard } from "@/app/components/ItemCard";
+import { ItemCard, ItemRow } from "@/app/components/ItemCard";
+import { rowFacts } from "@/app/today-view";
+import { isPersonal } from "@/config/mode";
 import { boostRanked, rankItems } from "@/rank/rank";
 import { industriesOf, MIN_WORD_LETTERS, parseQuery, search } from "@/rank/search";
 import { hasTaste, personalBoost } from "@/rank/similar";
@@ -44,7 +46,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   }
 
   return (
-    <main>
+    <main className={isPersonal() ? "today search" : undefined}>
       <header className="page-head">
         <p className="label">Search</p>
         <h1>{query.kind === "ok" ? q : "Search every paper"}</h1>
@@ -67,7 +69,17 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           {query.kind !== "empty" && query.ignored.length > 0 && ` Left out: ${query.ignored.join(", ")} (too short).`}
         </p>
       </header>
-      {results.length > 0 && (
+      {results.length > 0 && isPersonal() && (
+        <ol className="today-list">
+          {results.map((item, n) => (
+            <li key={item.paper.id}>
+              {/* Explore's rows (ADR 0007), numbered by match; a hidden paper is still found, with Undo */}
+              <ItemRow item={{ ...item, rank: n + 1 }} saved={reactions.given.has(`${item.paper.id}:save`)} hidden={reactions.hidden.has(item.paper.id)} {...rowFacts(item)} />
+            </li>
+          ))}
+        </ol>
+      )}
+      {results.length > 0 && !isPersonal() && (
         <ol className="items">
           {results.map((item, n) => (
             <li className="item" key={item.paper.id}>
