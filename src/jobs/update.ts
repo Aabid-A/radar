@@ -15,7 +15,7 @@ export type UpdateFailure = { step: string; reason: string };
 
 /**
  * `ok` is false when a step failed, and `failed` names the first one; `waiting` counts papers left
- * for the next update (the judge's quota ran out).
+ * for the next update (beyond the run's cap, after the quota ran out, or skipped).
  */
 export type UpdateResult = { ok: boolean; lines: string[]; waiting: number; failed?: UpdateFailure };
 
@@ -26,6 +26,14 @@ export const failedResult = (step: string, e: unknown): UpdateResult => ({
   waiting: 0,
   failed: { step, reason: failureReason(e) },
 });
+
+/** A run stopped by Ctrl+C or a stop signal. */
+export const INTERRUPTED: UpdateResult = {
+  ok: false,
+  lines: ["Update: interrupted. Run `npm run update` again to pick up the rest."],
+  waiting: 0,
+  failed: { step: "Update", reason: "interrupted" },
+};
 
 const message = (e: unknown) => (e instanceof Error ? e.message : "unknown error");
 

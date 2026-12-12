@@ -199,6 +199,15 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
       return rows.map(toPaper);
     },
 
+    async countPapersToJudge(categories) {
+      const only = inCategories(categories);
+      const [row] = await db.query(
+        `SELECT COUNT(*) AS n FROM papers p LEFT JOIN paper_scores s ON s.paper_id = p.id WHERE s.paper_id IS NULL${only.sql}`,
+        only.params,
+      );
+      return Number(row?.n ?? 0);
+    },
+
     async listItems(filter = {}) {
       const only = inCategories(filter.categories);
       const since = filter.since ? " AND p.published_at >= ?" : "";

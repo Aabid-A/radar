@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isPersonal } from "@/config/mode";
-import { LOCAL_DATABASE_URL, loadLocalEnv } from "./env";
+import { databaseLabel, LOCAL_DATABASE_URL, loadLocalEnv } from "./env";
 
 describe("loadLocalEnv", () => {
   it("defaults to data/radar.db and personal mode", () => {
@@ -28,5 +28,20 @@ describe("loadLocalEnv", () => {
     loadLocalEnv({ DATABASE_URL: "postgres://x" }, file);
     expect(process.env.RADAR_TEST_FROM_FILE).toBe("yes");
     delete process.env.RADAR_TEST_FROM_FILE;
+  });
+});
+
+describe("databaseLabel", () => {
+  it("shows a SQLite file as it is", () => {
+    expect(databaseLabel(LOCAL_DATABASE_URL)).toBe("sqlite:data/radar.db");
+  });
+
+  it("leaves out a Postgres URL's user name, password and query string", () => {
+    expect(databaseLabel("postgres://radar:s3cret@db.example:5432/radar?password=s3cret&sslmode=require")).toBe("postgres://db.example:5432/radar");
+  });
+
+  it("shows nothing of a URL it can't read", () => {
+    expect(databaseLabel("postgres://radar:s3cret@:bad:/radar")).toBe("the database in DATABASE_URL");
+    expect(databaseLabel("radar:s3cret@db.example/radar")).toBe("the database in DATABASE_URL");
   });
 });

@@ -4,6 +4,18 @@ import { dirname } from "node:path";
 /** Where a laptop Radar keeps its database unless DATABASE_URL says otherwise. */
 export const LOCAL_DATABASE_URL = "sqlite:data/radar.db";
 
+/** The database to name in output and logs: never the URL's user name, password or query string, which can hold secrets. */
+export function databaseLabel(url: string): string {
+  if (url.startsWith("sqlite:")) return url;
+  try {
+    const { protocol, host, pathname } = new URL(url);
+    if (host) return `${protocol}//${host}${pathname}`;
+  } catch {
+    // Not a URL: fall through, since it may still hold a password.
+  }
+  return "the database in DATABASE_URL";
+}
+
 /**
  * Settings for running Radar on your own laptop (`npm run radar`, `npm run update`): reads
  * `.env.local` if present (values already in the environment win), stores papers in

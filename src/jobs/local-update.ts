@@ -1,4 +1,5 @@
 import { MISSING_CREDENTIAL, modelAdapter, ModelSetupError, modelProvider, type ModelProvider } from "@/judge/model";
+import { databaseLabel } from "@/local/env";
 import { createArxivClient } from "@/sources/arxiv/client";
 import { createFileCache } from "@/sources/file-cache";
 import { createGithubClient } from "@/sources/github/client";
@@ -11,7 +12,8 @@ import { failedResult, runUpdate, type UpdateResult } from "./update";
 
 
 /** The update steps both `npm run update` and the autopilot run: check the key, open the store, import, judge, enrich. Keys are read, never logged. */
-export async function runLocalUpdate(db: string): Promise<UpdateResult> {
+export async function runLocalUpdate(databaseUrl: string): Promise<UpdateResult> {
+  const db = databaseLabel(databaseUrl);
   let provider: ModelProvider;
   try {
     provider = modelProvider();

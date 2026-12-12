@@ -1,11 +1,11 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { loadLocalEnv } from "@/local/env";
+import { databaseLabel, loadLocalEnv } from "@/local/env";
 import { openStoreFromEnv } from "@/store";
 
 // `npm run radar`: start your own Radar on this laptop. Builds the site when the code changed, then serves it.
-const db = loadLocalEnv();
+const db = databaseLabel(loadLocalEnv());
 const port = process.env.PORT || "3000";
 const next = "node_modules/.bin/next";
 const marker = ".next/radar-built-from";

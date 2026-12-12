@@ -6,6 +6,7 @@ import { failureMessage, notify } from "@/local/notify";
 import { takeUpdateLock } from "@/local/update-lock";
 import { latestRuns, RECORDS_KEPT, startUpdateRun, type RunRecord } from "@/local/update-runs";
 import { runLocalUpdate } from "./local-update";
+import { recordIfStopped } from "./stop-signals";
 import { failedResult, updateOutcome, type UpdateResult } from "./update";
 
 // `npm run autopilot`: one autopilot run. Updates only when due (no successful run since the most
@@ -27,7 +28,7 @@ if (!isPersonal()) {
       console.log(`An update is already running (started ${new Date(lock.holder.startedAt).toLocaleString()}).`);
     } else {
       try {
-        process.exitCode = (await autopilotRun(plan.steps)) ? 0 : 1;
+        process.exitCode = (await autopilotRun(plan.steps, lock.release)) ? 0 : 1;
       } finally {
         lock.release();
       }
@@ -35,12 +36,14 @@ if (!isPersonal()) {
   }
 }
 
-async function autopilotRun(steps: Extract<ReturnType<typeof planAutopilot>, { run: true }>["steps"]): Promise<boolean> {
+async function autopilotRun(steps: Extract<ReturnType<typeof planAutopilot>, { run: true }>["steps"], release: () => void): Promise<boolean> {
   let result: UpdateResult = failedResult("Update", new Error("the update did not finish"));
   let record: RunRecord | undefined;
+  let pull: RunRecord["pull"];
   const run = startUpdateRun();
+  // No notification for a stopped run: the owner stopped it or is logging out. The next one is still due.
+  const stopWatching = recordIfStopped((r) => run.finish({ ...r, ...(pull && { pull }) }), release);
   try {
-    let pull: RunRecord["pull"];
     for (const s of steps) {
       if (s.step === "skip-pull") pull = { status: "skipped", reason: s.reason };
       else if (s.step === "pull") pull = pullFastForward();
@@ -56,6 +59,7 @@ async function autopilotRun(steps: Extract<ReturnType<typeof planAutopilot>, { r
     console.error(result.lines[0]);
     record = run.finish({ outcome: "failed", lines: result.lines, waiting: 0, ...(result.failed && { failed: result.failed }) });
   }
+  stopWatching();
   console.log(`Run recorded (${record.outcome}); log in data/logs/${record.log}.`);
   if (record.outcome === "failed" || record.failed) notify("Radar update failed", failureMessage(record.failed, record.log));
   return result.ok;

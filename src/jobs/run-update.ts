@@ -2,6 +2,7 @@ import { loadLocalEnv } from "@/local/env";
 import { takeUpdateLock } from "@/local/update-lock";
 import { startUpdateRun } from "@/local/update-runs";
 import { runLocalUpdate } from "./local-update";
+import { recordIfStopped } from "./stop-signals";
 import { failedResult, updateOutcome, type UpdateResult } from "./update";
 
 // `npm run update`: fetch, judge and enrich new papers for a laptop Radar. API keys are read, never logged.
@@ -16,6 +17,7 @@ if (!lock.taken) {
   let result: UpdateResult = failedResult("Update", new Error("the update did not finish"));
   try {
     const run = startUpdateRun();
+    const stopWatching = recordIfStopped(run.finish, lock.release);
     try {
       result = await runLocalUpdate(db);
     } catch (e) {
@@ -24,6 +26,7 @@ if (!lock.taken) {
     } finally {
       const { lines, waiting, failed } = result;
       const record = run.finish({ outcome: updateOutcome(result), lines, waiting, ...(failed && { failed }) });
+      stopWatching();
       console.log(`Run recorded (${record.outcome}); log in data/logs/${record.log}.`);
     }
   } finally {
