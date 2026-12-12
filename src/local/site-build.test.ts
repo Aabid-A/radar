@@ -1,8 +1,9 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { liveBuild, noteServing, packagesCurrent, refreshSite, type BuildTools } from "./site-build";
+import { agentServesLive, liveBuild, noteServing, packagesCurrent, refreshSite, type BuildTools } from "./site-build";
 
 let root: string;
 beforeEach(() => {
@@ -51,26 +52,26 @@ const refresh = (tools: BuildTools, version: string) => {
 describe("refreshSite", () => {
   it("builds the first time, and not again for the same code", async () => {
     const { tools, built } = fakeTools();
-    expect(await refresh(tools, "v1")).toMatchObject({ status: "ok", live: { dir: ".radar/a", version: "v1" } });
-    expect(await refresh(tools, "v1")).toMatchObject({ status: "skipped", live: { dir: ".radar/a", version: "v1" } });
-    expect(built).toEqual([".radar/a"]);
+    expect(await refresh(tools, "v1")).toMatchObject({ status: "ok", live: { dir: ".radar/build-1", version: "v1" } });
+    expect(await refresh(tools, "v1")).toMatchObject({ status: "skipped", live: { dir: ".radar/build-1", version: "v1" } });
+    expect(built).toEqual([".radar/build-1"]);
   });
 
   it("builds changed code in another folder, then makes that one live", async () => {
     const { tools } = fakeTools();
     await refresh(tools, "v1");
-    expect(await refresh(tools, "v2")).toMatchObject({ status: "ok", live: { dir: ".radar/b", version: "v2" } });
-    expect(liveBuild(root)).toEqual({ dir: ".radar/b", version: "v2" });
-    expect(readFileSync(join(root, ".radar/a/page.js"), "utf8")).toBe("build 1");
+    expect(await refresh(tools, "v2")).toMatchObject({ status: "ok", live: { dir: ".radar/build-2", version: "v2" } });
+    expect(liveBuild(root)).toEqual({ dir: ".radar/build-2", version: "v2" });
+    expect(readFileSync(join(root, ".radar/build-1/page.js"), "utf8")).toBe("build 1");
   });
 
   it("keeps the last good build live and untouched when the new code doesn't build, and tries again next time", async () => {
     await refresh(fakeTools().tools, "v1");
     const broken = await refresh(fakeTools({ buildFails: true }).tools, "v2");
-    expect(broken).toMatchObject({ status: "failed", live: { dir: ".radar/a", version: "v1" } });
+    expect(broken).toMatchObject({ status: "failed", live: { dir: ".radar/build-1", version: "v1" } });
     expect(broken.lines.at(-1)).toBe("The build failed: next build failed.");
-    expect(liveBuild(root)).toEqual({ dir: ".radar/a", version: "v1" });
-    expect(readFileSync(join(root, ".radar/a/page.js"), "utf8")).toBe("build 1");
+    expect(liveBuild(root)).toEqual({ dir: ".radar/build-1", version: "v1" });
+    expect(readFileSync(join(root, ".radar/build-1/page.js"), "utf8")).toBe("build 1");
     expect(await refresh(fakeTools().tools, "v3")).toMatchObject({ status: "ok", live: { version: "v3" } });
   });
 
@@ -78,12 +79,60 @@ describe("refreshSite", () => {
     expect((await refresh(fakeTools({ buildFails: true }).tools, "v1")).live).toBeUndefined();
   });
 
-  it("doesn't build into a folder that a site which hasn't restarted still serves", async () => {
+  it("doesn't build into a folder that a running site serves, however many run", async () => {
+    const { tools, built } = fakeTools();
+    const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"]);
+    try {
+      await refresh(tools, "v1");
+      noteServing(".radar/build-1", { root, pid: other.pid });
+      await refresh(tools, "v2");
+      noteServing(".radar/build-2", { root }); // a second site, as when `npm run radar` is started by hand
+      for (const v of ["v3", "v4", "v5"]) await refresh(tools, v);
+      expect(built.map((d) => d.at(-1))).toEqual(["1", "2", "3", "4", "3"]);
+    } finally {
+      other.kill();
+    }
+  });
+
+  it("uses the folder of a site that has stopped again", async () => {
     const { tools, built } = fakeTools();
     await refresh(tools, "v1");
-    noteServing(".radar/a", root);
-    for (const v of ["v2", "v3", "v4"]) await refresh(tools, v);
-    expect(built).toEqual([".radar/a", ".radar/b", ".radar/c", ".radar/b"]);
+    noteServing(".radar/build-1", { root, pid: 2 ** 22 + 12345 }); // no such process
+    await refresh(tools, "v2");
+    await refresh(tools, "v3");
+    expect(built.at(-1)).toBe(".radar/build-1");
+    expect(readdirSync(join(root, ".radar/serving"))).toEqual([]);
+  });
+
+  it("tells a starting site its folder whether it built, had nothing to build or failed, before the build is live", async () => {
+    const told: [string, string | undefined][] = [];
+    const start = (version: string, options = {}) =>
+      refreshSite({ tools: fakeTools(options).tools, root, version: () => version, log: () => {}, serving: (dir) => void told.push([dir, liveBuild(root)?.version]) });
+    await start("v1");
+    await start("v1");
+    await start("v2", { buildFails: true });
+    expect(told).toEqual([[".radar/build-1", undefined], [".radar/build-1", "v1"], [".radar/build-1", "v1"]]);
+  });
+
+  it("knows when the autopilot's site serves an older build, whatever else was started by hand", async () => {
+    const { tools } = fakeTools();
+    await refresh(tools, "v1");
+    expect(agentServesLive(root)).toBe(false); // a site from before builds were noted
+    noteServing(".radar/build-1", { root, agent: true });
+    expect(agentServesLive(root)).toBe(true);
+    await refresh(tools, "v2");
+    noteServing(".radar/build-2", { root });
+    expect(agentServesLive(root)).toBe(false);
+  });
+
+  it("gives up on a lock that stays held, and keeps the live build", async () => {
+    const { tools } = fakeTools();
+    await refresh(tools, "v1");
+    write(".radar/update.lock", JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }));
+    const lines: string[] = [];
+    const r = await refreshSite({ tools, root, version: () => "v2", lockLimitMs: 0, log: (l) => void lines.push(l) });
+    expect(r).toMatchObject({ status: "failed", live: { version: "v1" } });
+    expect(lines).toEqual(["Another build is running. Waiting for it...", `The build failed: another one seems stuck (process ${process.pid}).`]);
   });
 
   it("builds every time outside a git checkout", async () => {

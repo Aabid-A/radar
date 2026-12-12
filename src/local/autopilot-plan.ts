@@ -48,13 +48,14 @@ export function planPull(input: { fetched: boolean; ahead: number; behind: numbe
 }
 
 /**
- * Whether an autopilot run rebuilds the site. `built` is the code version of the live build, `code` that of the files now.
+ * What an autopilot run does with the site. `built` is the code version of the live build, `code` that of the files now.
  * After a pull skipped for work in progress the files may be half done, so the site stays as it is. Comparing versions
  * rather than asking whether this pull brought something also covers an earlier run that was stopped or failed to build.
+ * `servesLive` is false when the site still runs an older build, as after `npm run radar` by hand made a new one.
  */
-export function planRebuild(input: { pull: RunRecord["pull"]; built: string | undefined; code: string }): { rebuild: true } | { rebuild: false; reason: string } {
-  const { pull, built, code } = input;
-  if (!pull || pull.status === "skipped") return { rebuild: false, reason: `the pull was skipped${pull?.reason ? ` (${pull.reason})` : ""}` };
-  if (code === built) return { rebuild: false, reason: "the code did not change" };
-  return { rebuild: true };
+export function planSite(input: { pull: RunRecord["pull"]; built: string | undefined; code: string; servesLive: boolean }): { action: "build" } | { action: "restart" | "none"; reason: string } {
+  const { pull, built, code, servesLive } = input;
+  if (!pull || pull.status === "skipped") return { action: "none", reason: `the pull was skipped${pull?.reason ? ` (${pull.reason})` : ""}` };
+  if (code !== built) return { action: "build" };
+  return servesLive ? { action: "none", reason: "the code did not change" } : { action: "restart", reason: "it was already built" };
 }

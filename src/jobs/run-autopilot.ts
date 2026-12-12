@@ -1,11 +1,11 @@
 import { homedir } from "node:os";
 import { isPersonal } from "@/config/mode";
 import { pullFastForward, readGitState } from "@/local/autopilot-git";
-import { planAutopilot, planRebuild } from "@/local/autopilot-plan";
+import { planAutopilot, planSite } from "@/local/autopilot-plan";
 import { loadLocalEnv } from "@/local/env";
 import { failureMessage, notify } from "@/local/notify";
 import { restartSite, trimAgentLogs } from "@/local/schedule";
-import { codeVersion, liveBuild, refreshSite } from "@/local/site-build";
+import { agentServesLive, codeVersion, liveBuild, refreshSite } from "@/local/site-build";
 import { takeUpdateLock } from "@/local/update-lock";
 import { latestRuns, RECORDS_KEPT, startUpdateRun, type RunRecord } from "@/local/update-runs";
 import { runLocalUpdate } from "./local-update";
@@ -73,16 +73,28 @@ async function autopilotRun(steps: Extract<ReturnType<typeof planAutopilot>, { r
   return result.ok;
 }
 
-/** Rebuild the site if the code changed, and restart it on the new build. A failed build leaves the running site as it is. */
+/** Bring the site up to date with the code, and restart it if it serves an older build. A failed build leaves it as it is. */
 async function rebuildSite(pull: RunRecord["pull"]): Promise<NonNullable<RunRecord["build"]>> {
-  const plan = planRebuild({ pull, built: liveBuild()?.version, code: codeVersion() });
-  if (!plan.rebuild) return { status: "skipped", reason: plan.reason };
-  const { status } = await refreshSite();
+  const plan = planSite({ pull, built: liveBuild()?.version, code: codeVersion(), servesLive: agentServesLive() });
+  if (plan.action === "none") return { status: "skipped", reason: plan.reason };
+  if (plan.action === "restart") {
+    restart();
+    return { status: "skipped", reason: plan.reason };
+  }
+  const { status } = await refreshSite().catch((e: unknown) => {
+    // The update itself worked, so its result is kept.
+    console.error(`The build failed: ${e instanceof Error ? e.message : "unknown error"}.`);
+    return { status: "failed" as const };
+  });
   if (status === "failed") return { status, reason: BUILD_FAILED };
-  // The site was starting and built this code itself meanwhile, so it already serves it.
-  if (status === "skipped") return { status, reason: "the site had just built it" };
+  // "skipped" when the site was starting and built this code itself meanwhile. Then it already serves it.
+  if (!agentServesLive()) restart();
+  return status === "ok" ? { status } : { status, reason: "the site had just built it" };
+}
+
+function restart(): void {
   const site = restartSite();
   if (site === "restarted") console.log("The site was restarted on the new build.");
-  else console.log(`The new build is ready. ${site === "off" ? "Restart `npm run radar` to see it." : "The site could not be restarted: run `npm run schedule -- off`, then `npm run schedule`."}`);
-  return { status: "ok" };
+  else if (site === "off") console.log("The new build is ready. If `npm run radar` is running, restart it to see it.");
+  else console.log("The new build is ready, but the site could not be restarted. The next update tries again.");
 }

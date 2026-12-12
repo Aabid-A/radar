@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { constants } from "node:os";
 import { databaseLabel, loadLocalEnv } from "@/local/env";
+import { SITE_LABEL } from "@/local/schedule";
 import { noteServing, refreshSite } from "@/local/site-build";
 import { openStoreFromEnv } from "@/store";
 
@@ -21,7 +22,9 @@ await store.migrate();
 const papers = (await store.listItems()).length;
 await store.close();
 
-const { status, live } = await refreshSite();
+// launchd tells a program which of its agents it runs as.
+const agent = process.env.XPC_SERVICE_NAME === SITE_LABEL;
+const { status, live } = await refreshSite({ serving: (dir) => noteServing(dir, { agent }) });
 if (!live) {
   console.error("\nThe build failed (the reason is above). Radar did not start.");
   process.exit(1);
@@ -30,7 +33,6 @@ if (status === "failed") console.error("\nThe build failed (the reason is above)
 console.log(`\nRadar is running at http://localhost:${port}  (data: ${db}, ${papers} judged papers)`);
 if (papers === 0) console.log("No papers yet: run `npm run update` in another terminal to fetch and judge some.");
 console.log("Stop it with Ctrl+C.\n");
-noteServing(live.dir);
 site.server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", port, "-H", "127.0.0.1"], {
   stdio: "inherit",
   env: { ...process.env, RADAR_BUILD_DIR: live.dir },

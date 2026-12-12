@@ -1,10 +1,13 @@
 import { spawn } from "node:child_process";
 
+const FORCE_AFTER_MS = 5_000;
+
 type Options = {
   /** What to call the command when it fails. */
   name: string;
   /** Stop the command when this process exits. Without it, the command is left to finish on its own. */
   stopOnExit: boolean;
+  /** Stopped after this long: asked first, and forced five seconds later. */
   timeoutMs: number;
   cwd?: string;
   env?: NodeJS.ProcessEnv;
@@ -19,17 +22,25 @@ type Options = {
 export function runInBackground(command: string, args: string[], { name, stopOnExit, timeoutMs, cwd, env, onOutput }: Options): Promise<void> {
   return new Promise((done, fail) => {
     const child = spawn(command, args, { cwd, env, detached: true, stdio: onOutput ? ["ignore", "pipe", "pipe"] : "ignore" });
-    const stop = () => {
+    const kill = (signal: NodeJS.Signals) => {
       try {
-        if (child.pid) process.kill(-child.pid);
+        if (child.pid) process.kill(-child.pid, signal);
       } catch {
         // Already ended.
       }
     };
-    const timer = setTimeout(stop, timeoutMs);
+    const stop = () => kill("SIGTERM");
+    let late = false;
+    let force: NodeJS.Timeout | undefined;
+    const timer = setTimeout(() => {
+      late = true;
+      stop();
+      force = setTimeout(() => kill("SIGKILL"), FORCE_AFTER_MS);
+    }, timeoutMs);
     if (stopOnExit) process.once("exit", stop);
     const ended = (problem?: Error) => {
       clearTimeout(timer);
+      clearTimeout(force);
       process.off("exit", stop);
       if (problem) fail(problem);
       else done();
@@ -39,6 +50,6 @@ export function runInBackground(command: string, args: string[], { name, stopOnE
       child.stderr?.on("data", onOutput);
     }
     child.once("error", ended);
-    child.once("close", (code) => ended(code === 0 ? undefined : new Error(`${name} failed`)));
+    child.once("close", (code) => ended(late ? new Error(`${name} took too long and was stopped`) : code === 0 ? undefined : new Error(`${name} failed`)));
   });
 }
