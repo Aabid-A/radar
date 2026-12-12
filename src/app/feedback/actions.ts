@@ -69,3 +69,23 @@ export async function updateSaved(formData: FormData): Promise<void> {
   }
   revalidatePath("/", "layout");
 }
+
+/**
+ * Keep the reader's note on a paper; the notes box calls it as the reader types. A note on a paper that
+ * isn't saved yet saves it (exploring). Returns whether the note is stored.
+ */
+export async function saveNote(paperId: string, note: string): Promise<{ stored: boolean }> {
+  if (typeof paperId !== "string" || !paperId || typeof note !== "string") return { stored: false };
+  const store = openStoreFromEnv();
+  let kept = { stored: false, newlySaved: false };
+  try {
+    await store.migrate();
+    if (!(await store.hasPaper(paperId))) return { stored: false };
+    kept = await ranking.keepNote(store, (await feedbackOwner(store, true))!, paperId, note.slice(0, MAX_NOTE_LENGTH));
+  } finally {
+    await store.close();
+  }
+  // Only a newly saved paper changes the rest of the page (Save becomes Saved) and the Saved page.
+  if (kept.newlySaved) revalidatePath("/", "layout");
+  return { stored: kept.stored };
+}

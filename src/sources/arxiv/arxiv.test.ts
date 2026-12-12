@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createArxivClient, type ResponseCache } from "./client";
 import { FEED } from "./fixture";
-import { parseAtomFeed } from "./parse";
+import { parseAtomFeed, pdfLink } from "./parse";
 
 const ok = (body = FEED) => new Response(body, { status: 200 });
 
@@ -103,5 +103,12 @@ describe("arXiv client", () => {
     await client.fetchCategory("cs.RO", 1);
     await client.fetchCategory("cs.RO", 1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("pdfLink", () => {
+  it("uses arXiv's PDF link over https, or builds one from the id", () => {
+    expect(pdfLink({ id: "2412.01234", pdfUrl: "http://arxiv.org/pdf/2412.01234v2" })).toBe("https://arxiv.org/pdf/2412.01234v2");
+    expect(pdfLink({ id: "cs/0501001", pdfUrl: null })).toBe("https://arxiv.org/pdf/cs/0501001");
   });
 });

@@ -1,8 +1,6 @@
 import Link from "next/link";
-import { modelAdapter } from "@/judge/model";
-import { getReadingPath, ReadingPathError } from "@/learn/path";
-import { createOpenAlexClient } from "@/sources/openalex/client";
 import { openStoreFromEnv } from "@/store";
+import { loadReadingPath } from "../reading-path";
 
 export const dynamic = "force-dynamic";
 
@@ -13,14 +11,9 @@ export default async function ReadingPathPage({ params }: { params: Promise<{ pa
     await store.migrate();
     const paper = (await store.listPapers()).find((p) => p.id === paperId);
     if (!paper) return <Message title="Not found">We don&apos;t have that paper.</Message>;
-    let path;
-    try {
-      path = await getReadingPath({ store, openAlex: createOpenAlexClient(), model: modelAdapter(), paperId });
-    } catch (e) {
-      if (e instanceof ReadingPathError) return <Message title={paper.title}>{e.message}</Message>;
-      console.error(e instanceof Error ? e.message : e);
-      return <Message title={paper.title}>Could not build the reading path. Try again later.</Message>;
-    }
+    const loaded = await loadReadingPath(store, paperId);
+    if ("message" in loaded) return <Message title={paper.title}>{loaded.message}</Message>;
+    const { path } = loaded;
     return (
       <main>
         <p><Link href="/learn">All items</Link></p>

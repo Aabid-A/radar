@@ -59,3 +59,8 @@ export function parseAtomFeed(xml: string): Paper[] {
   }
   return papers;
 }
+
+/** Where a paper's PDF opens: the link arXiv gave (over https), else arXiv's PDF address for its id. */
+export function pdfLink(paper: Pick<Paper, "id" | "pdfUrl">): string {
+  return paper.pdfUrl?.replace(/^http:\/\//, "https://") ?? `https://arxiv.org/pdf/${paper.id}`;
+}

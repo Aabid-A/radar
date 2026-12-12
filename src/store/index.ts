@@ -200,8 +200,14 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       const only = inCategories(filter.categories);
       const since = filter.since ? " AND p.published_at >= ?" : "";
       const after = filter.judgedAfter ? " AND s.judged_at > ?" : "";
-      const where = `WHERE 1 = 1${only.sql}${since}${after}`;
-      const params = [...only.params, ...(filter.since ? [filter.since] : []), ...(filter.judgedAfter ? [filter.judgedAfter] : [])];
+      const one = filter.paperId !== undefined ? " AND p.id = ?" : "";
+      const where = `WHERE 1 = 1${only.sql}${since}${after}${one}`;
+      const params = [
+        ...only.params,
+        ...(filter.since ? [filter.since] : []),
+        ...(filter.judgedAfter ? [filter.judgedAfter] : []),
+        ...(filter.paperId !== undefined ? [filter.paperId] : []),
+      ];
       const rows = await db.query(
         `SELECT p.*, s.opportunity, s.opportunity_reason, s.commercial, s.commercial_reason, s.difficulty,
            s.difficulty_reason, s.barriers, s.barriers_reason, s.judged_at, e.citation_count
