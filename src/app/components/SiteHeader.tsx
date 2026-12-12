@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { connection } from "next/server";
 import { INDUSTRIES, INDUSTRY_LABELS, type Industry } from "@/config/industries";
 import { isPersonal } from "@/config/mode";
-import { formatUpdated, latestUpdate } from "@/app/updated";
+import { statusLine } from "@/app/updated";
+import { StatusLineText } from "./StatusLineText";
 import { NavLink } from "./NavLink";
 
 /**
@@ -82,20 +82,13 @@ export function SiteHeader() {
   );
 }
 
-/** When the data last changed, from the latest judged item; read on every request, so never frozen at build time. */
-async function lastUpdated(): Promise<string | undefined> {
-  await connection();
-  const latest = await latestUpdate();
-  return latest && formatUpdated(latest, new Date());
-}
-
-/** The data sources, and on a laptop Radar when the data last changed. */
+/** The data sources, and on a laptop Radar the status line: when Radar last updated, or that an update failed or is overdue. */
 export async function SiteFooter() {
-  const updated = isPersonal() ? await lastUpdated() : undefined;
+  const status = isPersonal() ? await statusLine() : undefined;
   return (
     <footer className={isPersonal() ? "site-footer site-footer-personal" : "site-footer"}>
+      {status && <StatusLineText status={status} />}
       <p>
-        {updated && <>{updated}. </>}
         Papers from arXiv, with citations from OpenAlex and code from GitHub. Scores and reasons are written by an AI judge: read the paper
         before you build on it.
       </p>

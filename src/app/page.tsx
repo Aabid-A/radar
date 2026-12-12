@@ -13,7 +13,8 @@ import { FrontPage } from "@/app/components/FrontPage";
 import { ItemRow } from "@/app/components/ItemCard";
 import { MarkTodayVisit } from "@/app/components/MarkTodayVisit";
 import { beforeHiding, countLine, hiddenThisVisit, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, todayList, type TodayRow } from "./today-view";
-import { formatUpdated, latestUpdate } from "./updated";
+import { StatusLineText } from "@/app/components/StatusLineText";
+import { latestUpdate, statusLine } from "./updated";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,7 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
   } finally {
     await store.close();
   }
-  const latest = await latestUpdate();
+  const [latest, status] = await Promise.all([latestUpdate(), statusLine()]);
 
   return (
     <main className="today">
@@ -67,7 +68,7 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
         <p className="label">{formatDay(now)}</p>
         <h1>Today</h1>
         {list.newCount > 0 && <p className="today-count">{countLine(list.newCount, firstVisit)}</p>}
-        {latest && <p className="meta">{formatUpdated(latest, now)}</p>}
+        {status && <StatusLineText status={status} />}
       </header>
 
       <form className="today-filters" action="/" method="get">
