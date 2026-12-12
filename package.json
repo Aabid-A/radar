@@ -13,6 +13,7 @@
     "radar": "tsx --tsconfig tsconfig.json src/jobs/run-radar.ts",
     "update": "node --import tsx src/jobs/run-update.ts",
     "autopilot": "node --import tsx src/jobs/run-autopilot.ts",
+    "schedule": "tsx --tsconfig tsconfig.json src/jobs/run-schedule.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",

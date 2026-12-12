@@ -26,8 +26,8 @@ npm run radar                # open http://localhost:3000
   `.env.local` to keep it somewhere else.
 - `npm run update` judges at the free tier's pace, about 8 papers a minute, and
   at most 200 a run. If the daily quota or the network runs out, it says how far
-  it got; the next run picks up the rest. Run it once a day, by hand or from
-  cron.
+  it got; the next run picks up the rest. Run it once a day, or let the
+  autopilot do it (below).
 - `npm run radar` builds the site the first time and whenever the code or
   `RADAR_MODE` changed, then serves it. Set `PORT` to use another port.
 - It runs in personal mode (`RADAR_MODE=personal`), which hides sign-up, the
@@ -36,6 +36,43 @@ npm run radar                # open http://localhost:3000
   personal run merges the browsers' earlier saves, notes and ratings into that
   reader, once: anything a browser saves while the same database runs in hosted
   mode later stays with that browser.
+
+### Let Radar run itself (autopilot)
+
+On a Mac, one command keeps the site on and updates it every morning:
+
+```bash
+npm run schedule             # turn it on; run it again after moving the folder or changing Node
+npm run schedule -- status   # is it on, how did the last update end, does the site answer
+npm run schedule -- off      # turn it off
+```
+
+- The site starts when you log in and restarts if it stops. Stop any
+  `npm run radar` you started by hand first: both use the same port. To use
+  another port, set `PORT` in `.env.local` and run `npm run schedule` again.
+- If an update is due when you turn it on, one starts right away.
+- The update runs at 06:30, or when the Mac next wakes or you log in, at most
+  once a day unless it fails. It first pulls new code if the folder is on `main`
+  with no local changes. A notification appears only when an update fails.
+- The running site doesn't pick up new code yet. Turn the autopilot off and on
+  to rebuild it.
+- macOS may ask whether `node` can access your files. Allow it, or the autopilot
+  can't read a Radar folder inside Documents or Desktop.
+- It needs no admin rights: it is two files in `~/Library/LaunchAgents`,
+  `local.radar.site.plist` and `local.radar.update.plist`.
+
+Each update's output is in `data/logs/` (the latest 14). macOS also keeps
+what both jobs print in `~/Library/Logs/Radar/`: look there when the site doesn't
+answer or an update never started. The update cuts those files back when they pass 1 MB.
+
+`status` and the line under Today's heading describe the last update:
+
+| Line on Today | In `status` | Meaning |
+|---|---|---|
+| Updated today at 06:31 | ok | Everything worked. |
+| Updated today at 06:31 · 12 papers wait for the next update | partial | It worked, but papers are left for the next run (the run's limit or Gemini's). |
+| Today's update failed at 06:31: ... | failed | A step failed. The reason follows, and the log has the rest. |
+| Last updated 2 days ago | the last update's date | An update is due and hasn't run. |
 
 ### Judging with Claude instead of Gemini
 

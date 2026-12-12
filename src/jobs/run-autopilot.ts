@@ -1,8 +1,10 @@
+import { homedir } from "node:os";
 import { isPersonal } from "@/config/mode";
 import { pullFastForward, readGitState } from "@/local/autopilot-git";
 import { planAutopilot } from "@/local/autopilot-plan";
 import { loadLocalEnv } from "@/local/env";
 import { failureMessage, notify } from "@/local/notify";
+import { trimAgentLogs } from "@/local/schedule";
 import { takeUpdateLock } from "@/local/update-lock";
 import { latestRuns, RECORDS_KEPT, startUpdateRun, type RunRecord } from "@/local/update-runs";
 import { runLocalUpdate } from "./local-update";
@@ -18,6 +20,7 @@ if (!isPersonal()) {
   console.error("The autopilot runs on your own laptop only (personal mode); it won't run in hosted mode.");
   process.exitCode = 1;
 } else {
+  trimAgentLogs(homedir());
   const git = readGitState();
   const plan = planAutopilot({ now: new Date(), runs: latestRuns(RECORDS_KEPT), git });
   if (!plan.run) {
