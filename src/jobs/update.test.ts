@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MISSING_CREDENTIAL, ModelSetupError } from "@/judge/model";
-import { failureLine, runUpdate, updateOutcome, type UpdateSteps } from "./update";
+import { failedResult, failureLine, failureReason, runUpdate, updateOutcome, type UpdateSteps } from "./update";
 
 const ok: UpdateSteps = {
   importPapers: async () => ({ fetched: 40, added: 12, skipped: 28 }),
@@ -40,6 +40,19 @@ describe("runUpdate", () => {
     expect(r.ok).toBe(false);
     expect(r.lines[0]).toBe("Import: failed (arXiv did not answer). Run `npm run update` again later.");
     expect(r.lines[1]).toBe("Judge: 12 papers judged");
+    expect(r.failed).toEqual({ step: "Import", reason: "arXiv did not answer" });
+  });
+
+  it("names only the first failed step", async () => {
+    const fail = (m: string) => async () => {
+      throw new Error(m);
+    };
+    const r = await runUpdate({ ...ok, judge: fail("API key not valid. Please pass a valid API key."), enrich: fail("fetch failed") });
+    expect(r.failed).toEqual({ step: "Judge", reason: "Gemini rejected the key: check GEMINI_API_KEY in .env.local" });
+  });
+
+  it("names no failed step when every step worked", async () => {
+    expect((await runUpdate(ok)).failed).toBeUndefined();
   });
 });
 
@@ -74,6 +87,17 @@ describe("failureLine", () => {
   it("shows a setup problem in full, with what to do", () => {
     const e = new ModelSetupError(MISSING_CREDENTIAL.claude);
     expect(failureLine("Judge", e)).toBe(`Judge: failed. ${MISSING_CREDENTIAL.claude}`);
+  });
+
+  it("gives a one-line reason of at most 120 characters for the run record", () => {
+    expect(failureReason(new Error(`${"x".repeat(500)}\nsecond line`))).toBe(`${"x".repeat(119)}…`);
+    expect(failureReason(new ModelSetupError(MISSING_CREDENTIAL.gemini))).toBe(MISSING_CREDENTIAL.gemini.split("\n")[0]);
+  });
+
+  it("builds a failed result for a run that failed outside the steps", () => {
+    const r = failedResult("Setup", new Error("database is locked"));
+    expect(r).toEqual({ ok: false, lines: ["Setup: failed (database is locked). Run `npm run update` again later."], waiting: 0, failed: { step: "Setup", reason: "database is locked" } });
+    expect(updateOutcome(r)).toBe("failed");
   });
 
   it("shortens long errors", () => {

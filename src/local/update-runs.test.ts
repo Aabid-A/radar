@@ -1,10 +1,16 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { latestRuns, LOGS_KEPT, logName, RECORDS_KEPT, startUpdateRun, writeRunRecord, type RunRecord } from "./update-runs";
 
-const tmp = () => mkdtempSync(join(tmpdir(), "radar-runs-"));
+const dirs: string[] = [];
+const tmp = () => {
+  const dir = mkdtempSync(join(tmpdir(), "radar-runs-"));
+  dirs.push(dir);
+  return dir;
+};
+afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 const record = (i: number, over: Partial<RunRecord> = {}): RunRecord => ({
   startedAt: new Date(Date.UTC(2026, 11, 1, 6, 30) + i * 86_400_000).toISOString(),
   endedAt: new Date(Date.UTC(2026, 11, 1, 6, 40) + i * 86_400_000).toISOString(),
@@ -46,6 +52,19 @@ describe("run records", () => {
     writeRunRecord(record(0), dir);
     expect(latestRuns(5, dir)).toHaveLength(1);
   });
+
+  it("skips entries that aren't run records", () => {
+    const dir = tmp();
+    writeFileSync(join(dir, "update-runs.json"), JSON.stringify([record(0), { outcome: "ok" }, null, "x"]));
+    expect(latestRuns(5, dir)).toEqual([record(0)]);
+  });
+
+  it("leaves no temporary file behind when the write fails", () => {
+    const dir = tmp();
+    mkdirSync(join(dir, "update-runs.json"));
+    expect(() => writeRunRecord(record(0), dir)).toThrow();
+    expect(readdirSync(dir)).toEqual(["update-runs.json"]);
+  });
 });
 
 describe("startUpdateRun", () => {
@@ -70,6 +89,13 @@ describe("startUpdateRun", () => {
     });
     expect(readFileSync(join(dir, "logs", rec.log!), "utf8")).toBe("Import...\nJudge: 5 papers judged\n");
     expect(latestRuns(1, dir)).toEqual([rec]);
+  });
+
+  it("records the first failed step of a failed run", () => {
+    const dir = tmp();
+    const failed = { step: "Judge", reason: "Gemini rejected the key: check GEMINI_API_KEY in .env.local" };
+    startUpdateRun(dir, () => new Date("2026-12-12T06:30:00Z"), []).finish({ outcome: "failed", lines: [], waiting: 0, failed });
+    expect(latestRuns(1, dir)[0]?.failed).toEqual(failed);
   });
 
   it("keeps the newest 14 logs: the 15th removes the oldest", () => {

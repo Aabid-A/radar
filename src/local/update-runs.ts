@@ -22,6 +22,8 @@ export type RunRecord = {
   lines: string[];
   /** Papers left for the next update (a partial run). */
   waiting: number;
+  /** The first step that failed and why, in one line of at most 120 characters (a failed run). */
+  failed?: { step: string; reason: string };
   /** The run's log file in data/logs/. */
   log?: string;
   pull?: { status: "pulled" | "up-to-date" | "skipped"; reason?: string };
@@ -31,12 +33,19 @@ export type RunRecord = {
 const recordsFile = (dir: string) => join(dir, "update-runs.json");
 const logsDir = (dir: string) => join(dir, "logs");
 
+const isRecord = (r: unknown): r is RunRecord =>
+  typeof r === "object" &&
+  r !== null &&
+  typeof (r as RunRecord).startedAt === "string" &&
+  typeof (r as RunRecord).outcome === "string" &&
+  Array.isArray((r as RunRecord).lines);
+
 function readRecords(dir: string): RunRecord[] {
   const file = recordsFile(dir);
   if (!existsSync(file)) return [];
   try {
     const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-    return Array.isArray(parsed) ? (parsed as RunRecord[]) : [];
+    return Array.isArray(parsed) ? parsed.filter(isRecord) : [];
   } catch {
     return [];
   }
@@ -47,8 +56,13 @@ export function writeRunRecord(record: RunRecord, dir = DATA_DIR): void {
   mkdirSync(dir, { recursive: true });
   const records = [...readRecords(dir), record].slice(-RECORDS_KEPT);
   const tmp = `${recordsFile(dir)}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(records, null, 2)}\n`);
-  renameSync(tmp, recordsFile(dir));
+  try {
+    writeFileSync(tmp, `${JSON.stringify(records, null, 2)}\n`);
+    renameSync(tmp, recordsFile(dir));
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 /** The latest `n` run records, newest first. Empty when no update has run yet. */
@@ -80,7 +94,7 @@ export function startUpdateRun(
   dir = DATA_DIR,
   now: () => Date = () => new Date(),
   streams: Writable[] = [process.stdout, process.stderr],
-): { log: string; finish: (r: Pick<RunRecord, "outcome" | "lines" | "waiting">) => RunRecord } {
+): { log: string; finish: (r: Pick<RunRecord, "outcome" | "lines" | "waiting" | "failed">) => RunRecord } {
   const startedAt = now();
   const log = logName(startedAt);
   mkdirSync(logsDir(dir), { recursive: true });

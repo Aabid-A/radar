@@ -1,4 +1,4 @@
-import { MISSING_CREDENTIAL, modelAdapter, modelProvider, type ModelProvider } from "@/judge/model";
+import { MISSING_CREDENTIAL, modelAdapter, ModelSetupError, modelProvider, type ModelProvider } from "@/judge/model";
 import { loadLocalEnv } from "@/local/env";
 import { takeUpdateLock } from "@/local/update-lock";
 import { startUpdateRun } from "@/local/update-runs";
@@ -10,7 +10,7 @@ import { openStoreFromEnv } from "@/store";
 import { enrichPapers } from "./enrich-papers";
 import { importArxiv } from "./import-arxiv";
 import { judgeNewPapers } from "./judge-papers";
-import { failureLine, runUpdate, updateOutcome, type UpdateResult } from "./update";
+import { failedResult, runUpdate, updateOutcome, type UpdateResult } from "./update";
 
 // `npm run update`: fetch, judge and enrich new papers for a laptop Radar. API keys are read, never logged.
 // Each update run takes the update lock, saves its output to data/logs/ and writes a run record.
@@ -21,14 +21,13 @@ async function update(): Promise<UpdateResult> {
   try {
     provider = modelProvider();
   } catch (e) {
-    const line = e instanceof Error ? e.message : String(e);
-    console.error(line);
-    return { ok: false, lines: [line], waiting: 0 };
+    console.error(e instanceof Error ? e.message : e);
+    return failedResult("Setup", e);
   }
   // Claude's credential may be an `ant auth login` profile, which only the SDK can find: a missing one shows up on the first call.
   if (provider === "gemini" && !process.env.GEMINI_API_KEY) {
     console.error(`${MISSING_CREDENTIAL.gemini}\nThen run \`npm run update\` again.`);
-    return { ok: false, lines: [MISSING_CREDENTIAL.gemini], waiting: 0 };
+    return failedResult("Setup", new ModelSetupError(MISSING_CREDENTIAL.gemini));
   }
   console.log(
     provider === "gemini"
@@ -61,19 +60,24 @@ async function update(): Promise<UpdateResult> {
 
 const lock = takeUpdateLock();
 if (!lock.taken) {
-  console.log(`An update is already running (started ${new Date(lock.holder.startedAt).toLocaleString()}, process ${lock.holder.pid}).`);
+  const { pid, startedAt } = lock.holder;
+  console.log(`An update is already running (started ${new Date(startedAt).toLocaleString()}${pid ? `, process ${pid}` : ""}).`);
 } else {
-  const run = startUpdateRun();
-  let result: UpdateResult = { ok: false, lines: [], waiting: 0 };
+  let result: UpdateResult = failedResult("Update", new Error("the update did not finish"));
   try {
-    result = await update();
-  } catch (e) {
-    result = { ok: false, lines: [failureLine("Update", e)], waiting: 0 };
-    console.error(result.lines[0]);
+    const run = startUpdateRun();
+    try {
+      result = await update();
+    } catch (e) {
+      result = failedResult("Update", e);
+      console.error(result.lines[0]);
+    } finally {
+      const { lines, waiting, failed } = result;
+      const record = run.finish({ outcome: updateOutcome(result), lines, waiting, ...(failed && { failed }) });
+      console.log(`Run recorded (${record.outcome}); log in data/logs/${record.log}.`);
+    }
   } finally {
-    const record = run.finish({ outcome: updateOutcome(result), lines: result.lines, waiting: result.waiting });
     lock.release();
-    console.log(`Run recorded (${record.outcome}); log in data/logs/${record.log}.`);
   }
   process.exitCode = result.ok ? 0 : 1;
 }

@@ -1,10 +1,16 @@
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { STALE_LOCK_MS, takeUpdateLock } from "./update-lock";
+import { afterEach, describe, expect, it } from "vitest";
+import { STALE_LOCK_MS, takeUpdateLock, UNREADABLE_GRACE_MS, type UpdateLock } from "./update-lock";
 
-const tmp = () => mkdtempSync(join(tmpdir(), "radar-lock-"));
+const dirs: string[] = [];
+const tmp = () => {
+  const dir = mkdtempSync(join(tmpdir(), "radar-lock-"));
+  dirs.push(dir);
+  return dir;
+};
+afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
 const at = (iso: string) => () => new Date(iso);
 
 describe("takeUpdateLock", () => {
@@ -38,10 +44,36 @@ describe("takeUpdateLock", () => {
     expect(takeUpdateLock(dir, { pid: 200, now: () => new Date(STALE_LOCK_MS + 1), isAlive: () => true }).taken).toBe(true);
   });
 
-  it("takes over an unreadable lock file", () => {
+  it("treats a fresh unreadable lock as held: another run may still be writing it", () => {
     const dir = tmp();
     writeFileSync(join(dir, "update.lock"), "");
+    expect(takeUpdateLock(dir, { pid: 200 }).taken).toBe(false);
+  });
+
+  it("takes over an unreadable lock once it is older than the grace time", () => {
+    const dir = tmp();
+    const file = join(dir, "update.lock");
+    writeFileSync(file, "");
+    const old = new Date(Date.now() - UNREADABLE_GRACE_MS - 1000);
+    utimesSync(file, old, old);
     expect(takeUpdateLock(dir, { pid: 200 }).taken).toBe(true);
+  });
+
+  it("lets only one of two runs take over the same stale lock", () => {
+    const dir = tmp();
+    writeFileSync(join(dir, "update.lock"), JSON.stringify({ pid: 1, startedAt: new Date().toISOString() }));
+    let a: UpdateLock | undefined;
+    // Run A does its whole takeover while run B sits between "the holder is dead" and taking the lock over.
+    const b = takeUpdateLock(dir, {
+      pid: 200,
+      isAlive: (p) => {
+        if (p === 1 && !a) a = takeUpdateLock(dir, { pid: 100, isAlive: (q) => q !== 1 });
+        return p !== 1;
+      },
+    });
+    expect(a?.taken).toBe(true);
+    expect(b).toEqual({ taken: false, holder: expect.objectContaining({ pid: 100 }) });
+    expect(readdirSync(dir)).toEqual(["update.lock"]);
   });
 
   it("doesn't remove a lock another run took over", () => {
