@@ -44,6 +44,16 @@ describe("judging new papers", () => {
     expect(lines.join("\n")).toContain("quota reached after 2 of 4");
   });
 
+  it("counts the papers beyond the run's cap as waiting", async () => {
+    const store = await storeWith(5);
+    expect(await judgeNewPapers({ model: model(9, quota), store, limit: 3 })).toEqual({ judged: 3, skipped: 0, waiting: 2, quotaReached: false });
+  });
+
+  it("counts every unjudged paper as waiting when the quota runs out, not only those in the run", async () => {
+    const store = await storeWith(5);
+    expect(await judgeNewPapers({ model: model(1, quota), store, limit: 3 })).toEqual({ judged: 1, skipped: 0, waiting: 4, quotaReached: true });
+  });
+
   it("fails the run when papers fail in a row", async () => {
     const store = await storeWith(FAILURES_IN_A_ROW + 2);
     await expect(judgeNewPapers({ model: model(1, new Error("Gemini call failed (HTTP 400): bad request")), store })).rejects.toThrow("HTTP 400");
@@ -63,7 +73,7 @@ describe("judging new papers", () => {
     // listPapersToJudge gives the newest first: p3 is first, and its reply is not JSON
     const picky: ModelAdapter = { generateJson: async (prompt) => (prompt.includes("Paper p3") ? "not json" : good) };
     const lines: string[] = [];
-    expect(await judgeNewPapers({ model: picky, store, log: (l) => lines.push(l) })).toEqual({ judged: 3, skipped: 1, waiting: 0, quotaReached: false });
+    expect(await judgeNewPapers({ model: picky, store, log: (l) => lines.push(l) })).toEqual({ judged: 3, skipped: 1, waiting: 1, quotaReached: false });
     expect((await store.listPapersToJudge(10)).map((p) => p.id)).toEqual(["p3"]);
     expect(lines.join("\n")).toContain("skipped paper p3: judge output is not valid JSON");
   });

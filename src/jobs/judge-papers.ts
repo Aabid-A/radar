@@ -3,6 +3,7 @@ import { judgePaper } from "@/judge/judge";
 import { ModelSetupError, type ModelAdapter } from "@/judge/model";
 import type { Store } from "@/store";
 
+/** `waiting` counts every paper still unjudged after the run: beyond the cap, left by the quota, or skipped. */
 export type JudgeSummary = { judged: number; skipped: number; waiting: number; quotaReached: boolean };
 
 /** The adapter gives up on a 429 only after its retries, so this means the daily quota is spent. */
@@ -31,6 +32,7 @@ export async function judgeNewPapers(deps: {
   let judged = 0;
   let skipped = 0;
   let inARow = 0;
+  let quotaReached = false;
   try {
     for (const p of papers) {
       try {
@@ -45,11 +47,10 @@ export async function judgeNewPapers(deps: {
     }
   } catch (e) {
     if (!isQuotaError(e)) throw e;
-    const waiting = papers.length - judged - skipped;
+    quotaReached = true;
     log(`Model quota reached after ${judged} of ${papers.length} papers; the rest wait for the next run`);
-    return { judged, skipped, waiting, quotaReached: true };
   } finally {
     log(`judged ${judged} of ${papers.length} papers${skipped ? `, skipped ${skipped}` : ""}`);
   }
-  return { judged, skipped, waiting: 0, quotaReached: false };
+  return { judged, skipped, waiting: await deps.store.countPapersToJudge(categoriesFor()), quotaReached };
 }

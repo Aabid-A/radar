@@ -93,6 +93,8 @@ export type Store = {
   saveScores(paperId: string, judged: Judged): Promise<void>;
   /** Unjudged papers, newest first; with `categories`, only papers in at least one of them. */
   listPapersToJudge(limit: number, categories?: readonly string[]): Promise<Paper[]>;
+  /** How many papers `listPapersToJudge` would give without a limit. */
+  countPapersToJudge(categories?: readonly string[]): Promise<number>;
   /** Judged papers, newest first; optionally only those in `categories`, published on or after `since` (ISO date), or the one paper `paperId`. */
   listItems(filter?: { categories?: readonly string[]; since?: string; judgedAfter?: string; paperId?: string }): Promise<Item[]>;
   /** When the most recently judged paper was judged (ISO), or undefined before the first is judged. */

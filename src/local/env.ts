@@ -4,6 +4,9 @@ import { dirname } from "node:path";
 /** Where a laptop Radar keeps its database unless DATABASE_URL says otherwise. */
 export const LOCAL_DATABASE_URL = "sqlite:data/radar.db";
 
+/** The database to name in output and logs. No part of a Postgres address is shown: it holds the login, and an unescaped password can pass for any part. */
+export const databaseLabel = (url: string): string => (url.startsWith("sqlite:") ? url : "the database in DATABASE_URL");
+
 /**
  * Settings for running Radar on your own laptop (`npm run radar`, `npm run update`): reads
  * `.env.local` if present (values already in the environment win), stores papers in
