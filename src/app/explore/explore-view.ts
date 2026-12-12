@@ -1,8 +1,9 @@
 import { INDUSTRY_LABELS, RANK_CONFIG, type Industry } from "@/config/industries";
 import { formatMix, mixToWeights, type Mix } from "@/rank/mix";
 import type { Weights } from "@/rank/rank";
+import { MIN_WORD_LETTERS, type Query } from "@/rank/search";
 import { readerRanked, type ReaderRanking, type Since } from "@/rank/top";
-import type { Item } from "@/store/types";
+import type { Item, RankedItem } from "@/store/types";
 import { keepSlots, type TodayRow } from "@/app/today-view";
 
 /** Explore's time filters, in button order. */
@@ -64,12 +65,13 @@ export function exploreList(
   return keepSlots((hidden) => readerRanked(items, { ...reader, hidden }), reader.hidden, hiddenNow, limit);
 }
 
-/** What Explore's link holds: the filters, the mix and how many rows. Only what differs from the defaults is written. */
-export type ExploreState = { industry?: Industry; since: Since; mix?: Mix; limit: number };
+/** What Explore's link holds: the search, the filters, the mix and how many rows. Only what differs from the defaults is written. */
+export type ExploreState = { q?: string; industry?: Industry; since: Since; mix?: Mix; limit: number };
 
 /** The link to Explore in a given state. */
 export function exploreHref(state: ExploreState): string {
   const q = new URLSearchParams();
+  if (state.q) q.set("q", state.q);
   if (state.industry) q.set("industry", state.industry);
   if (state.since !== DEFAULT_SINCE) q.set("since", state.since);
   if (state.mix) q.set("mix", formatMix(state.mix));
@@ -79,11 +81,13 @@ export function exploreHref(state: ExploreState): string {
 }
 
 /**
- * The link's values a filter form sends along as hidden fields, so pressing one filter keeps the other and the
- * mix. `without` is the form's own filter; the row count starts again from one page.
+ * The link's values a form sends along as hidden fields, so pressing one filter keeps the search, the other filter
+ * and the mix, and a new search keeps both filters. `without` is the form's own field; the row count starts again
+ * from one page.
  */
-export function keptFields(state: ExploreState, without: "industry" | "since"): [string, string][] {
-  const href = exploreHref({ ...state, limit: PAGE_SIZE, ...(without === "industry" ? { industry: undefined } : { since: DEFAULT_SINCE }) });
+export function keptFields(state: ExploreState, without: "industry" | "since" | "q"): [string, string][] {
+  const own = { industry: { industry: undefined }, since: { since: DEFAULT_SINCE }, q: { q: undefined } }[without];
+  const href = exploreHref({ ...state, limit: PAGE_SIZE, ...own });
   return [...new URLSearchParams(href.split("?")[1] ?? "")];
 }
 
@@ -107,4 +111,30 @@ export function exploreCount(total: number, since: Since, industry: Industry | u
 export function exploreEmpty(since: Since, industry: Industry | undefined): string {
   const where = industry ? ` in ${INDUSTRY_LABELS[industry]}` : "";
   return since === "any" ? `No judged papers${where} yet` : `No papers${where} ${timeWords[since]}`;
+}
+
+/** The search in Explore's `q` parameter, trimmed; none when it is missing or blank. */
+export const parseExploreQ = (raw: unknown): string | undefined => (typeof raw === "string" && raw.trim() ? raw.trim() : undefined);
+
+/**
+ * A search's rows: the first `limit` matches, numbered by match. A hidden paper is still found (search covers
+ * every paper) and shows Undo in place.
+ */
+export function searchRows(results: readonly RankedItem[], hidden: ReadonlySet<string>, limit: number): TodayRow[] {
+  return results.slice(0, limit).map((item, n) => ({ item: { ...item, rank: n + 1 }, undo: hidden.has(item.paper.id) }));
+}
+
+const leftOut = (query: Exclude<Query, { kind: "empty" }>) => (query.ignored.length > 0 ? ` Left out: ${query.ignored.join(", ")} (too short).` : "");
+
+/** The line under Explore's heading during a search for `q`. */
+export function searchCount(total: number, q: string, query: Extract<Query, { kind: "ok" }>, since: Since, industry: Industry | undefined): string {
+  const where = industry ? ` in ${INDUSTRY_LABELS[industry]}` : "";
+  return `${total} ${noun(total)} matching “${q}”${where} ${timeWords[since]}, best match first.${leftOut(query)}`;
+}
+
+/** What Explore says when a search finds nothing, or the words are too short to search. */
+export function searchEmpty(query: Exclude<Query, { kind: "empty" }>, since: Since, industry: Industry | undefined): string {
+  if (query.kind === "short") return `Type a word of at least ${MIN_WORD_LETTERS} letters to search.${leftOut(query)}`;
+  const where = industry ? ` in ${INDUSTRY_LABELS[industry]}` : "";
+  return since === "any" ? `No judged papers${where} mention all of those words` : `No papers${where} ${timeWords[since]} mention all of those words`;
 }

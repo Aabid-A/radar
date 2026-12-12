@@ -5,7 +5,10 @@
  */
 import { INDUSTRIES, type Industry } from "@/config/industries";
 import type { Paper } from "@/sources/arxiv/types";
-import type { RankedItem } from "@/store/types";
+import type { Item, RankedItem } from "@/store/types";
+import { boostRanked } from "./rank";
+import { hasTaste, personalBoost, type Taste } from "./similar";
+import { readerRanked, type ReaderRanking } from "./top";
 
 /** A query needs a word of at least this many letters. */
 export const MIN_WORD_LETTERS = 3;
@@ -85,6 +88,23 @@ export function search(
     .filter((m) => m.score > 0)
     .sort((a, b) => b.score - a.score || a.order - b.order);
   return { results: matched.slice(0, limit).map((m) => m.item), total: matched.length };
+}
+
+/**
+ * Every item of `items` that matches, best match first. Equal matches follow the reader's ranking: scores under
+ * the reader's mix (official weights without one) and thumbs, then the personal ranking from `taste` (ADR 0006),
+ * which only the matches need.
+ */
+export function searchItems(
+  items: readonly Item[],
+  query: Extract<Query, { kind: "ok" }>,
+  reader: Pick<ReaderRanking, "feedback" | "mix">,
+  taste: Taste,
+): { results: RankedItem[]; total: number } {
+  const found = search(readerRanked(items, reader), query, Infinity);
+  if (!hasTaste(taste) || found.total === 0) return found;
+  const boost = personalBoost(found.results.map((i) => i.paper), taste);
+  return search(boostRanked(found.results, boost, found.total), query, Infinity);
 }
 
 /** The industries a paper belongs to, by its categories. */

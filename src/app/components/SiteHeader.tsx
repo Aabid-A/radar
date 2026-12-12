@@ -5,10 +5,14 @@ import { isPersonal } from "@/config/mode";
 import { formatUpdated, latestUpdate } from "@/app/updated";
 import { NavLink } from "./NavLink";
 
-/** The search box in the header; it submits to the search page. */
-function HeaderSearch({ placeholder }: { placeholder: string }) {
+/**
+ * The search box in the header. The hosted site submits to the search page; a laptop Radar searches on Explore,
+ * over all time, as search covers every paper.
+ */
+function HeaderSearch({ placeholder, explore = false }: { placeholder: string; explore?: boolean }) {
   return (
-    <form className="site-search" action="/search" role="search">
+    <form className="site-search" action={explore ? "/explore" : "/search"} role="search">
+      {explore && <input type="hidden" name="since" value="any" />}
       <label htmlFor="site-search-q" className="visually-hidden">
         Search papers
       </label>
@@ -17,7 +21,7 @@ function HeaderSearch({ placeholder }: { placeholder: string }) {
   );
 }
 
-/** A laptop Radar's bar (ADR 0007): the name, its three places, and search. */
+/** A laptop Radar's bar (ADR 0007): the name, its three places, and search. No Learn or Search links: both live on Explore and the paper page now. */
 function PersonalHeader() {
   return (
     <header className="site-header site-header-personal">
@@ -36,7 +40,7 @@ function PersonalHeader() {
             Saved
           </NavLink>
         </nav>
-        <HeaderSearch placeholder="Search papers" />
+        <HeaderSearch placeholder="Search papers" explore />
       </div>
     </header>
   );
