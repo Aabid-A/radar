@@ -57,6 +57,7 @@ function start(script: string, databaseUrl: string) {
       ...env,
       PATH: `${join(dir, ".git", "bin")}:${env.PATH}`,
       TSX_TSCONFIG_PATH: resolve("tsconfig.json"),
+      HOME: dir, // the autopilot trims its logs in the home folder
       DATABASE_URL: databaseUrl,
       RADAR_MODE: "personal",
       RADAR_MODEL_PROVIDER: "gemini",

@@ -10,9 +10,10 @@ import { latestRuns } from "@/local/update-runs";
 
 // `npm run schedule`: turn the autopilot on. `-- off` turns it off, `-- status` shows how it is doing.
 loadLocalEnv();
+const port = process.env.PORT || "3000";
 
 const system = (): ScheduleSystem => ({
-  paths: { repo: process.cwd(), home: homedir(), ...findNodeAndNpm() },
+  setup: { repo: process.cwd(), home: homedir(), ...findNodeAndNpm(), port },
   uid: process.getuid!(),
   launchctl: (...args) => {
     const r = spawnSync("/bin/launchctl", args, { encoding: "utf8" });
@@ -33,7 +34,7 @@ const system = (): ScheduleSystem => ({
   removeFile: (file) => rmSync(file, { force: true }),
   siteAnswers: async () => {
     try {
-      return (await fetch(`http://127.0.0.1:${process.env.PORT || "3000"}/`, { signal: AbortSignal.timeout(5_000) })).ok;
+      return (await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(5_000) })).ok;
     } catch {
       return false;
     }

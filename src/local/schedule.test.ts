@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { agentFiles, findNodeAndNpm, scheduleOff, scheduleOn, scheduleStatus, SITE_LABEL, UPDATE_LABEL, type ScheduleSystem } from "./schedule";
+import { agentFiles, findNodeAndNpm, scheduleOff, scheduleOn, scheduleStatus, SITE_LABEL, trimAgentLogs, UPDATE_LABEL, type ScheduleSystem } from "./schedule";
 
-const paths = { repo: "/Users/me/radar", node: "/opt/node/bin/node", npm: "/opt/node/bin/npm", home: "/Users/me" };
+const paths = { repo: "/Users/me/radar", node: "/opt/node/bin/node", npm: "/opt/node/bin/npm", home: "/Users/me", port: "3000" };
 const siteFile = "/Users/me/Library/LaunchAgents/local.radar.site.plist";
 const updateFile = "/Users/me/Library/LaunchAgents/local.radar.update.plist";
 
@@ -15,7 +15,7 @@ function fakeMac({ slowStop = 0, siteUp = false, repo = paths.repo, refuse = fal
   const calls: string[] = [];
   const lines: string[] = [];
   const system: ScheduleSystem = {
-    paths: { ...paths, repo },
+    setup: { ...paths, repo },
     uid: 501,
     launchctl: (verb = "", target = "", file = "") => {
       const label = (file || target).split("/").at(-1)!.replace(".plist", "");
@@ -75,6 +75,23 @@ describe("agentFiles", () => {
   });
 });
 
+describe("trimAgentLogs", () => {
+  it("keeps the newest part of a log that grew too long, and leaves a short or missing one alone", () => {
+    const home = mkdtempSync(join(tmpdir(), "radar-home-"));
+    const logs = join(home, "Library", "Logs", "Radar");
+    trimAgentLogs(home);
+    mkdirSync(logs, { recursive: true });
+    writeFileSync(join(logs, "site.log"), "short\n");
+    writeFileSync(join(logs, "update.log"), `${"x".repeat(1_000_001)}newest\n`);
+    trimAgentLogs(home);
+    expect(readFileSync(join(logs, "site.log"), "utf8")).toBe("short\n");
+    const trimmed = readFileSync(join(logs, "update.log"), "utf8");
+    expect(trimmed).toHaveLength(100_000);
+    expect(trimmed.endsWith("newest\n")).toBe(true);
+    rmSync(home, { recursive: true, force: true });
+  });
+});
+
 describe("findNodeAndNpm", () => {
   const dirs: string[] = [];
   afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
@@ -126,9 +143,18 @@ describe("scheduleOn", () => {
     const mac = fakeMac({ slowStop: 3 });
     await scheduleOn(mac.system);
     mac.calls.length = 0;
-    await scheduleOn({ ...mac.system, paths: { ...paths, repo: "/Users/me/moved" } });
+    await scheduleOn({ ...mac.system, setup: { ...paths, repo: "/Users/me/moved" } });
     expect(mac.calls).toEqual(["bootout local.radar.site", "bootout local.radar.update", "bootstrap local.radar.site", "bootstrap local.radar.update"]);
     for (const content of mac.files.values()) expect(content).toContain("<string>/Users/me/moved</string>");
+  });
+
+  it("restarts only the site for a changed port", async () => {
+    const mac = fakeMac();
+    await scheduleOn(mac.system);
+    mac.calls.length = 0;
+    await scheduleOn({ ...mac.system, setup: { ...paths, port: "4000" } });
+    expect(mac.calls).toEqual(["bootout local.radar.site", "bootstrap local.radar.site"]);
+    expect(mac.files.get(siteFile)).toMatch(/<key>PORT<\/key>\s*<string>4000<\/string>/);
   });
 
   it("loads an agent whose file is there but which isn't loaded", async () => {
@@ -197,11 +223,17 @@ describe("scheduleStatus", () => {
     ]);
   });
 
+  it("counts one waiting paper as one", async () => {
+    const mac = fakeMac();
+    await scheduleStatus(mac.system, { ...run, waiting: 1 });
+    expect(mac.lines[2]).toContain("1 paper waits for the next update");
+  });
+
   it("says when the agents were set up from another folder, and when no update is recorded", async () => {
     const mac = fakeMac();
     await scheduleOn(mac.system);
     mac.lines.length = 0;
-    await scheduleStatus({ ...mac.system, paths: { ...paths, repo: "/Users/me/moved" } }, undefined);
+    await scheduleStatus({ ...mac.system, setup: { ...paths, repo: "/Users/me/moved" } }, undefined);
     expect(mac.lines[0]).toBe("Site agent:   on, but set up differently: run `npm run schedule` again");
     expect(mac.lines[2]).toBe("Last update:  none recorded yet");
   });

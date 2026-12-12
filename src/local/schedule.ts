@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, sep } from "node:path";
 import { DUE_HOUR, DUE_MINUTE } from "./autopilot-plan";
 import type { RunRecord } from "./update-runs";
@@ -9,6 +9,8 @@ export const UPDATE_LABEL = "local.radar.update";
 
 /** Where things are on this Mac, as absolute paths: launchd starts agents with a bare PATH and no shell settings. */
 export type SchedulePaths = { repo: string; node: string; npm: string; home: string };
+/** The paths, plus the port the site listens on. Kept in the site agent's file, so a changed port shows up as a changed file. */
+export type ScheduleSetup = SchedulePaths & { port: string };
 export type Agent = { label: string; file: string; content: string };
 
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -17,11 +19,26 @@ const string = (s: string) => `<string>${xml(s)}</string>`;
 /** The folder for what launchd itself saves. Outside the repository, so it can be read even when macOS keeps the agents out of it. */
 export const agentLogsDir = (home: string) => join(home, "Library", "Logs", "Radar");
 
+const AGENT_LOG_MAX = 1_000_000;
+
+/** Cut each launchd log that has grown past 1 MB down to its newest tenth. launchd itself never trims them. */
+export function trimAgentLogs(home: string): void {
+  for (const log of ["site.log", "update.log"]) {
+    const file = join(agentLogsDir(home), log);
+    try {
+      // Written in place: launchd keeps the file open and appends to it.
+      if (statSync(file).size > AGENT_LOG_MAX) writeFileSync(file, readFileSync(file).subarray(-AGENT_LOG_MAX / 10));
+    } catch {
+      // No such log, or it can't be read: nothing to trim, and never a reason to stop an update.
+    }
+  }
+}
+
 /** The files that set up the autopilot: one agent keeps the site up, the other starts an autopilot run at 06:30 and at login. Pure. */
-export function agentFiles({ repo, node, npm, home }: SchedulePaths): Agent[] {
+export function agentFiles({ repo, node, npm, home, port }: ScheduleSetup): Agent[] {
   // git, osascript and npm's own `node` are looked up here. The folder of the owner's Node comes first.
   const path = [...new Set([dirname(node), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"])].join(":");
-  const agent = (label: string, script: string, log: string, when: string): Agent => ({
+  const agent = (label: string, script: string, log: string, starts: string, env = ""): Agent => ({
     label,
     file: join(home, "Library", "LaunchAgents", `${label}.plist`),
     content: `<?xml version="1.0" encoding="UTF-8"?>
@@ -40,7 +57,7 @@ export function agentFiles({ repo, node, npm, home }: SchedulePaths): Agent[] {
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    ${string(path)}
+    ${string(path)}${env}
   </dict>
   <key>StandardOutPath</key>
   ${string(join(agentLogsDir(home), log))}
@@ -48,14 +65,20 @@ export function agentFiles({ repo, node, npm, home }: SchedulePaths): Agent[] {
   ${string(join(agentLogsDir(home), log))}
   <key>RunAtLoad</key>
   <true/>
-${when}
+${starts}
 </dict>
 </plist>
 `,
   });
   return [
-    // A minute between restarts, so a site that can't start doesn't keep the Mac busy rebuilding it.
-    agent(SITE_LABEL, "radar", "site.log", "  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>60</integer>"),
+    // Started at most once a minute, so a site that fails at once (its port is taken) doesn't keep the Mac busy.
+    agent(
+      SITE_LABEL,
+      "radar",
+      "site.log",
+      "  <key>KeepAlive</key>\n  <true/>\n  <key>ThrottleInterval</key>\n  <integer>60</integer>",
+      `\n    <key>PORT</key>\n    ${string(port)}`,
+    ),
     agent(
       UPDATE_LABEL,
       "autopilot",
@@ -88,7 +111,7 @@ export function findNodeAndNpm(env: Record<string, string | undefined> = process
 
 /** What the schedule command needs from the Mac. Tests pass stand-ins, so they never call the real launchctl. */
 export type ScheduleSystem = {
-  paths: SchedulePaths;
+  setup: ScheduleSetup;
   uid: number;
   /** Run launchctl; gives its exit code and what it printed. */
   launchctl: (...args: string[]) => { code: number; output: string };
@@ -116,12 +139,14 @@ async function unload(s: ScheduleSystem, label: string): Promise<void> {
   }
 }
 
+const dueTime = `${String(DUE_HOUR).padStart(2, "0")}:${DUE_MINUTE}`;
+
 /**
  * Turn the autopilot on, or bring it up to date: writes both agent files and loads them. An agent that is already
  * loaded from the same file is left alone, so running this twice doesn't cut off an update.
  */
 export async function scheduleOn(s: ScheduleSystem): Promise<void> {
-  const agents = agentFiles(s.paths).filter((a) => s.readFile(a.file) !== a.content || !isLoaded(s, a.label));
+  const agents = agentFiles(s.setup).filter((a) => s.readFile(a.file) !== a.content || !isLoaded(s, a.label));
   if (agents.length === 0) return s.log("The autopilot is already on.");
   for (const a of agents) await unload(s, a.label);
   if (agents.some((a) => a.label === SITE_LABEL) && (await s.siteAnswers()))
@@ -131,25 +156,25 @@ export async function scheduleOn(s: ScheduleSystem): Promise<void> {
     const { code, output } = s.launchctl("bootstrap", domain(s), a.file);
     if (code !== 0) throw new Error(`${a.label} could not be loaded (${output || `launchctl exit code ${code}`}).`);
   }
-  s.log("The autopilot is on. The site stays up, and an update runs every morning at 06:30, or at login if one was missed.");
+  s.log(`The autopilot is on. The site stays up, and an update runs every morning at ${dueTime}, or at login if one was missed. If one is due now, it has started.`);
   s.log("If macOS asks whether node may access your files, allow it. `npm run schedule -- status` shows how it is doing.");
 }
 
 /** Turn the autopilot off: unload both agents and remove their files. Saved papers, run records and logs stay. */
 export async function scheduleOff(s: ScheduleSystem): Promise<void> {
-  for (const a of agentFiles(s.paths)) {
+  for (const a of agentFiles(s.setup)) {
     await unload(s, a.label);
     s.removeFile(a.file);
   }
   s.log("The autopilot is off. Start Radar by hand with `npm run radar` and `npm run update`.");
 }
 
-const when = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+const dayAndTime = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 function lastUpdate(run: RunRecord | undefined): string {
   if (!run) return "none recorded yet";
-  const why = run.failed ? `: ${run.failed.step}, ${run.failed.reason}` : run.waiting > 0 ? `: ${run.waiting} papers wait for the next update` : "";
-  return `${when(run.endedAt)}, ${run.outcome}${why}${run.log ? ` (data/logs/${run.log})` : ""}`;
+  const why = run.failed ? `: ${run.failed.step}, ${run.failed.reason}` : run.waiting > 0 ? `: ${run.waiting === 1 ? "1 paper waits" : `${run.waiting} papers wait`} for the next update` : "";
+  return `${dayAndTime(run.endedAt)}, ${run.outcome}${why}${run.log ? ` (data/logs/${run.log})` : ""}`;
 }
 
 /** Say whether each agent is loaded, how the last update ended, and whether the site answers. */
@@ -158,9 +183,9 @@ export async function scheduleStatus(s: ScheduleSystem, lastRun: RunRecord | und
     if (!isLoaded(s, a.label)) return "off";
     return s.readFile(a.file) === a.content ? "on" : "on, but set up differently: run `npm run schedule` again";
   };
-  const [site, update] = agentFiles(s.paths);
+  const [site, update] = agentFiles(s.setup);
   s.log(`Site agent:   ${state(site!)}`);
   s.log(`Update agent: ${state(update!)}`);
   s.log(`Last update:  ${lastUpdate(lastRun)}`);
-  s.log(`Site:         ${(await s.siteAnswers()) ? "answers" : `does not answer (see ${join(agentLogsDir(s.paths.home), "site.log")})`}`);
+  s.log(`Site:         ${(await s.siteAnswers()) ? "answers" : `does not answer (see ${join(agentLogsDir(s.setup.home), "site.log")})`}`);
 }

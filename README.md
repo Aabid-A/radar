@@ -49,7 +49,8 @@ npm run schedule -- off      # turn it off
 
 - The site starts when you log in and restarts if it stops. Stop any
   `npm run radar` you started by hand first: both use the same port. To use
-  another port, set `PORT` in `.env.local`.
+  another port, set `PORT` in `.env.local` and run `npm run schedule` again.
+- If an update is due when you turn it on, one starts right away.
 - The update runs at 06:30, or when the Mac next wakes or you log in, at most
   once a day unless it fails. It first pulls new code if the folder is on `main`
   with no local changes. A notification appears only when an update fails.
@@ -60,8 +61,9 @@ npm run schedule -- off      # turn it off
 - It needs no admin rights: it is two files in `~/Library/LaunchAgents`,
   `local.radar.site.plist` and `local.radar.update.plist`.
 
-Each update's output is in `data/logs/` (the latest 14). What the site prints,
-and anything that stops an update before it starts, is in `~/Library/Logs/Radar/`.
+Each update's output is in `data/logs/` (the latest 14). macOS also keeps
+what both jobs print in `~/Library/Logs/Radar/`: look there when the site doesn't
+answer or an update never started. The update cuts those files back when they pass 1 MB.
 
 `status` and the line under Today's heading describe the last update:
 
