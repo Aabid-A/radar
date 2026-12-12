@@ -49,6 +49,12 @@ export const TODAY_VISIT_KEY = "today";
  */
 export type Visit = { seenBefore: string | null; lastSeen: string };
 
+/**
+ * The anonymous id of the one reader of a personal Radar: every browser and device is this reader (#94).
+ * Not a random id, so it can never clash with a browser's cookie id.
+ */
+export const PERSONAL_ANON_ID = "personal";
+
 /** Where a saved paper stands for the reader. "dropped" is not a dislike: it just stops counting as a like. */
 export const SAVED_STATUSES = ["exploring", "building", "dropped"] as const;
 /** The longest note kept on a saved paper; anything past it is cut. */
@@ -150,6 +156,10 @@ export type Store = {
   getTodayVisit(owner: { anonId: string } | { readerId: string }): Promise<Visit | undefined>;
   saveTodayVisit(owner: { anonId: string } | { readerId: string }, visit: Visit): Promise<void>;
   saveVisit(owner: { anonId: string } | { readerId: string }, industry: string, visit: Visit): Promise<void>;
+  /** This owner's stored mix ("x,y", as in a `?mix=` link), if they keep one on the server. */
+  getMix(owner: { anonId: string } | { readerId: string }): Promise<string | undefined>;
+  /** Keep this owner's mix; undefined forgets it (back to the official ranking). */
+  saveMix(owner: { anonId: string } | { readerId: string }, mix: string | undefined): Promise<void>;
   /**
    * Count one attempt against `key` and return the attempts so far, this one included.
    * Atomic, so concurrent callers each get a different number. The count lives until `expiresAt`.

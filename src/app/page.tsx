@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { isPersonal } from "@/config/mode";
+import type { Mix } from "@/rank/mix";
 import { todayCutoff } from "@/rank/today";
+import { readerWeights } from "@/rank/top";
 import { hasTaste, personalBoost } from "@/rank/similar";
 import { newCutoff } from "@/rank/visits";
 import { openStoreFromEnv } from "@/store";
 import { feedbackOwner } from "@/app/feedback/owner";
+import { readerMix } from "@/app/feedback/mix";
 import { loadReactions } from "@/app/feedback/reactions";
 import { FrontPage } from "@/app/components/FrontPage";
 import { ItemRow } from "@/app/components/ItemCard";
@@ -17,19 +20,23 @@ export const dynamic = "force-dynamic";
 /** The home page: Today in personal mode (ADR 0007), the industry overview in hosted mode. */
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!isPersonal()) return <FrontPage />;
-  return <Today industry={parseIndustry((await searchParams).industry)} />;
+  return <Today query={await searchParams} />;
 }
 
 /** Today: what was judged since the reader's last visit, every industry or one, best first, at most 10. */
-async function Today({ industry }: { industry: ReturnType<typeof parseIndustry> }) {
+async function Today({ query }: { query: Record<string, string | string[] | undefined> }) {
+  const industry = parseIndustry(query.industry);
   const now = new Date();
   const store = openStoreFromEnv();
   let list: { rows: TodayRow[]; newCount: number };
   let firstVisit: boolean;
   let given: Set<string>;
+  let mix: Mix | undefined;
   try {
     await store.migrate();
     const owner = await feedbackOwner(store, false);
+    // ranked by the reader's stored mix, as Explore is (#94)
+    mix = await readerMix(store, owner, "/", query);
     // the visit before this view; MarkTodayVisit records this one once the page is shown
     const visit = owner ? await store.getTodayVisit(owner) : undefined;
     firstVisit = newCutoff(visit, now) === undefined;
@@ -47,7 +54,7 @@ async function Today({ industry }: { industry: ReturnType<typeof parseIndustry> 
       owner !== undefined && "readerId" in owner,
     );
     const boost = hasTaste(taste) ? personalBoost(candidates.map((i) => i.paper), taste) : undefined;
-    list = todayList(candidates, now, { visit, feedback, boost, hidden: reactions.hidden, industry }, hiddenNow);
+    list = todayList(candidates, now, { visit, feedback, boost, hidden: reactions.hidden, industry, mix }, hiddenNow);
   } finally {
     await store.close();
   }
@@ -78,7 +85,7 @@ async function Today({ industry }: { industry: ReturnType<typeof parseIndustry> 
           <ol className="today-list">
             {list.rows.map(({ item, undo }) => (
               <li key={item.paper.id}>
-                <ItemRow item={item} saved={given.has(`${item.paper.id}:save`)} hidden={undo} {...rowFacts(item)} />
+                <ItemRow item={item} saved={given.has(`${item.paper.id}:save`)} hidden={undo} {...rowFacts(item, readerWeights(mix))} />
               </li>
             ))}
           </ol>

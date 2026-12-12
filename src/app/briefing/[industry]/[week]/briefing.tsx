@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useRouter, useSearchParams } from "next/navigation";
 import { MixPad } from "@/app/components/MixPad";
 import { readStored, writeStored } from "@/app/components/browser-storage";
+import { saveMix } from "@/app/feedback/actions";
 import { formatMix, MIX_KEY, mixToWeights, nameMix, parseMix, presetPoints, sameMix, type Mix } from "@/rank/mix";
 import { buildMixMap, leaderFor } from "@/rank/mix-map";
 import { rerank, type Weights } from "@/rank/rank";
@@ -56,6 +57,7 @@ export function Briefing({
   settings,
   live = false,
   personal = false,
+  storedMix,
 }: {
   official: RankedItem[];
   candidates: RankedItem[];
@@ -71,10 +73,15 @@ export function Briefing({
   live?: boolean;
   /** The base order is this reader's own, from the papers they rated (ADR 0006), not the official one. */
   personal?: boolean;
+  /**
+   * The reader's mix as kept on the server (null: none, the official ranking). Given in personal mode,
+   * where every device is the same reader (#94): the mix is saved there instead of in the link and browser.
+   */
+  storedMix?: Mix | null;
 }) {
   const params = useSearchParams();
   const router = useRouter();
-  const storedMix = useStored(MIX_KEY);
+  const browserMix = useStored(MIX_KEY);
   const storedView = useStored(VIEW_KEY);
   const presets = useMemo(() => presetPoints(defaults), [defaults]);
   const officialPoint = presets[0]!.mix;
@@ -83,7 +90,17 @@ export function Briefing({
   const urlHasView = VIEW_PARAMS.some((k) => params.has(k));
   const [mixDraft, setMixDraft] = useState<Mix | null>(null);
   const [viewDraft, setViewDraft] = useState<View | null>(null);
-  const mix = mixDraft ?? (params.has("mix") ? (urlMix ?? officialPoint) : (parseMix(storedMix) ?? officialPoint));
+  const onServer = storedMix !== undefined;
+  // A new stored mix (saved here, or on another device and picked up by a refresh) replaces the draft.
+  const serverMix = storedMix ? formatMix(storedMix) : null;
+  const [seenServerMix, setSeenServerMix] = useState(serverMix);
+  if (serverMix !== seenServerMix) {
+    setSeenServerMix(serverMix);
+    setMixDraft(null);
+  }
+  const mix =
+    mixDraft ??
+    (onServer ? (storedMix ?? officialPoint) : params.has("mix") ? (urlMix ?? officialPoint) : (parseMix(browserMix) ?? officialPoint));
   const view = viewDraft ?? (urlHasView ? parseView(params) : parseStoredView(storedView));
 
   const pool = useMemo(() => [...official, ...candidates], [official, candidates]);
@@ -116,9 +133,12 @@ export function Briefing({
   // Only the reader's own changes animate; a remembered mix or a shared link loads in place.
   useReorderMotion(listRef, shown.map((i) => i.paper.id).join(" "), mixDraft !== null || viewDraft !== null);
 
-  function save(nextMix: Mix, nextView: View) {
-    writeStored(MIX_KEY, sameMix(nextMix, officialPoint) ? null : formatMix(nextMix));
+  async function save(nextMix: Mix, nextView: View) {
+    const kept = sameMix(nextMix, officialPoint) ? null : formatMix(nextMix);
     writeStored(VIEW_KEY, serializeView(nextView));
+    // the server's page re-renders with the new stored mix; any change to the limits follows in the link
+    if (onServer) await saveMix(kept);
+    else writeStored(MIX_KEY, kept);
     showInLink(nextMix, nextView);
   }
 
@@ -129,7 +149,7 @@ export function Briefing({
     const q = new URLSearchParams(window.location.search);
     for (const k of ["mix", ...VIEW_PARAMS]) q.delete(k);
     for (const [k, v] of viewParams(nextView)) q.set(k, v);
-    if (!onOfficial) q.set("mix", formatMix(nextMix));
+    if (!onOfficial && !onServer) q.set("mix", formatMix(nextMix));
     const s = q.toString().replaceAll("%2C", ",");
     const url = `${window.location.pathname}${s ? `?${s}` : ""}`;
     if (live) router.replace(url, { scroll: false });
@@ -140,11 +160,19 @@ export function Briefing({
   // go into the link once, after hydration.
   const synced = useRef(false);
   useEffect(() => {
-    if (!live || synced.current) return;
+    if (synced.current) return;
     synced.current = true;
+    if (onServer) {
+      // A mix this browser kept from before the server kept it (#94) moves to the server once, unless
+      // the server already has one. Either way the browser's copy goes.
+      const old = parseMix(readStored(MIX_KEY));
+      writeStored(MIX_KEY, null);
+      if (old && !storedMix) void save(old, view);
+    }
+    if (!live) return;
     // Only what the link lacks and this browser remembers; the link wins, and storage is left alone.
     // Read storage here: the first render after hydration still sees the server's empty values.
-    const rememberedMix = params.has("mix") ? undefined : parseMix(readStored(MIX_KEY));
+    const rememberedMix = params.has("mix") || onServer ? undefined : parseMix(readStored(MIX_KEY));
     const rememberedView = urlHasView ? undefined : parseStoredView(readStored(VIEW_KEY));
     if (rememberedMix || (rememberedView && viewParams(rememberedView).length > 0)) {
       showInLink(rememberedMix ?? urlMix ?? officialPoint, rememberedView ?? parseView(params));
@@ -153,11 +181,11 @@ export function Briefing({
 
   const commitMix = (m: Mix) => {
     setMixDraft(m);
-    save(m, view);
+    void save(m, view);
   };
   const commitView = (v: View) => {
     setViewDraft(v);
-    save(mix, v);
+    void save(mix, v);
   };
 
   const panel = useRef<HTMLDialogElement>(null);
@@ -180,7 +208,7 @@ export function Briefing({
               onClick={() => {
                 setMixDraft(officialPoint);
                 setViewDraft(DEFAULT_VIEW);
-                save(officialPoint, DEFAULT_VIEW);
+                void save(officialPoint, DEFAULT_VIEW);
               }}
             >
               Reset
@@ -263,7 +291,9 @@ export function Briefing({
             </label>
           </section>
           <section className="panel-section">{settings}</section>
-          <p className="meta">Your ranking stays in this browser. Everyone else sees the official one.</p>
+          <p className="meta">
+            {onServer ? "Your mix is the same on every device; limits stay in this browser." : "Your ranking stays in this browser. Everyone else sees the official one."}
+          </p>
         </div>
       </dialog>
     </div>

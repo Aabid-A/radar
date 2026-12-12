@@ -4,6 +4,9 @@ import { INDUSTRY_LABELS, RANK_CONFIG } from "@/config/industries";
 import { isIndustry, isWeek } from "@/rank/rank";
 import { openStoreFromEnv } from "@/store";
 import { feedbackOwner } from "@/app/feedback/owner";
+import { readerMix } from "@/app/feedback/mix";
+import { isPersonal } from "@/config/mode";
+import type { Mix } from "@/rank/mix";
 import { loadReactions } from "@/app/feedback/reactions";
 import type { RankedItem } from "@/store/types";
 import { DisplaySettings } from "@/app/components/DisplaySettings";
@@ -13,7 +16,13 @@ import { ItemCard } from "@/app/components/ItemCard";
 
 export const dynamic = "force-dynamic";
 
-export default async function BriefingPage({ params }: { params: Promise<{ industry: string; week: string }> }) {
+export default async function BriefingPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ industry: string; week: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { industry, week } = await params;
   if (!isIndustry(industry) || !isWeek(week)) notFound();
 
@@ -22,6 +31,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
   let candidates: RankedItem[] = [];
   let weeks: string[];
   let reactions: Awaited<ReturnType<typeof loadReactions>> = { given: new Set(), hidden: new Set() };
+  let mix: Mix | undefined;
   try {
     await store.migrate();
     const briefing = await store.getBriefing(industry, week);
@@ -30,6 +40,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
     weeks = await store.listBriefingWeeks(industry);
     const owner = await feedbackOwner(store, false);
     reactions = await loadReactions(store, owner);
+    mix = await readerMix(store, owner, `/briefing/${industry}/${week}`, await searchParams);
   } finally {
     await store.close();
   }
@@ -62,6 +73,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
           defaults={RANK_CONFIG.weights}
           cards={Object.fromEntries([...items, ...candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={reactions.given} hidden={reactions.hidden} />]))}
           settings={<DisplaySettings />}
+          storedMix={isPersonal() ? (mix ?? null) : undefined}
         />
       ) : (
         <div className="notice">
