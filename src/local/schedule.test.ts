@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { agentFiles, findNodeAndNpm, scheduleOff, scheduleOn, scheduleStatus, SITE_LABEL, trimAgentLogs, UPDATE_LABEL, type ScheduleSystem } from "./schedule";
+import { agentFiles, findNodeAndNpm, restartSite, scheduleOff, scheduleOn, scheduleStatus, SITE_LABEL, trimAgentLogs, UPDATE_LABEL, type ScheduleSystem } from "./schedule";
 
 const paths = { repo: "/Users/me/radar", node: "/opt/node/bin/node", npm: "/opt/node/bin/npm", home: "/Users/me", port: "3000" };
 const siteFile = "/Users/me/Library/LaunchAgents/local.radar.site.plist";
@@ -127,7 +127,7 @@ describe("scheduleOn", () => {
     await scheduleOn(mac.system);
     expect([...mac.files.keys()]).toEqual([siteFile, updateFile]);
     expect(mac.calls).toEqual(["bootstrap local.radar.site", "bootstrap local.radar.update"]);
-    expect(mac.lines[0]).toContain("The autopilot is on.");
+    expect(mac.lines[0]).toMatch(/The autopilot is on\..*If one is due now, it has started\./);
   });
 
   it("leaves running agents alone when nothing changed", async () => {
@@ -154,6 +154,7 @@ describe("scheduleOn", () => {
     mac.calls.length = 0;
     await scheduleOn({ ...mac.system, setup: { ...paths, port: "4000" } });
     expect(mac.calls).toEqual(["bootout local.radar.site", "bootstrap local.radar.site"]);
+    expect(mac.lines.at(-2)).not.toContain("it has started"); // the update agent was left alone
     expect(mac.files.get(siteFile)).toMatch(/<key>PORT<\/key>\s*<string>4000<\/string>/);
   });
 
@@ -177,6 +178,24 @@ describe("scheduleOn", () => {
     const stuck = fakeMac({ slowStop: Infinity });
     await scheduleOn(stuck.system);
     await expect(scheduleOff(stuck.system)).rejects.toThrow("local.radar.site could not be stopped");
+  });
+});
+
+describe("restartSite", () => {
+  it("restarts the site agent, and only when it is loaded", async () => {
+    const calls: string[] = [];
+    const launchd = (loaded: boolean, code = 0) => ({
+      uid: 501,
+      launchctl: (...args: string[]) => {
+        calls.push(args.join(" "));
+        return { code: args[0] === "print" ? (loaded ? 0 : 113) : code, output: "" };
+      },
+    });
+    expect(restartSite(launchd(true))).toBe("restarted");
+    expect(calls).toEqual(["print gui/501/local.radar.site", "kickstart -k gui/501/local.radar.site"]);
+    expect(restartSite(launchd(false))).toBe("off");
+    expect(calls).toHaveLength(3);
+    expect(restartSite(launchd(true, 1))).toBe("failed");
   });
 });
 

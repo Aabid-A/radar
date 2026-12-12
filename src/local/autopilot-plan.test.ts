@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDue, lastDueTime, planAutopilot, planPull } from "./autopilot-plan";
+import { isDue, lastDueTime, planAutopilot, planPull, planSite } from "./autopilot-plan";
 import type { RunRecord } from "./update-runs";
 
 const at = (s: string) => new Date(s); // no zone: local time
@@ -45,4 +45,24 @@ describe("planPull", () => {
   it("leaves local commits alone", () => expect(planPull({ fetched: true, ahead: 2, behind: 0 })).toEqual({ status: "up-to-date" }));
   it("fast-forwards when only behind", () => expect(planPull({ fetched: true, ahead: 0, behind: 3 })).toEqual({ status: "pulled" }));
   it("skips when diverged", () => expect(planPull({ fetched: true, ahead: 1, behind: 3 })).toEqual({ status: "skipped", reason: "diverged from origin/main" }));
+});
+
+describe("planSite", () => {
+  it.each([
+    ["the pull brought new code", { status: "pulled" }, "old", "new", true, "build"],
+    ["an earlier run pulled but didn't get to build", { status: "up-to-date" }, "old", "new", true, "build"],
+    ["there is no build yet", { status: "up-to-date" }, undefined, "new", false, "build"],
+    ["the code did not change", { status: "up-to-date" }, "same", "same", true, "none"],
+    ["the pull brought only what is already built", { status: "pulled" }, "same", "same", true, "none"],
+    ["built by hand, while the site serves an older build", { status: "up-to-date" }, "same", "same", false, "restart"],
+    ["work in progress", { status: "skipped", reason: "local changes" }, "old", "new", false, "none"],
+    ["another branch", { status: "skipped", reason: "not on main" }, "old", "new", true, "none"],
+  ] as const)("%s", (_, pull, built, code, servesLive, action) => {
+    expect(planSite({ pull, built, code, servesLive }).action).toBe(action);
+  });
+
+  it("says why it doesn't build", () => {
+    expect(planSite({ pull: { status: "skipped", reason: "not on main" }, built: "a", code: "b", servesLive: true })).toEqual({ action: "none", reason: "the pull was skipped (not on main)" });
+    expect(planSite({ pull: { status: "up-to-date" }, built: "a", code: "a", servesLive: true })).toEqual({ action: "none", reason: "the code did not change" });
+  });
 });

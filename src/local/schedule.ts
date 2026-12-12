@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, sep } from "node:path";
 import { DUE_HOUR, DUE_MINUTE } from "./autopilot-plan";
@@ -123,8 +124,21 @@ export type ScheduleSystem = {
   log: (line: string) => void;
 };
 
-const domain = (s: ScheduleSystem) => `gui/${s.uid}`;
-const isLoaded = (s: ScheduleSystem, label: string) => s.launchctl("print", `${domain(s)}/${label}`).code === 0;
+/** Run the Mac's real launchctl. */
+export const launchctl: ScheduleSystem["launchctl"] = (...args) => {
+  const r = spawnSync("/bin/launchctl", args, { encoding: "utf8" });
+  return { code: r.status ?? 1, output: (r.stderr || r.error?.message || "").trim() };
+};
+
+type Launchd = Pick<ScheduleSystem, "uid" | "launchctl">;
+const domain = (s: Launchd) => `gui/${s.uid}`;
+const isLoaded = (s: Launchd, label: string) => s.launchctl("print", `${domain(s)}/${label}`).code === 0;
+
+/** Restart the site agent, so it serves the live build. "off" when the autopilot doesn't run the site. */
+export function restartSite(s: Launchd = { uid: process.getuid?.() ?? 0, launchctl }): "restarted" | "off" | "failed" {
+  if (!isLoaded(s, SITE_LABEL)) return "off";
+  return s.launchctl("kickstart", "-k", `${domain(s)}/${SITE_LABEL}`).code === 0 ? "restarted" : "failed";
+}
 
 const STOP_CHECK_MS = 250;
 const STOP_LIMIT_MS = 30_000;
@@ -156,7 +170,7 @@ export async function scheduleOn(s: ScheduleSystem): Promise<void> {
     const { code, output } = s.launchctl("bootstrap", domain(s), a.file);
     if (code !== 0) throw new Error(`${a.label} could not be loaded (${output || `launchctl exit code ${code}`}).`);
   }
-  s.log(`The autopilot is on. The site stays up, and an update runs every morning at ${dueTime}, or at login if one was missed. If one is due now, it has started.`);
+  s.log(`The autopilot is on. The site stays up, and an update runs every morning at ${dueTime}, or at login if one was missed.${agents.some((a) => a.label === UPDATE_LABEL) ? " If one is due now, it has started." : ""}`);
   s.log("If macOS asks whether node may access your files, allow it. `npm run schedule -- status` shows how it is doing.");
 }
 
