@@ -11,10 +11,14 @@ where the project has no convention.
 
 ## Taste
 
-Radar: calm, editorial, readable like a good newsletter. Text first: a clear
-reading column, generous line height, a serif for headlines, quiet chrome, no
-dashboards-for-the-sake-of-it. A briefing should feel like something you read
-with coffee, not a feed you scroll. Style mode A (quiet light).
+Radar: calm and readable, text first, in style mode B (cinematic dark; ADR
+0007). A clear reading column, generous line height, quiet chrome, no
+dashboards-for-the-sake-of-it. Near-black ground, warm off-white ink, one amber
+accent used sparingly (filled score dots, the active Save, links on hover).
+Space Grotesk for headlines, Inter for reading, JetBrains Mono for small
+labels. Today should feel like a short daily read you finish, not a feed you
+scroll. The mockups on the design canvas named in `AGENTS.md` are the target
+look; the design tokens in `src/app/tokens.css` hold the exact values.
 
 The rest lives in `design-references/STYLE.md` (principles plus two modes: quiet light
 and cinematic dark). Before UI work:
