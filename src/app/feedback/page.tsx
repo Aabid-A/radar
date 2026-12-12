@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { paperPath } from "@/app/paper/path";
 import { INDUSTRY_LABELS } from "@/config/industries";
 import { industriesOf } from "@/rank/search";
 import { openStoreFromEnv } from "@/store";
@@ -89,7 +90,7 @@ function SavedEntry({ saved: { paper, note, status } }: { saved: Saved }) {
     <li className="saved-entry">
       {industries.length > 0 && <p className="label">{industries.map((i) => INDUSTRY_LABELS[i]).join(" · ")}</p>}
       <h3 className="saved-title">
-        <Link href={`/paper/${paper.id}`}>{paper.title}</Link>
+        <Link href={paperPath(paper.id)}>{paper.title}</Link>
       </h3>
       {note && <p className="saved-note">{note}</p>}
       <NoteEditor paperId={paper.id} title={paper.title} note={note} status={status} statuses={STATUS_OPTIONS}>

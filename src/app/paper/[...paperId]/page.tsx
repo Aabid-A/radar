@@ -12,12 +12,14 @@ import { pdfLink } from "@/sources/arxiv/parse";
 import { openStoreFromEnv } from "@/store";
 import { MAX_NOTE_LENGTH, type Item } from "@/store/types";
 import { NoteBox } from "../NoteBox";
+import { idFromSegments } from "../path";
 
 export const dynamic = "force-dynamic";
 
 /** A paper's own page: the judge's scores and reasons, the paper's details, the reader's note and its reading path. */
-export default async function PaperPage({ params }: { params: Promise<{ paperId: string }> }) {
-  const paperId = (await params).paperId;
+export default async function PaperPage({ params }: { params: Promise<{ paperId: string[] }> }) {
+  // a catch-all, so old-style arXiv ids with a slash ("cs/0501001") reach this page too
+  const paperId = idFromSegments((await params).paperId);
   const store = openStoreFromEnv();
   let item: Item | undefined;
   let saved = false;
