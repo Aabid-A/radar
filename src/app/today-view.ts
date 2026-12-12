@@ -1,5 +1,5 @@
 import { INDUSTRIES, INDUSTRY_LABELS, RANK_CONFIG, type Industry } from "@/config/industries";
-import { isIndustry, overallDots, overallLabel, type Weights } from "@/rank/rank";
+import { isIndustry, overallScore, type Weights } from "@/rank/rank";
 import { industriesOf } from "@/rank/search";
 import type { Taste } from "@/rank/similar";
 import { FIRST_VISIT_DAYS, TODAY_SIZE, todayItems, type TodayReader } from "@/rank/today";
@@ -89,13 +89,12 @@ export function beforeHiding(
 }
 
 /**
- * What a Today row shows beside the title: the paper's industries, and its overall score as dots. The dots
- * come from the same combined score the list is ordered by (personal boost and thumbs included), so they
- * never disagree with the order.
+ * What a row on Today and Explore shows beside the title: the paper's industries, and its overall score from
+ * 0 to 100. The score comes from the same combined score the list is ordered by (personal boost and thumbs
+ * included), so it never disagrees with the order.
  */
-export function rowFacts(item: RankedItem, weights: Weights = RANK_CONFIG.weights): { industry: string; dots: number; dotsLabel: string } {
-  const dots = overallDots(item.combined, weights);
-  return { industry: industriesOf(item.paper.categories).map((i) => INDUSTRY_LABELS[i]).join(" · "), dots, dotsLabel: `Overall score ${overallLabel(dots)}` };
+export function rowFacts(item: RankedItem, weights: Weights = RANK_CONFIG.weights): { industry: string; score: number } {
+  return { industry: industriesOf(item.paper.categories).map((i) => INDUSTRY_LABELS[i]).join(" · "), score: overallScore(item.combined, weights) };
 }
 
 const noun = (n: number) => (n === 1 ? "paper" : "papers");

@@ -36,19 +36,19 @@ function combinedRange(w: Weights): { min: number; max: number } {
   return { min, max };
 }
 
-/**
- * The overall score as 1 to 5 dots: a combined score scaled across the range these weights can
- * give, so the dots never disagree with the order. Never fewer dots for a higher score.
- * Weights that rank nothing apart (all zero) give 1.
- */
-export function overallDots(combined: number, w: Weights = RANK_CONFIG.weights): number {
-  const { min, max } = combinedRange(w);
-  if (max <= min) return 1;
-  return Math.min(SCORE_MAX, Math.max(1, Math.round(1 + ((SCORE_MAX - 1) * (combined - min)) / (max - min))));
-}
+/** Nudges a score that sits on a half, give or take floating-point noise, to the same side every time. */
+const HALF_NOISE = 1e-6;
 
-/** Screen-reader text for the dots: "4 out of 5". */
-export const overallLabel = (dots: number): string => `${dots} out of 5`;
+/**
+ * The overall score, a whole number from 0 to 100: a combined score scaled across the range these weights
+ * can give, so it never disagrees with the order. Thumbs and the personal boost can push a combined score
+ * past that range, which still gives 0 or 100. Weights that rank nothing apart (all zero) give 0.
+ */
+export function overallScore(combined: number, w: Weights = RANK_CONFIG.weights): number {
+  const { min, max } = combinedRange(w);
+  if (max <= min) return 0;
+  return Math.min(100, Math.max(0, Math.round((100 * (combined - min)) / (max - min) + HALF_NOISE)));
+}
 
 /** The items of one industry published in one week. */
 export function itemsFor(items: Item[], industry: Industry, week: string): Item[] {

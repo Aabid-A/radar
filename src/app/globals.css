@@ -1415,9 +1415,153 @@ html:has(.panel[open]) {
   }
 }
 
+/* ---- radar charts (ADR 0009): the small one in a row, the large one in a row or on the paper page ---- */
+.radar-mark {
+  display: block;
+  width: var(--radar-mark);
+  height: var(--radar-mark);
+}
+
+.radar-chart {
+  display: block;
+  width: 100%;
+  max-width: var(--radar-max);
+  height: auto;
+}
+
+.radar-grid,
+.radar-edge {
+  fill: none;
+  stroke: var(--line);
+}
+
+.radar-edge {
+  stroke: var(--line-control);
+}
+
+.radar-shape {
+  fill: var(--accent);
+  fill-opacity: var(--radar-fill-opacity);
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.radar-point {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.radar-chart text {
+  fill: var(--ink-soft);
+  font-size: var(--text-small);
+}
+
+.radar-chart .radar-value {
+  fill: var(--ink);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+.radar-reasons {
+  display: grid;
+  gap: var(--s4);
+  margin: 0;
+}
+
+.radar-reasons dt {
+  font-weight: var(--weight-strong);
+}
+
+.radar-reasons dt span {
+  font-weight: var(--weight-normal);
+  color: var(--muted);
+}
+
+.radar-reasons dd {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+/* drawn smaller in a row and on phones, so the text is set larger to stay readable */
+.row-chart .radar-chart text {
+  font-size: var(--text-body);
+}
+
+.row-chart .radar-chart .radar-value {
+  font-size: var(--text-lede);
+}
+
+@media (max-width: 640px) {
+  .radar-chart text {
+    font-size: var(--text-body);
+  }
+
+  .radar-chart .radar-value {
+    font-size: var(--text-lede);
+  }
+}
+
 /* ---- paper page ---- */
 .paper {
   max-width: var(--measure-reading);
+}
+
+/* with the radar chart: room for it beside the reasons, while the rest keeps its reading width */
+.paper-charted {
+  max-width: var(--measure-charted);
+}
+
+.paper-charted > :not(.paper-radar) {
+  max-width: calc(var(--measure-reading) - var(--s4) - var(--s4));
+}
+
+.paper-radar {
+  margin-top: var(--s7);
+  padding-top: var(--s6);
+  border-top: var(--border-width) solid var(--line);
+}
+
+.paper-radar h2 {
+  margin-bottom: var(--s5);
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-title);
+}
+
+.paper-radar-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s6) var(--s7);
+}
+
+.paper-radar-body > * {
+  flex: 1 1 var(--radar-side);
+  min-width: 0;
+}
+
+.paper-radar-chart {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s4);
+}
+
+.paper-radar-chart p {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  margin: 0;
+  color: var(--muted);
+}
+
+.paper-radar-chart strong {
+  font-family: var(--font-display);
+  font-size: var(--text-score);
+  font-weight: var(--weight-display);
+  line-height: 1;
+  color: var(--ink);
 }
 
 .paper h1 {
@@ -1694,7 +1838,7 @@ html:has(.panel[open]) {
 
 /* ---- Today ---- */
 .today {
-  max-width: var(--measure-reading);
+  max-width: var(--measure-list);
   padding-top: var(--s8);
 }
 
@@ -1758,7 +1902,7 @@ html:has(.panel[open]) {
 }
 
 .row-rank {
-  flex: 0 0 var(--s5);
+  flex: 0 0 var(--tap-target);
   font-family: var(--font-display);
   font-size: var(--text-title);
   line-height: var(--leading-heading);
@@ -1773,6 +1917,115 @@ html:has(.panel[open]) {
   min-width: 0;
 }
 
+/* the chart sits right of the title and the reason; the large one and the actions take the full width below */
+.row-charted {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "head mark" "reason mark";
+  gap: var(--s3) var(--s6);
+}
+
+.row-head {
+  grid-area: head;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+}
+
+.row-charted > .row-reason {
+  grid-area: reason;
+}
+
+.row-mark {
+  grid-area: mark;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s1);
+  padding: var(--s1);
+  border-color: transparent;
+  border-radius: var(--radius-card);
+}
+
+.row-mark:hover,
+.row-mark[aria-expanded="true"] {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.row-mark:hover {
+  border-color: var(--line-control);
+}
+
+.row-score {
+  font-family: var(--font-display);
+  font-size: var(--text-lede);
+  font-weight: var(--weight-display);
+  line-height: 1;
+}
+
+.row-chart {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s5) var(--s6);
+  padding: var(--s5);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.row-chart[hidden] {
+  display: none;
+}
+
+.row-chart > * {
+  flex: 1 1 var(--radar-side);
+  min-width: 0;
+}
+
+.row-chart .radar-point {
+  stroke: var(--surface);
+}
+
+.row-charted > .row-actions {
+  grid-column: 1 / -1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row-chart {
+    animation: rise var(--duration-enter) var(--ease);
+  }
+}
+
+@media (max-width: 640px) {
+  .row {
+    gap: var(--s3);
+  }
+
+  .row-rank {
+    flex-basis: var(--s6);
+  }
+
+  .row-charted {
+    grid-template-areas: "head mark" "reason reason";
+    gap: var(--s3);
+  }
+
+  .row-mark .radar-mark {
+    width: var(--radar-mark-phone);
+    height: var(--radar-mark-phone);
+  }
+
+  /* the large chart uses the space under the rank too */
+  .row-chart {
+    margin-left: calc(-1 * (var(--s6) + var(--s3)));
+    padding: var(--s4);
+  }
+}
+
 .row-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1784,11 +2037,6 @@ html:has(.panel[open]) {
 .row-date {
   font-size: var(--text-small);
   color: var(--muted);
-}
-
-.dots-overall .dot {
-  width: var(--s2);
-  height: var(--s2);
 }
 
 .row-title {
@@ -1837,7 +2085,11 @@ html:has(.panel[open]) {
 }
 
 .site-footer-personal {
-  max-width: var(--measure-reading);
+  max-width: var(--measure-list);
+}
+
+body:has(.paper-charted) .site-footer-personal {
+  max-width: var(--measure-charted);
 }
 
 /* the status line (ADR 0008): quiet when Radar is up to date, brighter when an update failed or is overdue;

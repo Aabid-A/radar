@@ -4,19 +4,67 @@ import { formatPublished } from "@/app/briefing/format";
 import { feedbackOwner } from "@/app/feedback/owner";
 import { loadReactions } from "@/app/feedback/reactions";
 import { HiddenNotice, NotForMeForm, SaveForm } from "@/app/components/PaperActions";
+import { RadarChart, StrengthReasons } from "@/app/components/RadarChart";
 import { AXES, ScoreDots } from "@/app/components/Scores";
+import { loadExploreScore } from "@/app/explore/explore-ranking";
 import { loadReadingPath } from "@/app/learn/reading-path";
 import { INDUSTRY_LABELS } from "@/config/industries";
+import { isPersonal } from "@/config/mode";
 import { industriesOf } from "@/rank/search";
+import { strengths } from "@/rank/strengths";
 import { pdfLink } from "@/sources/arxiv/parse";
 import { openStoreFromEnv } from "@/store";
-import { MAX_NOTE_LENGTH, type Item } from "@/store/types";
+import { MAX_NOTE_LENGTH, type Item, type Judged } from "@/store/types";
 import { NoteBox } from "../NoteBox";
 import { idFromSegments } from "../path";
 
 export const dynamic = "force-dynamic";
 
-/** A paper's own page: the judge's scores and reasons, the paper's details, the reader's note and its reading path. */
+/** The large radar chart with the overall score, beside the judge's four reasons (ADR 0009). */
+function ScoreChart({ judged, score }: { judged: Judged; score: number }) {
+  const points = strengths(judged);
+  return (
+    <section aria-labelledby="scores" className="paper-radar">
+      <h2 id="scores">Why it ranks here</h2>
+      <div className="paper-radar-body">
+        <div className="paper-radar-chart">
+          <RadarChart strengths={points} />
+          <p>
+            <strong>{score}</strong> out of 100
+          </p>
+        </div>
+        <StrengthReasons strengths={points} />
+      </div>
+    </section>
+  );
+}
+
+/** The four scores as dots with their reasons, on the hosted site. */
+function JudgeScores({ judged }: { judged: Judged }) {
+  return (
+    <section aria-labelledby="scores">
+      <h2 id="scores" className="label paper-section">
+        The judge&apos;s scores
+      </h2>
+      <dl className="paper-scores">
+        {AXES.map(([key, name]) => (
+          <div key={key}>
+            <dt>
+              <span>{name}</span>
+              <ScoreDots judged={judged} axis={key} />
+            </dt>
+            <dd>{judged[`${key}Reason`]}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/**
+ * A paper's own page: its radar chart (the four scores as dots on the hosted site) and the judge's reasons, the paper's details,
+ * the reader's note and its reading path.
+ */
 export default async function PaperPage({ params }: { params: Promise<{ paperId: string[] }> }) {
   // a catch-all, so old-style arXiv ids with a slash ("cs/0501001") reach this page too
   const paperId = idFromSegments((await params).paperId);
@@ -25,6 +73,8 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
   let saved = false;
   let hidden = false;
   let note = "";
+  /** The overall score, in personal mode only: the hosted site has no Explore to match. */
+  let score: number | undefined;
   try {
     await store.migrate();
     [item] = await store.listItems({ paperId });
@@ -34,6 +84,7 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
       saved = reactions.given.has(`${paperId}:save`);
       hidden = reactions.hidden.has(paperId);
       if (owner && saved) note = (await store.listSaved(owner)).find((s) => s.paper.id === paperId)?.note ?? "";
+      if (isPersonal()) score = await loadExploreScore(store, owner, reactions, paperId, new Date());
     }
   } finally {
     await store.close();
@@ -44,7 +95,7 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
   const { paper, judged, repos, citationCount } = item;
   const industries = industriesOf(paper.categories).map((i) => INDUSTRY_LABELS[i]);
   return (
-    <main className="paper">
+    <main className={score === undefined ? "paper" : "paper paper-charted"}>
       <p className="label">
         {industries.length > 0 && `${industries.join(" · ")} · `}
         <time dateTime={paper.publishedAt}>{formatPublished(paper.publishedAt)}</time>
@@ -69,22 +120,7 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
       {/* A note saves the paper, which would quietly undo Not for me; Undo comes first. */}
       {!hidden && <NoteBox paperId={paper.id} initial={note} maxLength={MAX_NOTE_LENGTH} isSaved={saved} />}
 
-      <section aria-labelledby="scores">
-        <h2 id="scores" className="label paper-section">
-          The judge&apos;s scores
-        </h2>
-        <dl className="paper-scores">
-          {AXES.map(([key, name]) => (
-            <div key={key}>
-              <dt>
-                <span>{name}</span>
-                <ScoreDots judged={judged} axis={key} />
-              </dt>
-              <dd>{judged[`${key}Reason`]}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      {score === undefined ? <JudgeScores judged={judged} /> : <ScoreChart judged={judged} score={score} />}
 
       <section aria-labelledby="about">
         <h2 id="about" className="label paper-section">
