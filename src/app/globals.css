@@ -1835,6 +1835,21 @@ html:has(.panel[open]) {
   max-width: var(--measure-reading);
 }
 
+/* the status line (ADR 0008): quiet when Radar is up to date, brighter when an update failed or is overdue;
+   a failure's reason can hold a long path or URL, so it may break anywhere on a phone */
+.status-line {
+  overflow-wrap: anywhere;
+}
+
+.status-line[data-state="failed"],
+.status-line[data-state="overdue"] {
+  color: var(--ink);
+}
+
+.site-footer .status-line {
+  margin: 0 0 var(--s2);
+}
+
 /* a paper hidden during this visit keeps its slot until the next visit, with Undo */
 .row-hidden-title {
   margin: 0;
