@@ -16,8 +16,8 @@ Personal mode is rebuilt around one daily job: catching up on what's new.
 - **Today is the home page** (`/`). It lists the items judged since the
   reader's previous **visit**, from every industry, best first, at most 10. It
   ends with "You're caught up" and a link to Explore. On a first visit it shows
-  the best of the past 7 days. Today's visit is kept per browser, as industry
-  visits are.
+  the best of the past 7 days. Today's visit is kept per reader; in personal
+  mode every device is the same reader (#94).
 - **Three places: Today, Explore, Saved.** Explore holds the **top list** with
   industry and time filters, **search**, and Tune ranking (the **mix** pad and
   **mix map**, in a panel). Saved keeps its Building and Exploring groups,
@@ -29,8 +29,8 @@ Personal mode is rebuilt around one daily job: catching up on what's new.
 - **Lighter rows.** Industry, one five-dot **overall score**, title, the
   judge's one-line **reason**, and two actions: Save and Not for me. Save is a
   save plus a thumbs-up. Not for me is a thumbs-down plus a **hidden item**,
-  kept per browser and still findable through search. Feedback storage does not
-  change.
+  kept per reader (in personal mode every device is the same reader, #94) and
+  still findable through search. Feedback storage does not change.
 - **Today and Explore follow the reader's personal ranking** (ADR 0006) and
   current mix. The overall score is the combined score under those weights,
   scaled to 1-5, so dots and order agree.
@@ -55,6 +55,7 @@ Personal mode is rebuilt around one daily job: catching up on what's new.
   area, or four-scale rows without a new ADR.
 - Dark mode needs care with contrast: muted text and amber must stay at least
   4.5:1 on the near-black ground. `/design-review` checks this.
-- Hidden items live per browser, so they don't follow a reader across devices.
+- Hidden items and Today visits are stored per reader, so in personal mode they
+  follow the reader across all devices (#94).
 - A light theme or toggle, and the daily scheduled update and run record, are
   out of scope here.
