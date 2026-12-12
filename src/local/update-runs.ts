@@ -94,7 +94,7 @@ export function startUpdateRun(
   dir = DATA_DIR,
   now: () => Date = () => new Date(),
   streams: Writable[] = [process.stdout, process.stderr],
-): { log: string; finish: (r: Pick<RunRecord, "outcome" | "lines" | "waiting" | "failed">) => RunRecord } {
+): { log: string; finish: (r: Pick<RunRecord, "outcome" | "lines" | "waiting" | "failed" | "pull" | "build">) => RunRecord } {
   const startedAt = now();
   const log = logName(startedAt);
   mkdirSync(logsDir(dir), { recursive: true });

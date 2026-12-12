@@ -12,6 +12,7 @@
     "start": "next start",
     "radar": "tsx --tsconfig tsconfig.json src/jobs/run-radar.ts",
     "update": "tsx --tsconfig tsconfig.json src/jobs/run-update.ts",
+    "autopilot": "tsx --tsconfig tsconfig.json src/jobs/run-autopilot.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
