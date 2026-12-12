@@ -87,8 +87,8 @@ Run `/unslop` over commit messages, PR text and docs before posting them.
   - `.githooks/` refuse `git commit` on `main` and pushes to `main`, also from a
     script or shell function, and run the checks before a push. `npm ci` turns
     them on for the clone and its worktrees, unless `core.hooksPath` is already
-    set. They don't see the commits that a merge, revert or cherry-pick makes on
-    `main`, and `--no-verify` skips them. The ruleset still refuses the push.
+    set. They don't see the commits that a merge, rebase, revert or cherry-pick
+    makes on `main`, and `--no-verify` skips them. The ruleset still refuses the push.
   - The guardrail hook reads only the command's text. It is an early warning: a
     script or shell function gets past it, and so does a push from a branch it
     can't tell.

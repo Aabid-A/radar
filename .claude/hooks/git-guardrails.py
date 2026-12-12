@@ -9,7 +9,6 @@ comes from it lets the push through, and the git hooks decide.
 Idea from Matt Pocock's git-guardrails-claude-code skill (MIT).
 """
 import json
-import os
 import re
 import shlex
 import subprocess
@@ -36,82 +35,74 @@ def current_branch(cwd):
         return ""
 
 
-def words(text):
-    try:
-        return shlex.split(text)
-    except ValueError:  # a quote that closes in another part
-        return text.split()
-
-
+PROTECTED = {"main", "master"}
+SEPARATORS = ";&|()\n"
+MAX_LENGTH = 100_000  # reading a longer command would hold it up
 # Options that take the next word as their value.
 GIT_VALUES = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 PUSH_VALUES = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
 # What may stand before a command, besides variables.
 BEFORE = {"sudo", "env", "command", "exec", "time", "nohup", "then", "do", "else", "if", "!", "{"}
-UNKNOWN = ""
+# After one of these, the folder or branch may be another one.
+MOVES = {"cd", "pushd", "popd", "switch", "checkout", "branch"}
 
 
-def pushes_main(args, branch):
-    """Whether `git push <args>` run on this branch would update main."""
+def simple_commands(cmd):
+    """The commands in `cmd` as lists of words, up to the first heredoc. Quoted text stays one word."""
+    text = cmd.replace("\\\n", " ").split("<<")[0]
+    lexer = shlex.shlex(text, posix=True, punctuation_chars=SEPARATORS)
+    lexer.whitespace, lexer.whitespace_split, lexer.commenters = " \t\r", True, ""
+    command = []
+    try:
+        for word in lexer:
+            if word and set(word) <= set(SEPARATORS):
+                yield command
+                command = []
+            else:
+                command.append(word)
+    except ValueError:  # a quote that never closes
+        return
+    yield command
+
+
+def push_targets(args):
+    """The branches `git push <args>` updates. HEAD is the current branch."""
     names, skip = [], False
     for word in args:
         if skip:
             skip = False
-        elif word == "&" or re.match(r"\d*[<>]|&>", word):
-            break  # the rest isn't for git
+        elif re.match(r"#|\d*[<>]", word):
+            break  # a comment or a redirect
         elif word.startswith("-"):
             skip = word in PUSH_VALUES
         else:
             names.append(word)
-    if {"-h", "--help", "--tags"} & set(args) and len(names) < 2:
-        return False
-    for target in names[1:] or ["HEAD"]:  # after the remote
-        name = target.lstrip("+").split(":")[-1]
-        if name in ("HEAD", "@"):
-            name = branch
-        if re.sub(r"^(refs/)?heads/", "", name) in ("main", "master"):
-            return True
-    return False
+    if len(names) < 2 and {"-h", "--help", "--tags"} & set(args):
+        return set()
+    targets = [name.lstrip("+").split(":")[-1] for name in names[1:]] or ["HEAD"]  # names[0] is the remote
+    return {"HEAD" if t == "@" else re.sub(r"^(refs/)?heads/", "", t) for t in targets}
 
 
-def find_push_to_main(cmd, cwd):
-    """The first simple command in `cmd` that would push to main, or None."""
-    cmd = cmd.replace("\\\n", " ")
-    # The text of a heredoc is data, not commands.
-    cmd = re.sub(r"<<-?\s*(['\"]?)(\w+)\1(.*)\n(?:.*\n)*?\s*\2(?=\n|$)", r"\3", cmd)
-    branch = None  # not looked up yet
-    for part in re.split(r"[;&|\n]{2}|[;|\n]", cmd):
-        args = words(part.strip().lstrip("("))
-        args = [w.rstrip(")") for w in args]
+def pushes_main(cmd, cwd):
+    """Whether `cmd` clearly pushes to main: by name, or from main with nothing before it that may have moved."""
+    moved = False
+    for args in simple_commands(cmd):
         before = []
         while args and (args[0] in BEFORE or re.match(r"\w+=", args[0])):
             before.append(args.pop(0))
-        if not args:
-            continue
-        if args[0] in ("cd", "pushd", "popd"):
-            folder = next((w for w in args[1:] if not w.startswith("-")), None)
-            target = os.path.join(cwd, os.path.expanduser(folder)) if folder else ""
-            known = os.path.isdir(target)  # a variable, for one, isn't
-            cwd, branch = (target, None) if known else (cwd, UNKNOWN)
-        if os.path.basename(args[0]) != "git":
-            continue
-        here, i = branch, 1
-        if any(w.startswith("GIT_DIR=") for w in before):
-            here = UNKNOWN
-        while i < len(args) and args[i].startswith("-"):
-            if args[i].startswith("--git-dir"):
-                here = UNKNOWN
-            elif args[i] == "-C" and i + 1 < len(args):
-                target = os.path.join(cwd, os.path.expanduser(args[i + 1]))
-                here = current_branch(target)  # UNKNOWN when there is no such folder
-            i += 2 if args[i] in GIT_VALUES else 1
-        command, rest = (args[i] if i < len(args) else ""), args[i + 1:]
-        if command in ("switch", "checkout"):
-            branch = rest[0] if len(rest) == 1 and rest[0] in ("main", "master") else UNKNOWN
-        if command == "push" and "ALLOW_MAIN=1" not in before:  # the hooks' own override
-            if pushes_main(rest, current_branch(cwd) if here is None else here):
-                return part.strip()
-    return None
+        sub = 1
+        while sub < len(args) and args[sub].startswith("-"):
+            sub += 2 if args[sub] in GIT_VALUES else 1
+        # ALLOW_MAIN=1 is the git hooks' own override.
+        if args[:1] == ["git"] and args[sub:sub + 1] == ["push"] and "ALLOW_MAIN=1" not in before:
+            targets = push_targets(args[sub + 1:])
+            if targets & PROTECTED:
+                return True
+            from_here = not moved and sub == 1 and not any(w.startswith("GIT_DIR=") for w in before)
+            if "HEAD" in targets and from_here and current_branch(cwd) in PROTECTED:
+                return True
+        moved = moved or bool(MOVES & set(args))
+    return False
 
 
 def main():
@@ -131,10 +122,9 @@ def main():
             print("BLOCKED by git-guardrails: committing on main. Use /new-feature "
                   "to make a task branch first.", file=sys.stderr)
             return 2
-    push = find_push_to_main(cmd, data.get("cwd") or ".")
-    if push:
-        print("BLOCKED by git-guardrails: this would push to main. Push your task branch "
-              f"and open a PR.\nCommand: {push}", file=sys.stderr)
+    if "push" in cmd and len(cmd) <= MAX_LENGTH and pushes_main(cmd, data.get("cwd") or "."):
+        print("BLOCKED by git-guardrails: this would push to main. Push your task "
+              "branch and open a PR.", file=sys.stderr)
         return 2
     return 0
 
