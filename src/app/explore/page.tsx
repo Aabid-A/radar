@@ -2,6 +2,7 @@ import Link from "next/link";
 import { categoriesFor, RANK_CONFIG } from "@/config/industries";
 import { isPersonal } from "@/config/mode";
 import { hasTaste, personalBoost } from "@/rank/similar";
+import { parseQuery, searchItems, type Query } from "@/rank/search";
 import { reachable, sinceDate, topList } from "@/rank/top";
 import { openStoreFromEnv } from "@/store";
 import type { Item } from "@/store/types";
@@ -20,8 +21,12 @@ import {
   MAX_ROWS,
   moreHref,
   PAGE_SIZE,
+  parseExploreQ,
   parseExploreSince,
   parseLimit,
+  searchCount,
+  searchEmpty,
+  searchRows,
   timeFilters,
   undoSince,
   weightsOf,
@@ -35,7 +40,8 @@ export const dynamic = "force-dynamic";
 export default async function ExplorePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!isPersonal()) return <FrontPage />;
   const query = await searchParams;
-  return <Explore query={query} links={{ industry: parseIndustry(query.industry), since: parseExploreSince(query.since), limit: parseLimit(query.limit) }} />;
+  const links = { q: parseExploreQ(query.q), industry: parseIndustry(query.industry), since: parseExploreSince(query.since), limit: parseLimit(query.limit) };
+  return <Explore query={query} links={links} />;
 }
 
 /**
@@ -45,6 +51,8 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
  */
 async function Explore({ query, links }: { query: Record<string, string | string[] | undefined>; links: ExploreState }) {
   const now = new Date();
+  // a search (the old /search page, now here) lists the matches within the filters instead of the top list
+  const search: Query = parseQuery(links.q);
   const store = openStoreFromEnv();
   let state = links;
   let list: { rows: TodayRow[]; total: number };
@@ -73,7 +81,15 @@ async function Explore({ query, links }: { query: Record<string, string | string
     const near = hasTaste(taste) ? reachable(shown, feedback, undefined, RANK_CONFIG.personalWeight, state.limit) : new Set<string>();
     const boost = hasTaste(taste) ? personalBoost(shown.filter((i) => near.has(i.paper.id)).map((i) => i.paper), taste) : undefined;
     personal = (boost?.size ?? 0) > 0;
-    list = exploreList(items, { feedback, boost, mix: state.mix, hidden: reactions.hidden }, hiddenNow, state.limit);
+    if (search.kind === "ok") {
+      // ranked by the stored mix, like the top list, so the order and the dots agree
+      const found = searchItems(items, search, { feedback, mix: state.mix }, taste);
+      list = { rows: searchRows(found.results, reactions.hidden, state.limit), total: found.total };
+    } else if (search.kind === "short") {
+      list = { rows: [], total: 0 };
+    } else {
+      list = exploreList(items, { feedback, boost, mix: state.mix, hidden: reactions.hidden }, hiddenNow, state.limit);
+    }
     // the mix map's papers: the top at the reader's mix and at points across the pad, without hidden ones
     const visible = shown.filter((i) => !hiddenNow.has(i.paper.id));
     const top = topList(visible, RANK_CONFIG.weights, feedback, { mix: state.mix, boost });
@@ -95,10 +111,20 @@ async function Explore({ query, links }: { query: Record<string, string | string
       <header className="today-head">
         <p className="label">Best papers</p>
         <h1>Explore</h1>
-        <p className="today-count">{exploreCount(list.total, state.since, state.industry, personal)}</p>
+        <p className="today-count">
+          {search.kind === "empty" ? (
+            exploreCount(list.total, state.since, state.industry, personal)
+          ) : (
+            <>
+              {search.kind === "ok" ? searchCount(list.total, links.q ?? "", search, state.since, state.industry) : searchEmpty(search, state.since, state.industry)}{" "}
+              <Link href={exploreHref({ ...links, q: undefined, limit: PAGE_SIZE })}>Clear search</Link>
+            </>
+          )}
+        </p>
       </header>
 
-      <form className="explore-search" action="/search" role="search">
+      <form className="explore-search" action="/explore" role="search">
+        <Keep state={links} without="q" />
         <label htmlFor="explore-q" className="visually-hidden">
           Search all papers
         </label>
@@ -106,7 +132,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
           <circle cx="11" cy="11" r="7" />
           <path d="M20 20l-3.5-3.5" />
         </svg>
-        <input id="explore-q" type="search" name="q" placeholder="Search all papers" />
+        <input id="explore-q" type="search" name="q" defaultValue={links.q} placeholder="Search all papers" />
       </form>
 
       <form className="today-filters" action="/explore" method="get">
@@ -153,9 +179,9 @@ async function Explore({ query, links }: { query: Record<string, string | string
             )}
           </div>
         </>
-      ) : (
+      ) : search.kind === "short" ? null : (
         <section className="today-end" aria-labelledby="explore-empty">
-          <h2 id="explore-empty">{exploreEmpty(state.since, state.industry)}</h2>
+          <h2 id="explore-empty">{search.kind === "ok" ? searchEmpty(search, state.since, state.industry) : exploreEmpty(state.since, state.industry)}</h2>
           {state.since !== "any" ? (
             <>
               <p className="meta">Older papers are under All time.</p>
@@ -163,6 +189,8 @@ async function Explore({ query, links }: { query: Record<string, string | string
                 See all time
               </Link>
             </>
+          ) : search.kind === "ok" ? (
+            <p className="meta">Try fewer or shorter words.</p>
           ) : (
             <p className="meta">Papers appear here after the next update: run npm run update to fetch some.</p>
           )}
@@ -172,8 +200,8 @@ async function Explore({ query, links }: { query: Record<string, string | string
   );
 }
 
-/** Hidden fields that keep the other filter and the mix when a filter button is pressed. */
-function Keep({ state, without }: { state: ExploreState; without: "industry" | "since" }) {
+/** Hidden fields that keep the search and the other filter when a filter button is pressed, and the filters when a search is sent. */
+function Keep({ state, without }: { state: ExploreState; without: "industry" | "since" | "q" }) {
   return (
     <>
       {keptFields(state, without).map(([k, v]) => (

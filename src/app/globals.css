@@ -1968,18 +1968,8 @@ html:has(.panel[open]) {
   margin: 0;
 }
 
-.search .search-form {
-  margin-bottom: var(--s3);
-}
-
 @media (max-width: 640px) {
   .tune-panel {
     padding: var(--s3) var(--s4);
   }
-}
-
-.search .search-form input {
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  padding: 0 var(--s5);
 }

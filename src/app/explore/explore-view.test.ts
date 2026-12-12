@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RANK_CONFIG } from "@/config/industries";
 import { mixToWeights } from "@/rank/mix";
+import { parseQuery } from "@/rank/search";
 import type { Item } from "@/store/types";
 import { rowFacts } from "@/app/today-view";
 import {
@@ -12,8 +13,12 @@ import {
   MAX_ROWS,
   moreHref,
   PAGE_SIZE,
+  parseExploreQ,
   parseExploreSince,
   parseLimit,
+  searchCount,
+  searchEmpty,
+  searchRows,
   timeFilters,
   undoSince,
   weightsOf,
@@ -122,6 +127,63 @@ describe("links", () => {
       ["industry", "security"],
       ["mix", "50,50"],
     ]);
+  });
+
+  it("keeps a search through the filters, and the filters through a new search", () => {
+    const s = { q: "agent evals", industry: "ai-tools" as const, since: "any" as const, mix: { x: 50, y: 50 }, limit: 40 };
+    expect(exploreHref(s)).toBe("/explore?q=agent+evals&industry=ai-tools&since=any&mix=50,50&limit=40");
+    expect(keptFields(s, "since")).toEqual([
+      ["q", "agent evals"],
+      ["industry", "ai-tools"],
+      ["mix", "50,50"],
+    ]);
+    expect(keptFields(s, "q")).toEqual([
+      ["industry", "ai-tools"],
+      ["since", "any"],
+      ["mix", "50,50"],
+    ]);
+    expect(moreHref(s, 100)).toBe("/explore?q=agent+evals&industry=ai-tools&since=any&mix=50,50&limit=60");
+  });
+});
+
+describe("search", () => {
+  const ok = (q: string) => {
+    const parsed = parseQuery(q);
+    if (parsed.kind !== "ok") throw new Error(q);
+    return parsed;
+  };
+  const short = parseQuery("ai");
+  if (short.kind !== "short") throw new Error("ai");
+
+  it("reads the search from the link, trimmed", () => {
+    expect(parseExploreQ(undefined)).toBeUndefined();
+    expect(parseExploreQ("  ")).toBeUndefined();
+    expect(parseExploreQ(" passkeys ")).toBe("passkeys");
+    expect(parseExploreQ(["passkeys"])).toBeUndefined();
+  });
+
+  it("numbers the matches and keeps hidden ones with Undo", () => {
+    const a = { ...item("a", ["cs.CR"], 5), rank: 7, combined: 0 };
+    const b = { ...item("b", ["cs.CR"], 4), rank: 2, combined: 0 };
+    const rows = searchRows([a, b], new Set(["b"]), 20);
+    expect(rows.map((r) => [r.item.paper.id, r.item.rank, r.undo])).toEqual([
+      ["a", 1, false],
+      ["b", 2, true],
+    ]);
+    expect(searchRows([a, b], new Set(), 1)).toHaveLength(1);
+  });
+
+  it("says what was searched, where and when", () => {
+    expect(searchCount(3, "passkeys", ok("passkeys"), "any", undefined)).toBe("3 papers matching “passkeys” from any time, best match first.");
+    expect(searchCount(1, "ai agents", ok("ai agents"), "week", "fintech")).toBe(
+      "1 paper matching “ai agents” in Fintech this week, best match first. Left out: ai (too short).",
+    );
+  });
+
+  it("says when nothing matches or the words are too short", () => {
+    expect(searchEmpty(ok("passkeys"), "month", undefined)).toBe("No papers this month mention all of those words");
+    expect(searchEmpty(ok("passkeys"), "any", "security")).toBe("No judged papers in Security mention all of those words");
+    expect(searchEmpty(short, "any", undefined)).toBe("Type a word of at least 3 letters to search. Left out: ai (too short).");
   });
 });
 

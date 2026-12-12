@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { RankedItem } from "@/store/types";
-import { industriesOf, matchScore, parseQuery, search } from "./search";
+import type { Item, RankedItem } from "@/store/types";
+import { industriesOf, matchScore, parseQuery, search, searchItems } from "./search";
 
 const ok = (q: string) => {
   const parsed = parseQuery(q);
@@ -86,5 +86,35 @@ describe("industriesOf", () => {
     expect(industriesOf(["cs.CR"])).toEqual(["security"]);
     expect(industriesOf(["cs.SE", "cs.MA"])).toEqual(["ai-tools", "dev-tools"]);
     expect(industriesOf(["math.CO"])).toEqual([]);
+  });
+});
+
+describe("searchItems", () => {
+  const judged = (o: number, c = 3) => ({ opportunity: o, opportunityReason: "", commercial: c, commercialReason: "", difficulty: 3, difficultyReason: "", barriers: 3, barriersReason: "" });
+  const stored = (id: string, title: string, o: number, c?: number): Item =>
+    ({ paper: { id, title, abstract: "", authors: [], categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z" }, judged: judged(o, c), citationCount: null, repos: [], judgedAt: "" }) as unknown as Item;
+  const none = { liked: [], disliked: [] };
+  const items = [stored("low", "Passkey rollout", 4), stored("high", "Passkey recovery", 5), stored("near", "Passkey recovery codes", 3), stored("off", "Firewalls", 5)];
+  const ids = (found: { results: RankedItem[] }) => found.results.map((i) => i.paper.id);
+
+  it("puts the best match first, then the reader's order among equal matches", () => {
+    expect(ids(searchItems(items, ok("passkey rollout"), {}, none))).toEqual(["low"]);
+    const all = searchItems(items, ok("passkey"), {}, none);
+    expect(all.total).toBe(3);
+    expect(ids(all)).toEqual(["high", "low", "near"]);
+    // thumbs are part of the reader's order
+    expect(ids(searchItems(items, ok("passkey"), { feedback: new Map([["low", 100]]) }, none))).toEqual(["low", "high", "near"]);
+  });
+
+  it("ranks equal matches by the reader's mix", () => {
+    const two = [stored("idea", "Passkey idea", 5, 1), stored("cash", "Passkey cash", 1, 5)];
+    expect(ids(searchItems(two, ok("passkey"), {}, none))).toEqual(["idea", "cash"]);
+    // top right of the pad: commercial potential
+    expect(ids(searchItems(two, ok("passkey"), { mix: { x: 100, y: 0 } }, none))).toEqual(["cash", "idea"]);
+  });
+
+  it("lets the reader's taste break ties between equal matches", () => {
+    const liked = [{ id: "x", title: "Passkey rollout", abstract: "", authors: [], categories: [] }] as unknown as Item["paper"][];
+    expect(ids(searchItems(items, ok("passkey"), {}, { liked, disliked: [] }))[0]).toBe("low");
   });
 });
