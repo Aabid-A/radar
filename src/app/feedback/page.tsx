@@ -2,22 +2,37 @@ import Link from "next/link";
 import { INDUSTRY_LABELS } from "@/config/industries";
 import { industriesOf } from "@/rank/search";
 import { openStoreFromEnv } from "@/store";
-import { MAX_NOTE_LENGTH, SAVED_STATUSES, type Saved, type SavedStatus } from "@/store/types";
+import { SAVED_STATUSES, type Saved, type SavedStatus } from "@/store/types";
 import { react, updateSaved } from "./actions";
+import { NoteEditor } from "./NoteEditor";
 import { feedbackOwner } from "./owner";
 
 export const dynamic = "force-dynamic";
 
-/** Each status's name, what it means for the reader, and the button that moves a paper out of it. */
-const STATUS: Record<SavedStatus, { label: string; hint: string; move: { to: SavedStatus; label: string } }> = {
-  building: { label: "Building", hint: "Ideas you are working on.", move: { to: "exploring", label: "Move to Exploring" } },
-  exploring: { label: "Exploring", hint: "Saved to look into.", move: { to: "building", label: "Start building" } },
+/** Each saved status's name, what it means, how a paper gets there, and the button that moves a paper out of it. */
+const STATUS: Record<SavedStatus, { label: string; hint: string; empty: string; move: { to: SavedStatus; label: string } }> = {
+  building: {
+    label: "Building",
+    hint: "Ideas you are working on.",
+    empty: "Nothing here yet. Press Start building on a paper you are exploring.",
+    move: { to: "exploring", label: "Move to Exploring" },
+  },
+  exploring: {
+    label: "Exploring",
+    hint: "Saved to look into.",
+    empty: "Nothing here yet. Press Save on any paper to keep it here.",
+    move: { to: "building", label: "Start building" },
+  },
   dropped: {
     label: "Dropped",
     hint: "Kept for reference. These no longer count toward your taste.",
+    empty: "",
     move: { to: "exploring", label: "Move to Exploring" },
   },
 };
+
+/** The choices in the note form's Status select. */
+const STATUS_OPTIONS = SAVED_STATUSES.map((value) => ({ value, label: STATUS[value].label }));
 
 /** The groups always shown once anything is saved; Dropped shows only when it holds a paper. */
 const MAIN_GROUPS: SavedStatus[] = ["building", "exploring"];
@@ -42,7 +57,7 @@ export default async function SavedPage() {
         <p className="lede">Nothing saved yet. Press Save on a paper to keep it here, with a note if you like.</p>
       ) : (
         groups.map((status) => {
-          const { label, hint } = STATUS[status];
+          const { label, hint, empty } = STATUS[status];
           const group = saved.filter((s) => s.status === status);
           return (
             <section key={status} className="saved-group" aria-labelledby={`saved-${status}`}>
@@ -51,7 +66,7 @@ export default async function SavedPage() {
               </h2>
               <p className="meta">{hint}</p>
               {group.length === 0 ? (
-                <p className="saved-empty">Nothing here yet.</p>
+                <p className="saved-empty">{empty}</p>
               ) : (
                 <ul className="saved">
                   {group.map((s) => (
@@ -68,8 +83,6 @@ export default async function SavedPage() {
 }
 
 function SavedEntry({ saved: { paper, note, status } }: { saved: Saved }) {
-  const noteId = `note-${paper.id}`;
-  const statusId = `status-${paper.id}`;
   const industries = industriesOf(paper.categories);
   const move = STATUS[status].move;
   return (
@@ -79,29 +92,7 @@ function SavedEntry({ saved: { paper, note, status } }: { saved: Saved }) {
         <Link href={`/paper/${paper.id}`}>{paper.title}</Link>
       </h3>
       {note && <p className="saved-note">{note}</p>}
-      <div className="saved-actions">
-        <details className="saved-edit">
-          <summary aria-label={`${note ? "Edit note" : "Add a note"} for ${paper.title}`}>
-            <span className="when-closed">{note ? "Edit note" : "Add a note"}</span>
-            <span className="when-open">Close</span>
-          </summary>
-          <form action={updateSaved} className="stack">
-            <input type="hidden" name="paper" value={paper.id} />
-            <label htmlFor={noteId}>Note</label>
-            <textarea id={noteId} name="note" defaultValue={note} maxLength={MAX_NOTE_LENGTH} rows={4} />
-            <label htmlFor={statusId}>Group</label>
-            <select id={statusId} name="status" defaultValue={status}>
-              {SAVED_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {STATUS[s].label}
-                </option>
-              ))}
-            </select>
-            <button type="submit" className="button-primary">
-              Keep note
-            </button>
-          </form>
-        </details>
+      <NoteEditor paperId={paper.id} title={paper.title} note={note} status={status} statuses={STATUS_OPTIONS}>
         <form action={updateSaved}>
           <input type="hidden" name="paper" value={paper.id} />
           <input type="hidden" name="note" value={note} />
@@ -117,7 +108,7 @@ function SavedEntry({ saved: { paper, note, status } }: { saved: Saved }) {
             Remove
           </button>
         </form>
-      </div>
+      </NoteEditor>
     </li>
   );
 }

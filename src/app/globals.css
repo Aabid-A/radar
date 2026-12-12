@@ -396,11 +396,11 @@ fieldset {
   overflow-wrap: anywhere;
 }
 
-/* the three actions on one wrapping row; an open note form drops below them, full width */
+/* the three actions on one wrapping row; an open note form sits on its own row below */
 .saved-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--s2);
   margin-top: var(--s1);
 }
@@ -409,14 +409,10 @@ fieldset {
   margin: 0;
 }
 
-.saved-actions button,
-.saved-edit summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--tap-target);
+/* pills; hover is the shared button hover (inverts) */
+.saved-actions button {
   padding: 0 var(--s4);
-  border: var(--border-width) solid var(--line-control);
-  border-radius: var(--radius-pill);
+  border-color: var(--line-control);
   font-size: var(--text-small);
 }
 
@@ -425,56 +421,23 @@ fieldset {
   color: var(--muted);
 }
 
-.saved-actions button:hover,
-.saved-actions button.quiet:hover,
-.saved-edit summary:hover {
-  background: var(--quiet-hover);
-  color: var(--ink);
+.saved-actions button.quiet:hover {
+  color: var(--bg);
 }
 
-.saved-actions .stack button.button-primary,
-.saved-actions .stack button.button-primary:hover {
+.saved-edit .button-primary {
   justify-self: start;
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
-.saved-edit summary {
-  list-style: none;
-  cursor: pointer;
-  color: var(--ink);
-  transition: background var(--duration-ui) var(--ease);
-}
-
-.saved-edit summary::-webkit-details-marker {
-  display: none;
-}
-
-.saved-edit .when-open,
-.saved-edit[open] .when-closed {
-  display: none;
-}
-
-.saved-edit[open] .when-open {
-  display: inline;
-}
-
-.saved-edit[open] {
-  order: 1;
-  flex-basis: 100%;
-}
-
-.saved-edit summary:focus-visible,
 .saved-edit select:focus-visible,
 .saved-edit textarea:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-width);
 }
 
-.saved-edit .stack {
+.saved-edit.stack {
   max-width: none;
-  margin-top: var(--s3);
+  margin-top: var(--s2);
 }
 
 .saved-edit label {
