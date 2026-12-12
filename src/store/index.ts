@@ -255,6 +255,11 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return items;
     },
 
+    async latestJudgedAt() {
+      const [r] = await db.query("SELECT MAX(judged_at) AS at FROM paper_scores");
+      return r?.at == null ? undefined : String(r.at);
+    },
+
     async publishBriefing(industry, week, items: RankedItem[], candidates: RankedItem[] = []) {
       const added = await db.run(
         "INSERT INTO briefings (industry, week, items, candidates, published_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (industry, week) DO NOTHING",

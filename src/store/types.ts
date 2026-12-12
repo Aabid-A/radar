@@ -88,6 +88,8 @@ export type Store = {
   listPapersToJudge(limit: number, categories?: readonly string[]): Promise<Paper[]>;
   /** Judged papers, newest first; optionally only those in `categories`, published on or after `since` (ISO date), or the one paper `paperId`. */
   listItems(filter?: { categories?: readonly string[]; since?: string; judgedAfter?: string; paperId?: string }): Promise<Item[]>;
+  /** When the most recently judged paper was judged (ISO), or undefined before the first is judged. */
+  latestJudgedAt(): Promise<string | undefined>;
   /** Store a briefing unless one exists for that industry and week. Returns false if it already existed. */
   publishBriefing(industry: string, week: string, items: RankedItem[], candidates?: RankedItem[]): Promise<boolean>;
   getBriefing(industry: string, week: string): Promise<Briefing | undefined>;

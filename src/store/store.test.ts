@@ -199,4 +199,19 @@ describe("saved workspace", () => {
     // industry visits and Today's don't mix
     expect([...(await store.listVisits(anon)).keys()]).toEqual(["security"]);
   });
+
+  it("gives the time of the latest judging, none before the first", async () => {
+    const { openSqlite } = await import("./sqlite");
+    let clock = new Date("2026-12-01T06:00:00.000Z");
+    const store = createStore(openSqlite(":memory:"), () => clock);
+    await store.migrate();
+    expect(await store.latestJudgedAt()).toBeUndefined();
+    const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+    await store.savePapers([p("a"), p("b")]);
+    const judged = { opportunity: 3, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" };
+    await store.saveScores("a", judged);
+    clock = new Date("2026-12-02T06:31:00.000Z");
+    await store.saveScores("b", judged);
+    expect(await store.latestJudgedAt()).toBe("2026-12-02T06:31:00.000Z");
+  });
 });

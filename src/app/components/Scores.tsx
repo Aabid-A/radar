@@ -23,3 +23,14 @@ export function ScoreDots({ judged, axis }: { judged: Judged; axis: Axis }) {
     </>
   );
 }
+
+/** The overall score as five dots, filled in the accent, with "Overall score 4 out of 5" for screen readers. */
+export function OverallDots({ dots, label }: { dots: number; label: string }) {
+  return (
+    <span className="dots dots-overall" role="img" aria-label={label}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <span key={n} className="dot" data-filled={n <= dots} />
+      ))}
+    </span>
+  );
+}
