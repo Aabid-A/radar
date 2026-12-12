@@ -166,10 +166,33 @@ describe("the guardrail hook", () => {
   );
 
   it("looks at the folder the command moves to", () => {
-    expect(guard(`cd ${task} && git push`)).toBe(0);
-    expect(guard(`git -C ${task} push origin HEAD`)).toBe(0);
-    expect(guard(`cd ${clone} && git push`, task)).toBe(2);
-    expect(guard(`git -C ${clone} push`, task)).toBe(2);
+    for (const command of [`cd ${task} && git push`, `(cd ${task} && git push -u origin HEAD 2>&1 | tail -3)`, `cd -- ${task} && git push`, `pushd ${task}; git push`, `git -C ${task} push origin HEAD`]) expect(guard(command), command).toBe(0);
+    for (const command of [`cd ${clone} && git push`, `(cd ${clone} && git push)`, `git -C ${clone} push`]) expect(guard(command, task), command).toBe(2);
+  });
+
+  it("leaves a push to the git hooks when it can't tell the branch", () => {
+    for (const command of [
+      "git switch -c agent/2-x && git push -u origin HEAD",
+      "git checkout agent/1-task && git push",
+      `WT=${task}; cd "$WT" && git push -u origin HEAD`,
+      `git --git-dir=${clone}/.git/worktrees/task push origin HEAD`,
+      "git push \\\n  -u origin agent/1-task",
+    ])
+      expect(guard(command), command).toBe(0);
+    // The target says main, whatever the branch.
+    expect(guard('cd "$WT" && git push origin HEAD:refs/heads/main')).toBe(2);
+    expect(guard("git switch main && git push", task)).toBe(2);
+    expect(guard("git push \\\n  origin 'main'", task)).toBe(2);
+    expect(guard("(git push origin 'main')", task)).toBe(2);
+  });
+
+  it("allows text that only mentions a push", () => {
+    for (const command of ["cat > body.md <<'E'\nRun this:\ngit push\nE\ngh pr create --body-file body.md", "echo git push", "git push --help", "git push origin agent/1-task |tee 'main'"]) expect(guard(command), command).toBe(0);
+    expect(guard("cat > a <<E\ntext\nE\ngit push")).toBe(2);
+  });
+
+  it("keeps the hooks' own override, and survives odd input", () => {
+    for (const command of ["ALLOW_MAIN=1 SKIP_CHECKS=1 git push", "", "echo 'open", "git", "git -C", "cd", "<<E"]) expect(guard(command), command).toBe(0);
   });
 
   it("allows what doesn't push main: tags, and other commands", () => {

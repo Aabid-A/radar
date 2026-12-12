@@ -84,12 +84,14 @@ Run `/unslop` over commit messages, PR text and docs before posting them.
 - Git hooks (`.githooks/`) and, in Claude Code, a guardrail hook block commits
   on `main`, pushes to `main`, plain force-push, `reset --hard` and `clean -f`.
   Don't work around them; if one blocks you, stop and say why you needed it.
-  - `.githooks/` see the real branch and push target, however the command was
-    written. `npm ci` turns them on for the clone and its worktrees, unless
-    `core.hooksPath` is already set. They cover commits on `main`, pushes to
-    `main` and the checks before a push.
+  - `.githooks/` refuse `git commit` on `main` and pushes to `main`, also from a
+    script or shell function, and run the checks before a push. `npm ci` turns
+    them on for the clone and its worktrees, unless `core.hooksPath` is already
+    set. They don't see the commits that a merge, revert or cherry-pick makes on
+    `main`, and `--no-verify` skips them. The ruleset still refuses the push.
   - The guardrail hook reads only the command's text. It is an early warning: a
-    script or shell function gets past it.
+    script or shell function gets past it, and so does a push from a branch it
+    can't tell.
 - Review runs on two axes (standards and spec) in `/review-loop`. A bug
   finding counts only with a run that shows it.
 - On GitHub, the ruleset "factory: protect main" (set up by
