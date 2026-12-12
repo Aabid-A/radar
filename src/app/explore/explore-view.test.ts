@@ -1,0 +1,143 @@
+import { describe, expect, it } from "vitest";
+import { RANK_CONFIG } from "@/config/industries";
+import { mixToWeights } from "@/rank/mix";
+import type { Item } from "@/store/types";
+import { rowFacts } from "@/app/today-view";
+import {
+  exploreCount,
+  exploreEmpty,
+  exploreHref,
+  exploreList,
+  keptFields,
+  MAX_ROWS,
+  moreHref,
+  PAGE_SIZE,
+  parseExploreSince,
+  parseLimit,
+  timeFilters,
+  undoSince,
+  weightsOf,
+} from "./explore-view";
+
+const item = (id: string, cats: string[], o: number, c = 3): Item => ({
+  paper: { id, title: id, authors: [], abstract: "x", categories: cats, publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null },
+  judged: { opportunity: o, opportunityReason: "o", commercial: c, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" },
+  citationCount: null,
+  repos: [],
+  judgedAt: "2026-12-01T06:00:00Z",
+});
+
+describe("time filters", () => {
+  it("opens on this month, and reads only week and any from the link", () => {
+    expect(parseExploreSince(undefined)).toBe("month");
+    expect(parseExploreSince("week")).toBe("week");
+    expect(parseExploreSince("any")).toBe("any");
+    expect(parseExploreSince("year")).toBe("month");
+    expect(parseExploreSince(["week"])).toBe("month");
+  });
+
+  it("presses the active filter; this month sends nothing", () => {
+    expect(timeFilters("month")).toEqual([
+      { label: "This week", pressed: false, value: "week" },
+      { label: "This month", pressed: true, value: undefined },
+      { label: "All time", pressed: false, value: "any" },
+    ]);
+  });
+});
+
+describe("parseLimit", () => {
+  it("shows whole pages, from one page up to the cap", () => {
+    expect(parseLimit(undefined)).toBe(PAGE_SIZE);
+    expect(parseLimit("40")).toBe(40);
+    expect(parseLimit("41")).toBe(60);
+    expect(parseLimit("0")).toBe(PAGE_SIZE);
+    expect(parseLimit("-5")).toBe(PAGE_SIZE);
+    expect(parseLimit("9999")).toBe(MAX_ROWS);
+    expect(parseLimit("lots")).toBe(PAGE_SIZE);
+  });
+});
+
+describe("exploreList", () => {
+  const items = [item("sec", ["cs.CR"], 5), item("fin", ["q-fin.TR"], 4), item("dev", ["cs.SE"], 3), item("sec2", ["cs.CR"], 2)];
+  const ids = (r: ReturnType<typeof exploreList>) => r.rows.map((x) => `${x.item.paper.id}${x.undo ? "(undo)" : ""}`);
+
+  it("ranks every item best first, numbered from 1", () => {
+    const r = exploreList(items, {}, new Set(), 20);
+    expect(ids(r)).toEqual(["sec", "fin", "dev", "sec2"]);
+    expect(r.rows.map((x) => x.item.rank)).toEqual([1, 2, 3, 4]);
+    expect(r.total).toBe(4);
+  });
+
+  it("stops at the limit and still counts the rest", () => {
+    const r = exploreList(items, {}, new Set(), 2);
+    expect(ids(r)).toEqual(["sec", "fin"]);
+    expect(r.total).toBe(4);
+  });
+
+  it("leaves hidden items out, but keeps one hidden just now in its slot with Undo", () => {
+    expect(ids(exploreList(items, { hidden: new Set(["fin"]) }, new Set(), 20))).toEqual(["sec", "dev", "sec2"]);
+    const r = exploreList(items, { hidden: new Set(["fin", "dev"]) }, new Set(["fin"]), 20);
+    expect(ids(r)).toEqual(["sec", "fin(undo)", "sec2"]);
+    expect(r.total).toBe(2);
+  });
+
+  it("narrows to one industry", () => {
+    expect(ids(exploreList(items, { industry: "security" }, new Set(), 20))).toEqual(["sec", "sec2"]);
+  });
+
+  it("follows the mix, and the dots follow the order", () => {
+    const pair = [item("opp", ["cs.CR"], 5, 1), item("money", ["cs.CR"], 1, 5)];
+    const mix = { x: 100, y: 0 }; // the commercial corner
+    const r = exploreList(pair, { mix }, new Set(), 20);
+    expect(ids(r)).toEqual(["money", "opp"]);
+    const weights = weightsOf(mix);
+    expect(weights).toEqual(mixToWeights(mix, RANK_CONFIG.weights));
+    const dots = r.rows.map((x) => rowFacts(x.item, weights).dots);
+    expect(dots[0]).toBeGreaterThanOrEqual(dots[1]!);
+  });
+});
+
+describe("links", () => {
+  const state = { since: "month" as const, limit: PAGE_SIZE };
+
+  it("writes only what differs from the defaults", () => {
+    expect(exploreHref(state)).toBe("/explore");
+    expect(exploreHref({ industry: "fintech", since: "any", mix: { x: 92, y: 10 }, limit: 40 })).toBe("/explore?industry=fintech&since=any&mix=92,10&limit=40");
+  });
+
+  it("shows 20 more while there are more, up to the cap", () => {
+    expect(moreHref(state, 20)).toBeUndefined();
+    expect(moreHref(state, 21)).toBe("/explore?limit=40");
+    expect(moreHref({ ...state, industry: "security", limit: 40 }, 100)).toBe("/explore?industry=security&limit=60");
+    expect(moreHref({ ...state, limit: MAX_ROWS }, 500)).toBeUndefined();
+  });
+
+  it("keeps the other filter and the mix in a filter form, and starts again from one page", () => {
+    const s = { industry: "security" as const, since: "week" as const, mix: { x: 50, y: 50 }, limit: 60 };
+    expect(keptFields(s, "industry")).toEqual([
+      ["since", "week"],
+      ["mix", "50,50"],
+    ]);
+    expect(keptFields(s, "since")).toEqual([
+      ["industry", "security"],
+      ["mix", "50,50"],
+    ]);
+  });
+});
+
+describe("words", () => {
+  it("counts the list, naming the filters", () => {
+    expect(exploreCount(42, "month", undefined, false)).toBe("42 papers this month, best first");
+    expect(exploreCount(1, "week", "fintech", true)).toBe("1 paper in Fintech this week, ranked for you");
+    expect(exploreCount(300, "any", undefined, false)).toBe("300 papers from any time, best first");
+  });
+
+  it("says what is missing", () => {
+    expect(exploreEmpty("week", "security")).toBe("No papers in Security this week");
+    expect(exploreEmpty("any", undefined)).toBe("No judged papers yet");
+  });
+
+  it("keeps Undo for 10 minutes", () => {
+    expect(undoSince(new Date("2026-12-12T12:00:00Z"))).toBe("2026-12-12T11:50:00.000Z");
+  });
+});

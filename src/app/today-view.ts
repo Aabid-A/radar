@@ -37,11 +37,25 @@ export function todayList(
   hiddenNow: ReadonlySet<string>,
   size: number = TODAY_SIZE,
 ): { rows: TodayRow[]; newCount: number } {
-  const hidden = new Set([...(reader.hidden ?? [])].filter((id) => !hiddenNow.has(id)));
-  const { items: ranked } = todayItems(items, now, { ...reader, hidden }, RANK_CONFIG.weights, Infinity);
+  const { rows, total } = keepSlots((hidden) => todayItems(items, now, { ...reader, hidden }, RANK_CONFIG.weights, Infinity).items, reader.hidden, hiddenNow, size);
+  return { rows, newCount: total };
+}
+
+/**
+ * The first `size` rows of a reader's list, where a paper hidden just now (`hiddenNow`) keeps its slot and
+ * shows Undo, and the rest of `hidden` stays out. `rank` orders the list without the papers it is given.
+ * `total` counts the papers still shown.
+ */
+export function keepSlots(
+  rank: (hidden: ReadonlySet<string>) => RankedItem[],
+  hidden: ReadonlySet<string> | undefined,
+  hiddenNow: ReadonlySet<string>,
+  size: number,
+): { rows: TodayRow[]; total: number } {
+  const ranked = rank(new Set([...(hidden ?? [])].filter((id) => !hiddenNow.has(id))));
   return {
     rows: ranked.slice(0, Math.max(0, size)).map((item) => ({ item, undo: hiddenNow.has(item.paper.id) })),
-    newCount: ranked.filter((i) => !hiddenNow.has(i.paper.id)).length,
+    total: ranked.filter((i) => !hiddenNow.has(i.paper.id)).length,
   };
 }
 

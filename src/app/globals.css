@@ -1848,3 +1848,138 @@ html:has(.panel[open]) {
   align-items: center;
   gap: var(--s3);
 }
+
+/* ---- Explore: the top list, with search, filters and Tune ranking; Search uses the same rows ---- */
+.explore-search {
+  position: relative;
+  margin: var(--s6) 0 0;
+}
+
+.explore-search input {
+  width: 100%;
+  min-height: calc(var(--tap-target) + var(--s3));
+  padding: 0 var(--s5) 0 calc(var(--s5) + var(--s5));
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  font-size: var(--text-lede);
+}
+
+.search-icon,
+.tune-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.search-icon {
+  position: absolute;
+  top: 50%;
+  left: var(--s5);
+  width: var(--s5);
+  height: var(--s5);
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.explore .today-filters {
+  margin: var(--s5) 0 0;
+}
+
+.explore-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin: var(--s2) 0 var(--s3);
+}
+
+.explore-bar form {
+  margin: 0;
+}
+
+.time-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s5);
+}
+
+.time-filter {
+  padding: 0;
+  border: 0;
+  border-bottom: var(--focus-width) solid transparent;
+  border-radius: 0;
+  color: var(--muted);
+}
+
+.time-filter:hover {
+  color: var(--ink);
+}
+
+.time-filter[aria-pressed="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+}
+
+.tune-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.tune-icon {
+  width: var(--s4);
+  height: var(--s4);
+}
+
+.chip.tune-toggle[aria-expanded="true"] {
+  border-color: var(--ink);
+  background: transparent;
+  color: var(--ink);
+}
+
+/* the panel sits on its own line under the time filters and the button */
+.tune-panel {
+  flex: 1 0 100%;
+  margin-top: var(--s2);
+  padding: var(--s4) var(--s5);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.tune-panel[hidden] {
+  display: none;
+}
+
+.tune-panel > .meta {
+  margin: 0;
+}
+
+.explore-more {
+  border-top: var(--border-width) solid var(--line);
+  padding: var(--s6) 0 0;
+  text-align: center;
+}
+
+.explore-more .meta {
+  margin: 0;
+}
+
+.search .search-form {
+  margin-bottom: var(--s3);
+}
+
+@media (max-width: 640px) {
+  .tune-panel {
+    padding: var(--s3) var(--s4);
+  }
+}
+
+.search .search-form input {
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  padding: 0 var(--s5);
+}
