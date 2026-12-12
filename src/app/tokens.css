@@ -9,7 +9,8 @@
  *   softer text levels    --ink-soft (reasons, ledes), --faint (rank numbers, large text only)
  *   links and highlights  --link, --link-hover, --accent (the one amber), --focus
  *   the main button       --primary, --on-primary
- *   form control edges    --line-control (at least 3:1 on the ground)
+ *   form control edges    --line-control (at least 3:1 on the ground in the dark
+ *                         theme, the default; the light opt-in keeps its old value)
  *   score dots            --dot-filled, --dot-empty
  *   typefaces             --font-display (headings), --font-body, --font-label;
  *                         the font files load in layout.tsx (next/font)
