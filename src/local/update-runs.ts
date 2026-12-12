@@ -37,7 +37,7 @@ const isRecord = (r: unknown): r is RunRecord =>
   typeof r === "object" &&
   r !== null &&
   typeof (r as RunRecord).startedAt === "string" &&
-  typeof (r as RunRecord).outcome === "string" &&
+  ["ok", "partial", "failed"].includes((r as RunRecord).outcome) &&
   Array.isArray((r as RunRecord).lines);
 
 function readRecords(dir: string): RunRecord[] {

@@ -55,7 +55,7 @@ describe("run records", () => {
 
   it("skips entries that aren't run records", () => {
     const dir = tmp();
-    writeFileSync(join(dir, "update-runs.json"), JSON.stringify([record(0), { outcome: "ok" }, null, "x"]));
+    writeFileSync(join(dir, "update-runs.json"), JSON.stringify([record(0), { outcome: "ok" }, { ...record(1), outcome: "done" }, null, "x"]));
     expect(latestRuns(5, dir)).toEqual([record(0)]);
   });
 
