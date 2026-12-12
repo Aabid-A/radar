@@ -3,7 +3,9 @@ import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Item } from "@/store/types";
 import { publishBriefings } from "./publish";
-import { combinedScore, isWeek, itemsFor, rankItems, rerank, weekOf } from "./rank";
+import { RANK_CONFIG } from "@/config/industries";
+import { mixToWeights } from "./mix";
+import { combinedScore, isWeek, itemsFor, overallDots, overallLabel, rankItems, rerank, weekOf, type Weights } from "./rank";
 
 const judged = (o: number, c = 3, d = 3, b = 1) => ({
   opportunity: o, opportunityReason: `why ${o}`, commercial: c, commercialReason: "c",
@@ -130,5 +132,49 @@ describe("publishing", () => {
     const extra = item("2612.00009", 1);
     await store.savePapers([extra.paper]);
     expect((await store.listPapersToJudge(10)).map((p) => p.id)).toEqual(["2612.00009"]);
+  });
+});
+
+describe("overall score", () => {
+  /** The paper with the best (or worst) combined score these weights allow: each axis at its high or low end. */
+  const extremePaper = (w: Weights, which: "best" | "worst") => {
+    const score = (weight: number) => ((weight >= 0) === (which === "best") ? 5 : 1);
+    return judged(score(w.opportunity), score(w.commercial), score(w.difficulty), score(w.barriers));
+  };
+  const official = RANK_CONFIG.weights;
+  const corners = [mixToWeights({ x: 0, y: 0 }), mixToWeights({ x: 100, y: 100 })];
+
+  it("maps the lowest and highest possible combined scores to 1 and 5", () => {
+    for (const w of [official, ...corners]) {
+      const best = combinedScore(extremePaper(w, "best"), w);
+      const worst = combinedScore(extremePaper(w, "worst"), w);
+      expect(overallDots(worst, w)).toBe(1);
+      expect(overallDots(best, w)).toBe(5);
+    }
+  });
+  it("uses the official weights: 5 for a top paper, 1 for a poor one", () => {
+    expect(overallDots(combinedScore(judged(5, 5, 1, 1)))).toBe(5);
+    expect(overallDots(combinedScore(judged(1, 1, 5, 5)))).toBe(1);
+    expect(overallDots(combinedScore(judged(3, 3, 3, 3)))).toBe(3);
+  });
+  it("never gives fewer dots for a higher combined score", () => {
+    for (const w of [official, ...corners]) {
+      let last = 0;
+      for (let c = -40; c <= 60; c += 0.25) {
+        const dots = overallDots(c, w);
+        expect(dots).toBeGreaterThanOrEqual(last);
+        expect(Number.isInteger(dots) && dots >= 1 && dots <= 5).toBe(true);
+        last = dots;
+      }
+    }
+  });
+  it("clamps scores outside the range and copes with zero weights", () => {
+    expect(overallDots(1000)).toBe(5);
+    expect(overallDots(-1000)).toBe(1);
+    expect(overallDots(7, { opportunity: 0, commercial: 0, difficulty: 0, barriers: 0 })).toBe(1);
+  });
+  it("labels the dots for screen readers", () => {
+    expect(overallLabel(4)).toBe("4 out of 5");
+    expect(overallLabel(1)).toBe("1 out of 5");
   });
 });

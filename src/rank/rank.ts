@@ -22,6 +22,34 @@ export function combinedScore(j: Item["judged"], w: Weights = RANK_CONFIG.weight
   return w.opportunity * j.opportunity + w.commercial * j.commercial + w.difficulty * j.difficulty + w.barriers * j.barriers;
 }
 
+const SCORE_MIN = 1;
+const SCORE_MAX = 5;
+
+/** Lowest and highest combined score the weights can give, with every axis scored SCORE_MIN to SCORE_MAX. */
+function combinedRange(w: Weights): { min: number; max: number } {
+  let min = 0;
+  let max = 0;
+  for (const weight of [w.opportunity, w.commercial, w.difficulty, w.barriers]) {
+    min += Math.min(weight * SCORE_MIN, weight * SCORE_MAX);
+    max += Math.max(weight * SCORE_MIN, weight * SCORE_MAX);
+  }
+  return { min, max };
+}
+
+/**
+ * The overall score as 1 to 5 dots: a combined score scaled across the range these weights can
+ * give, so the dots never disagree with the order. Never fewer dots for a higher score.
+ * Weights that rank nothing apart (all zero) give 1.
+ */
+export function overallDots(combined: number, w: Weights = RANK_CONFIG.weights): number {
+  const { min, max } = combinedRange(w);
+  if (max <= min) return 1;
+  return Math.min(SCORE_MAX, Math.max(1, Math.round(1 + ((SCORE_MAX - 1) * (combined - min)) / (max - min))));
+}
+
+/** Screen-reader text for the dots: "4 out of 5". */
+export const overallLabel = (dots: number): string => `${dots} out of 5`;
+
 /** The items of one industry published in one week. */
 export function itemsFor(items: Item[], industry: Industry, week: string): Item[] {
   const start = Date.parse(`${week}T00:00:00Z`);
