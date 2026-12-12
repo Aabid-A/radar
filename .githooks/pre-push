@@ -10,6 +10,9 @@ while read -r _local_ref _local_sha remote_ref _remote_sha; do
       fi ;;
   esac
 done
+# Git points its own variables at this repository while a hook runs. Tests that make
+# repositories of their own must not inherit them, or they would change this one.
+unset $(git rev-parse --local-env-vars)
 if [ "${SKIP_CHECKS:-0}" != "1" ] && [ -x scripts/check.sh ]; then
   scripts/check.sh || { echo "Blocked: scripts/check.sh failed." >&2; exit 1; }
 fi
