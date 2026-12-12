@@ -123,6 +123,12 @@ export type Store = {
   listFeedback(owner: { anonId: string } | { readerId: string }): Promise<{ paperId: string; kind: string }[]>;
   /** The papers an owner liked (thumbs up or saved) and disliked (thumbs down; it beats a save), each once, for personal ranking (ADR 0006). */
   listTaste(owner: { anonId: string } | { readerId: string }): Promise<{ liked: Paper[]; disliked: Paper[] }>;
+  /** Hide a paper from this owner's lists ("Not for me"). Repeating it changes nothing. */
+  hideItem(owner: { anonId: string } | { readerId: string }, paperId: string): Promise<void>;
+  /** Show a hidden paper again. */
+  unhideItem(owner: { anonId: string } | { readerId: string }, paperId: string): Promise<void>;
+  /** Ids of the papers this owner hid. */
+  listHidden(owner: { anonId: string } | { readerId: string }): Promise<string[]>;
   /** Move an anonymous browser's feedback to a reader. Returns how many rows moved. */
   claimAnonymousFeedback(anonId: string, readerId: string): Promise<number>;
   /** Add an address to the waitlist (already lower-cased). Returns false if it was already there. */

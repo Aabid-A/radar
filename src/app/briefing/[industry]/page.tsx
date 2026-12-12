@@ -41,6 +41,7 @@ export default async function TopPage({
   let top: { items: RankedItem[]; candidates: RankedItem[] };
   let weeks: string[];
   const given = new Set<string>();
+  let hidden = new Set<string>();
   let personal = false;
   // what's new since the last visit: papers judged after `cutoff` (none on a first visit)
   let cutoff: string | undefined;
@@ -55,6 +56,7 @@ export default async function TopPage({
     // the count is over every date: the loaded items when they are all, else just the new ones
     if (cutoff !== undefined) newCount = countNew(since === "any" && !onlyNew ? items : await store.listItems({ categories, judgedAfter: cutoff }), cutoff);
     if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
+    if (owner) hidden = new Set(await store.listHidden(owner));
     // Ranked for this reader when they have rated papers (ADR 0006); everyone else sees the official order.
     const taste = owner ? await store.listTaste(owner) : { liked: [], disliked: [] };
     const rated = hasTaste(taste);
@@ -101,7 +103,7 @@ export default async function TopPage({
           official={top.items}
           candidates={top.candidates}
           defaults={RANK_CONFIG.weights}
-          cards={Object.fromEntries([...top.items, ...top.candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} isNew={isNew(i.judgedAt, cutoff)} />]))}
+          cards={Object.fromEntries([...top.items, ...top.candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} hidden={hidden} isNew={isNew(i.judgedAt, cutoff)} />]))}
           settings={<DisplaySettings />}
           live
           personal={personal}

@@ -21,6 +21,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
   let candidates: RankedItem[] = [];
   let weeks: string[];
   const given = new Set<string>();
+  let hidden = new Set<string>();
   try {
     await store.migrate();
     const briefing = await store.getBriefing(industry, week);
@@ -29,6 +30,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
     weeks = await store.listBriefingWeeks(industry);
     const owner = await feedbackOwner(store, false);
     if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
+    if (owner) hidden = new Set(await store.listHidden(owner));
   } finally {
     await store.close();
   }
@@ -59,7 +61,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
           official={items}
           candidates={candidates}
           defaults={RANK_CONFIG.weights}
-          cards={Object.fromEntries([...items, ...candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} />]))}
+          cards={Object.fromEntries([...items, ...candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} hidden={hidden} />]))}
           settings={<DisplaySettings />}
         />
       ) : (

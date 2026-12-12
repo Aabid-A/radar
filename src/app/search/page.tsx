@@ -19,6 +19,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   let results: RankedItem[] = [];
   let total = 0;
   const given = new Set<string>();
+  let hidden = new Set<string>();
   if (query.kind === "ok") {
     const store = openStoreFromEnv();
     try {
@@ -26,6 +27,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       const items = await store.listItems();
       const owner = await feedbackOwner(store, false);
       if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
+      if (owner) hidden = new Set(await store.listHidden(owner));
       // the reader's order of everything (scores and thumbs), then the matches, best first
       const ranked = rankItems(items, items.length, await store.feedbackTotals());
       let found = search(ranked, query, Infinity);
@@ -82,7 +84,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                     </span>
                   ))}
                 </p>
-                <ItemCard item={item} given={given} />
+                <ItemCard item={item} given={given} hidden={hidden} />
               </div>
             </li>
           ))}

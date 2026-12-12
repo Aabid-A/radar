@@ -211,4 +211,15 @@ export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
       PRIMARY KEY (owner, paper_id)
     )`,
   },
+  {
+    id: 22,
+    // Papers a reader marked "Not for me", per owner as in visits. Kept apart from feedback so the
+    // feedback table keeps its shape; the matching thumbs-down lives in feedback.
+    sql: `CREATE TABLE hidden_items (
+      owner TEXT NOT NULL,
+      paper_id TEXT NOT NULL,
+      hidden_at TEXT NOT NULL,
+      PRIMARY KEY (owner, paper_id)
+    )`,
+  },
 ];

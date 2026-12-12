@@ -466,6 +466,19 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return rows.map((r) => ({ paperId: String(r.paper_id), kind: String(r.kind) }));
     },
 
+    async hideItem(owner, paperId) {
+      await db.run("INSERT INTO hidden_items (owner, paper_id, hidden_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", [ownerKey(owner), paperId, now().toISOString()]);
+    },
+
+    async unhideItem(owner, paperId) {
+      await db.run("DELETE FROM hidden_items WHERE owner = ? AND paper_id = ?", [ownerKey(owner), paperId]);
+    },
+
+    async listHidden(owner) {
+      const rows = await db.query("SELECT paper_id FROM hidden_items WHERE owner = ? ORDER BY hidden_at, paper_id", [ownerKey(owner)]);
+      return rows.map((r) => String(r.paper_id));
+    },
+
     async claimAnonymousFeedback(anonId, readerId) {
       // The reader's own answer wins: drop anonymous rows that clash with it, so a paper keeps one thumb.
       await db.run(
@@ -478,6 +491,8 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       const [anonKey, readerKey] = [ownerKey({ anonId }), ownerKey({ readerId })];
       await db.run("DELETE FROM saved_notes WHERE owner = ? AND paper_id IN (SELECT paper_id FROM saved_notes WHERE owner = ?)", [anonKey, readerKey]);
       await db.run("UPDATE saved_notes SET owner = ? WHERE owner = ?", [readerKey, anonKey]);
+      await db.run("DELETE FROM hidden_items WHERE owner = ? AND paper_id IN (SELECT paper_id FROM hidden_items WHERE owner = ?)", [anonKey, readerKey]);
+      await db.run("UPDATE hidden_items SET owner = ? WHERE owner = ?", [readerKey, anonKey]);
       return db.run("UPDATE feedback SET reader_id = ?, anon_id = NULL WHERE anon_id = ?", [readerId, anonId]);
     },
 
