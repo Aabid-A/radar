@@ -45,7 +45,7 @@ export function todayList(
 /**
  * The first `size` rows of a reader's list, where a paper hidden just now (`hiddenNow`) keeps its slot and
  * shows Undo, and the rest of `hidden` stays out. `rank` orders the list without the papers it is given.
- * `total` counts the papers still shown.
+ * `total` counts every paper that isn't hidden, with or without a row.
  */
 export function keepSlots(
   rank: (hidden: ReadonlySet<string>) => RankedItem[],
@@ -104,12 +104,12 @@ const noun = (n: number) => (n === 1 ? "paper" : "papers");
 const period = (firstVisit: boolean) => (firstVisit ? `in the past ${FIRST_VISIT_DAYS} days` : "since your last visit");
 
 /**
- * The line under the heading. It counts papers by when they were judged, not published. When there are more
- * than fit on Today it says how many show; hidden papers are in neither number.
+ * The line under the heading. It counts papers by when they were judged, not published. When some of them
+ * have no row it says how many show; hidden papers are in neither number.
  */
 export function countLine({ newCount, shown }: { newCount: number; shown: number }, firstVisit: boolean): string {
   const judged = `${newCount} ${noun(newCount)} judged ${period(firstVisit)}`;
-  return newCount > TODAY_SIZE && shown > 0 ? `Top ${shown} of ${judged}` : `${judged}, best first`;
+  return newCount > shown && shown > 0 ? `Top ${shown} of ${judged}` : `${judged}, best first`;
 }
 
 /** What Today says when its list is empty. */

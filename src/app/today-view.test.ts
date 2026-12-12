@@ -86,6 +86,17 @@ describe("countLine and emptyLine", () => {
     expect(countLine(todayList(many, now, { hidden: all }, all), true)).toBe("14 papers judged in the past 7 days, best first");
   });
 
+  it.each([
+    // papers judged, rows hidden during this visit, the line
+    [12, 2, "Top 8 of 10 papers judged in the past 7 days"],
+    [11, 2, "Top 8 of 9 papers judged in the past 7 days"],
+    [7, 2, "5 papers judged in the past 7 days, best first"],
+  ])("with %i judged and %i hidden during this visit, says how many of the rest show", (judged, hide, line) => {
+    const items = Array.from({ length: judged }, (_, n) => item(`p${n}`, ["cs.CR"], 3));
+    const hidden = new Set(todayList(items, now, {}, new Set()).rows.slice(0, hide).map((r) => r.item.paper.id));
+    expect(countLine(todayList(items, now, { hidden }, hidden), true)).toBe(line);
+  });
+
   it("counts only the chosen industry", () => {
     const items = [...Array.from({ length: 11 }, (_, n) => item(`s${n}`, ["cs.CR"], 3)), item("f", ["q-fin.TR"], 3)];
     expect(countLine(todayList(items, now, { industry: "security" }, new Set()), true)).toBe("Top 10 of 11 papers judged in the past 7 days");
