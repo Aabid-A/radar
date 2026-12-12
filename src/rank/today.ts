@@ -23,7 +23,7 @@ export type TodayReader = ReaderRanking & {
  * Today's items: judged after the end of the previous Today visit (the past 7 days on a first visit), from
  * every industry or just `industry`, without hidden items, best first by the reader's mix, thumbs and
  * personal ranking, at most `size`. `newCount` is how many items qualified before the cut to `size`, so
- * the page can say "Nothing new since your last visit" at 0.
+ * the page can say "Nothing judged since your last visit" at 0.
  */
 export function todayItems(
   items: readonly Item[],

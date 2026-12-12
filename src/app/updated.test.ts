@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { JUDGE_CONFIG } from "@/config/industries";
 import { isDue, succeeded } from "@/local/autopilot-plan";
 import type { RunRecord } from "@/local/update-runs";
 import { formatStatus, formatUpdated } from "./updated";
@@ -47,8 +48,8 @@ describe("formatStatus", () => {
     ["ok", "today", [run(iso(12, 6, 31))], noon, "ok", "Updated today at 06:31"],
     ["ok", "yesterday", [run(iso(11, 6, 31))], early, "ok", "Updated yesterday at 06:31"],
     ["ok", "older", [run(iso(10, 6, 31))], noon, "overdue", "Last updated 2 days ago"],
-    ["partial", "today", [partial(iso(12, 6, 31))], noon, "partial", "Updated today at 06:31 · 12 papers wait for the next update"],
-    ["partial", "yesterday", [partial(iso(11, 6, 31), 1)], early, "partial", "Updated yesterday at 06:31 · 1 paper waits for the next update"],
+    ["partial", "today", [partial(iso(12, 6, 31))], noon, "partial", `Updated today at 06:31 · 12 papers still to judge, up to ${JUDGE_CONFIG.maxPapersPerRun} per update`],
+    ["partial", "yesterday", [partial(iso(11, 6, 31), 1)], early, "partial", `Updated yesterday at 06:31 · 1 paper still to judge, up to ${JUDGE_CONFIG.maxPapersPerRun} per update`],
     ["partial", "older", [partial(iso(9, 6, 31))], noon, "overdue", "Last updated 3 days ago"],
     ["failed", "today", [failed(iso(12, 6, 31)), run(iso(11, 6, 31))], noon, "failed", "Today's update failed at 06:31: check GEMINI_API_KEY in .env.local"],
     ["failed", "yesterday", [failed(iso(11, 6, 31))], noon, "failed", "Yesterday's update failed at 06:31: check GEMINI_API_KEY in .env.local"],

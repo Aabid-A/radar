@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { connection } from "next/server";
+import { JUDGE_CONFIG } from "@/config/industries";
 import { isDue, succeeded } from "@/local/autopilot-plan";
 import { latestRuns, RECORDS_KEPT, type RunRecord } from "@/local/update-runs";
 import { openStoreFromEnv } from "@/store";
@@ -51,7 +52,7 @@ export function formatUpdated(judgedAt: string, now: Date, timeZone?: string): s
  * - the newest run failed: "Today's update failed at 06:31: <reason>" (a failure beats overdue: it says why);
  * - otherwise overdue exactly when the autopilot's `isDue` says a run is due: "Last updated 2 days ago"
  *   (or "today/yesterday at 06:31");
- * - ok: "Updated today at 06:31"; partial adds " · 12 papers wait for the next update";
+ * - ok: "Updated today at 06:31"; partial adds " · 12 papers still to judge, up to 200 per update" (the judge's limit);
  * - no run yet: "Updated … at …" from the latest judged paper, or nothing when nothing is judged.
  * The times shown are when a run ended. The list is kept whole because `isDue` reads it.
  */
@@ -75,8 +76,8 @@ export function formatStatus(runs: RunRecord[], judgedAt: string | undefined, no
 
   const updated = `Updated ${dayWord(at, now)} at ${clock(at)}`;
   if (newest.outcome === "partial" && newest.waiting > 0) {
-    const waiting = newest.waiting === 1 ? "1 paper waits" : `${newest.waiting} papers wait`;
-    return { state: "partial", text: `${updated} · ${waiting} for the next update` };
+    const waiting = newest.waiting === 1 ? "1 paper" : `${newest.waiting} papers`;
+    return { state: "partial", text: `${updated} · ${waiting} still to judge, up to ${JUDGE_CONFIG.maxPapersPerRun} per update` };
   }
   return { state: newest.outcome, text: updated };
 }

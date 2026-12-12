@@ -60,19 +60,43 @@ describe("rowFacts", () => {
 });
 
 describe("countLine and emptyLine", () => {
-  it("counts what is new since the last visit", () => {
-    expect(countLine(7, false)).toBe("7 new papers since your last visit, best first");
-    expect(countLine(1, false)).toBe("1 new paper since your last visit, best first");
+  it.each([
+    // papers judged, rows showing one, the line on a later visit, the line on a first visit
+    [1, 1, "1 paper judged since your last visit, best first", "1 paper judged in the past 7 days, best first"],
+    [7, 7, "7 papers judged since your last visit, best first", "7 papers judged in the past 7 days, best first"],
+    [10, 10, "10 papers judged since your last visit, best first", "10 papers judged in the past 7 days, best first"],
+    [11, 10, "Top 10 of 11 papers judged since your last visit", "Top 10 of 11 papers judged in the past 7 days"],
+    [400, 10, "Top 10 of 400 papers judged since your last visit", "Top 10 of 400 papers judged in the past 7 days"],
+  ])("says how many of %i judged papers show", (newCount, shown, later, first) => {
+    expect(countLine({ newCount, shown }, false)).toBe(later);
+    expect(countLine({ newCount, shown }, true)).toBe(first);
   });
 
-  it("says a first visit shows the past 7 days", () => {
-    expect(countLine(12, true)).toBe("12 papers from the past 7 days, best first");
+  it("leaves papers hidden during this visit out of both numbers", () => {
+    const items = Array.from({ length: 14 }, (_, n) => item(`p${n}`, ["cs.CR"], 3));
+    const line = (hide: number) => {
+      const hidden = new Set(todayList(items, now, {}, new Set()).rows.slice(0, hide).map((r) => r.item.paper.id));
+      return countLine(todayList(items, now, { hidden }, hidden), true);
+    };
+    expect(line(0)).toBe("Top 10 of 14 papers judged in the past 7 days");
+    expect(line(2)).toBe("Top 8 of 12 papers judged in the past 7 days");
+    // the whole list hidden, with more than ten left
+    const many = [...items, ...Array.from({ length: 10 }, (_, n) => item(`q${n}`, ["cs.CR"], 2))];
+    const all = new Set(todayList(many, now, {}, new Set()).rows.map((r) => r.item.paper.id));
+    expect(countLine(todayList(many, now, { hidden: all }, all), true)).toBe("14 papers judged in the past 7 days, best first");
   });
 
-  it("says when nothing is new, naming the industry filter", () => {
-    expect(emptyLine(false, undefined)).toBe("Nothing new since your last visit");
-    expect(emptyLine(false, "fintech")).toBe("Nothing new in Fintech since your last visit");
-    expect(emptyLine(true, undefined)).toBe("Nothing from the past 7 days");
+  it("counts only the chosen industry", () => {
+    const items = [...Array.from({ length: 11 }, (_, n) => item(`s${n}`, ["cs.CR"], 3)), item("f", ["q-fin.TR"], 3)];
+    expect(countLine(todayList(items, now, { industry: "security" }, new Set()), true)).toBe("Top 10 of 11 papers judged in the past 7 days");
+    expect(countLine(todayList(items, now, { industry: "fintech" }, new Set()), true)).toBe("1 paper judged in the past 7 days, best first");
+  });
+
+  it("says when nothing was judged, naming the industry filter", () => {
+    expect(emptyLine(false, undefined)).toBe("Nothing judged since your last visit");
+    expect(emptyLine(false, "fintech")).toBe("Nothing judged in Fintech since your last visit");
+    expect(emptyLine(true, undefined)).toBe("Nothing judged in the past 7 days");
+    expect(emptyLine(true, "fintech")).toBe("Nothing judged in Fintech in the past 7 days");
   });
 });
 
