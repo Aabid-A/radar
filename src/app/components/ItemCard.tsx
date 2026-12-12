@@ -1,4 +1,4 @@
-import { react } from "@/app/feedback/actions";
+import { notForMe, react, save, undoNotForMe } from "@/app/feedback/actions";
 import { authorLine, formatPublished } from "@/app/briefing/format";
 import type { RankedItem } from "@/store/types";
 import { Reasons } from "./Reasons";
@@ -13,7 +13,6 @@ const AXES = [
 const REACTIONS = [
   ["thumbs_up", "Useful"],
   ["thumbs_down", "Not useful"],
-  ["save", "Save"],
 ] as const;
 
 function Reactions({ paperId, given }: { paperId: string; given: Set<string> }) {
@@ -28,13 +27,41 @@ function Reactions({ paperId, given }: { paperId: string; given: Set<string> }) 
           </button>
         </form>
       ))}
+      <form action={save}>
+        <input type="hidden" name="paper" value={paperId} />
+        <button type="submit" aria-pressed={given.has(`${paperId}:save`)}>
+          Save
+        </button>
+      </form>
+      <form action={notForMe}>
+        <input type="hidden" name="paper" value={paperId} />
+        <button type="submit">Not for me</button>
+      </form>
     </div>
   );
 }
 
+/** A paper the reader hid: just the title (so search still finds it) and Undo. */
+function HiddenItem({ item }: { item: RankedItem }) {
+  const { paper } = item;
+  return (
+    <article className="item-hidden">
+      <p>
+        <a href={paper.absUrl}>{paper.title}</a>
+      </p>
+      <form action={undoNotForMe}>
+        <input type="hidden" name="paper" value={paper.id} />
+        <span className="muted">Hidden from your lists. </span>
+        <button type="submit">Undo</button>
+      </form>
+    </article>
+  );
+}
+
 /** One paper in a list: title, the judge's one-line reason, scores, and where it comes from. `isNew`: judged since the reader's last visit. */
-export function ItemCard({ item, given, isNew = false }: { item: RankedItem; given: Set<string>; isNew?: boolean }) {
+export function ItemCard({ item, given, hidden, isNew = false }: { item: RankedItem; given: Set<string>; hidden?: Set<string>; isNew?: boolean }) {
   const { paper, judged, repos } = item;
+  if (hidden?.has(paper.id)) return <HiddenItem item={item} />;
   const authors = authorLine(paper.authors);
   return (
     <article>

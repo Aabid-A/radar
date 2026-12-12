@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Item } from "@/store/types";
+import { notForMe, saveItem, undoNotForMe } from "./feedback";
 import { rankItems } from "./rank";
 
 const item = (id: string, o: number): Item => ({
@@ -65,6 +66,50 @@ describe("feedback store", () => {
     await store.saveFeedback({ anonId: "x" }, "p2", "save");
     await store.claimAnonymousFeedback("x", r.id);
     expect((await store.listFeedback({ readerId: r.id })).map((f) => `${f.paperId}:${f.kind}`).sort()).toEqual(["p1:thumbs_up", "p2:save"]);
+  });
+});
+
+describe("save and not for me", () => {
+  const kinds = async (store: Awaited<ReturnType<typeof fresh>>, me: { anonId: string }) => (await store.listFeedback(me)).map((f) => f.kind).sort();
+
+  it("saves with one thumbs-up, however often it is pressed", async () => {
+    const store = await fresh();
+    const me = { anonId: "a" };
+    await saveItem(store, me, "p1");
+    await saveItem(store, me, "p1");
+    expect(await kinds(store, me)).toEqual(["save", "thumbs_up"]);
+  });
+
+  it("hides with a thumbs-down, and undo restores it", async () => {
+    const store = await fresh();
+    const me = { anonId: "a" };
+    await store.saveFeedback(me, "p1", "thumbs_up");
+    await notForMe(store, me, "p1");
+    await notForMe(store, me, "p1");
+    expect(await kinds(store, me)).toEqual(["thumbs_down"]);
+    expect(await store.listHidden(me)).toEqual(["p1"]);
+    await undoNotForMe(store, me, "p1");
+    expect(await kinds(store, me)).toEqual([]);
+    expect(await store.listHidden(me)).toEqual([]);
+  });
+
+  it("keeps hidden items per owner and moves them to the reader on sign-in", async () => {
+    const store = await fresh();
+    const reader = { readerId: (await store.upsertReader("r@x.test")).id };
+    await notForMe(store, { anonId: "a" }, "p1");
+    expect(await store.listHidden({ anonId: "b" })).toEqual([]);
+    await store.claimAnonymousFeedback("a", reader.readerId);
+    expect(await store.listHidden(reader)).toEqual(["p1"]);
+    expect(await store.listHidden({ anonId: "a" })).toEqual([]);
+  });
+
+  it("shows a hidden paper again when it is saved", async () => {
+    const store = await fresh();
+    const me = { anonId: "a" };
+    await notForMe(store, me, "p1");
+    await saveItem(store, me, "p1");
+    expect(await store.listHidden(me)).toEqual([]);
+    expect(await kinds(store, me)).toEqual(["save", "thumbs_up"]);
   });
 });
 
