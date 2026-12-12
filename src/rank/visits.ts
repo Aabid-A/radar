@@ -1,4 +1,4 @@
-import type { Visit } from "@/store/types";
+import type { Store, Visit } from "@/store/types";
 
 /**
  * A visit: one sitting with an industry's top list. Page views less than VISIT_GAP_MS apart are the same
@@ -31,3 +31,14 @@ export const isNew = (judgedAt: string | undefined, cutoff: string | undefined):
 /** How many of `items` were judged after the cutoff. */
 export const countNew = (items: readonly { judgedAt?: string }[], cutoff: string | undefined): number =>
   items.filter((i) => isNew(i.judgedAt, cutoff)).length;
+
+/** Records a view of Today by `owner` at `now`: the one call the Today page makes. Returns the record before this view. */
+export async function markTodayVisit(
+  store: Pick<Store, "getTodayVisit" | "saveTodayVisit">,
+  owner: { anonId: string } | { readerId: string },
+  now: Date,
+): Promise<Visit | undefined> {
+  const before = await store.getTodayVisit(owner);
+  await store.saveTodayVisit(owner, nextVisit(before, now));
+  return before;
+}
