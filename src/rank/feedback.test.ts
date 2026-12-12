@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Item } from "@/store/types";
-import { notForMe, saveItem, undoNotForMe } from "./feedback";
+import { keepNote, notForMe, saveItem, undoNotForMe } from "./feedback";
 import { rankItems } from "./rank";
 
 const item = (id: string, o: number): Item => ({
@@ -110,6 +110,41 @@ describe("save and not for me", () => {
     await saveItem(store, me, "p1");
     expect(await store.listHidden(me)).toEqual([]);
     expect(await kinds(store, me)).toEqual(["save", "thumbs_up"]);
+  });
+});
+
+describe("notes", () => {
+  const withPaper = async () => {
+    const store = await fresh();
+    await store.savePapers([item("p1", 3).paper]);
+    return store;
+  };
+
+  it("saves an unsaved paper as exploring when a note is written on it", async () => {
+    const store = await withPaper();
+    const me = { anonId: "a" };
+    expect(await keepNote(store, me, "p1", "try it on our logs")).toEqual({ stored: true, newlySaved: true });
+    const [saved] = await store.listSaved(me);
+    expect([saved?.paper.id, saved?.note, saved?.status]).toEqual(["p1", "try it on our logs", "exploring"]);
+    expect((await store.listFeedback(me)).map((f) => f.kind).sort()).toEqual(["save", "thumbs_up"]);
+  });
+
+  it("changes the note on a saved paper and keeps its status", async () => {
+    const store = await withPaper();
+    const me = { anonId: "a" };
+    await saveItem(store, me, "p1");
+    await store.updateSaved(me, "p1", { status: "building" });
+    expect(await keepNote(store, me, "p1", "first")).toEqual({ stored: true, newlySaved: false });
+    await keepNote(store, me, "p1", "");
+    const [saved] = await store.listSaved(me);
+    expect([saved?.note, saved?.status]).toEqual(["", "building"]);
+  });
+
+  it("does not save a paper for a blank note", async () => {
+    const store = await fresh();
+    const me = { anonId: "a" };
+    expect(await keepNote(store, me, "p1", "  ")).toEqual({ stored: false, newlySaved: false });
+    expect(await store.listFeedback(me)).toEqual([]);
   });
 });
 

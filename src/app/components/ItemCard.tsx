@@ -1,14 +1,9 @@
 import { notForMe, react, save, undoNotForMe } from "@/app/feedback/actions";
 import { authorLine, formatPublished } from "@/app/briefing/format";
 import type { RankedItem } from "@/store/types";
+import { paperPath } from "@/app/paper/path";
 import { Reasons } from "./Reasons";
-
-const AXES = [
-  ["opportunity", "Opportunity"],
-  ["commercial", "Commercial"],
-  ["difficulty", "Difficulty"],
-  ["barriers", "Barriers"],
-] as const;
+import { AXES, ScoreDots } from "./Scores";
 
 const REACTIONS = [
   ["thumbs_up", "Useful"],
@@ -47,7 +42,7 @@ function HiddenItem({ item }: { item: RankedItem }) {
   return (
     <article className="item-hidden">
       <p>
-        <a href={paper.absUrl}>{paper.title}</a>
+        <a href={paperPath(paper.id)}>{paper.title}</a>
       </p>
       <form action={undoNotForMe}>
         <input type="hidden" name="paper" value={paper.id} />
@@ -67,19 +62,14 @@ export function ItemCard({ item, given, hidden, isNew = false }: { item: RankedI
     <article>
       {isNew && <p className="badge-new">New</p>}
       <h2>
-        <a href={paper.absUrl}>{paper.title}</a>
+        <a href={paperPath(paper.id)}>{paper.title}</a>
       </h2>
       <p className="summary">{judged.opportunityReason}</p>
       <ul className="scores" aria-label="Scores out of 5">
         {AXES.map(([key, name]) => (
           <li key={key}>
             <span className="score-name">{name}</span>
-            <span className="dots" aria-hidden="true">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <span key={n} className="dot" data-filled={n <= judged[key]} />
-              ))}
-            </span>
-            <span className="visually-hidden">{judged[key]} of 5</span>
+            <ScoreDots judged={judged} axis={key} />
           </li>
         ))}
       </ul>

@@ -89,6 +89,17 @@ describe("what's new", () => {
     expect(after.map((i) => i.paper.id)).toEqual(["fresh"]);
   });
 
+  it("lists one item by paper id", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    await store.savePapers([p("a"), p("b"), p("unjudged")]);
+    await store.saveScores("a", judged);
+    await store.saveScores("b", judged);
+    expect((await store.listItems({ paperId: "b" })).map((i) => i.paper.id)).toEqual(["b"]);
+    expect(await store.listItems({ paperId: "unjudged" })).toEqual([]);
+  });
+
   it("keeps one visit record per owner and industry", async () => {
     const { openSqlite } = await import("./sqlite");
     const store = createStore(openSqlite(":memory:"));
