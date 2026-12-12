@@ -1,4 +1,4 @@
-import { hide, react, save, undoHide } from "@/app/feedback/actions";
+import { notForMe, react, save, undoNotForMe } from "@/app/feedback/actions";
 import { authorLine, formatPublished } from "@/app/briefing/format";
 import type { RankedItem } from "@/store/types";
 import { Reasons } from "./Reasons";
@@ -33,7 +33,7 @@ function Reactions({ paperId, given }: { paperId: string; given: Set<string> }) 
           Save
         </button>
       </form>
-      <form action={hide}>
+      <form action={notForMe}>
         <input type="hidden" name="paper" value={paperId} />
         <button type="submit">Not for me</button>
       </form>
@@ -49,7 +49,7 @@ function HiddenItem({ item }: { item: RankedItem }) {
       <p>
         <a href={paper.absUrl}>{paper.title}</a>
       </p>
-      <form action={undoHide}>
+      <form action={undoNotForMe}>
         <input type="hidden" name="paper" value={paper.id} />
         <span className="muted">Hidden from your lists. </span>
         <button type="submit">Undo</button>

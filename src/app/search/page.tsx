@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { INDUSTRY_LABELS } from "@/config/industries";
 import { feedbackOwner } from "@/app/feedback/owner";
+import { loadReactions } from "@/app/feedback/reactions";
 import { ItemCard } from "@/app/components/ItemCard";
 import { boostRanked, rankItems } from "@/rank/rank";
 import { industriesOf, MIN_WORD_LETTERS, parseQuery, search } from "@/rank/search";
@@ -18,16 +19,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
   let results: RankedItem[] = [];
   let total = 0;
-  const given = new Set<string>();
-  let hidden = new Set<string>();
+  let reactions: Awaited<ReturnType<typeof loadReactions>> = { given: new Set(), hidden: new Set() };
   if (query.kind === "ok") {
     const store = openStoreFromEnv();
     try {
       await store.migrate();
       const items = await store.listItems();
       const owner = await feedbackOwner(store, false);
-      if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
-      if (owner) hidden = new Set(await store.listHidden(owner));
+      reactions = await loadReactions(store, owner);
       // the reader's order of everything (scores and thumbs), then the matches, best first
       const ranked = rankItems(items, items.length, await store.feedbackTotals());
       let found = search(ranked, query, Infinity);
@@ -84,7 +83,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                     </span>
                   ))}
                 </p>
-                <ItemCard item={item} given={given} hidden={hidden} />
+                <ItemCard item={item} given={reactions.given} hidden={reactions.hidden} />
               </div>
             </li>
           ))}

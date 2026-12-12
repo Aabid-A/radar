@@ -4,6 +4,7 @@ import { INDUSTRY_LABELS, RANK_CONFIG } from "@/config/industries";
 import { isIndustry, isWeek } from "@/rank/rank";
 import { openStoreFromEnv } from "@/store";
 import { feedbackOwner } from "@/app/feedback/owner";
+import { loadReactions } from "@/app/feedback/reactions";
 import type { RankedItem } from "@/store/types";
 import { DisplaySettings } from "@/app/components/DisplaySettings";
 import { Briefing } from "./briefing";
@@ -20,8 +21,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
   let items: RankedItem[] | undefined;
   let candidates: RankedItem[] = [];
   let weeks: string[];
-  const given = new Set<string>();
-  let hidden = new Set<string>();
+  let reactions: Awaited<ReturnType<typeof loadReactions>> = { given: new Set(), hidden: new Set() };
   try {
     await store.migrate();
     const briefing = await store.getBriefing(industry, week);
@@ -29,8 +29,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
     candidates = briefing?.candidates ?? [];
     weeks = await store.listBriefingWeeks(industry);
     const owner = await feedbackOwner(store, false);
-    if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
-    if (owner) hidden = new Set(await store.listHidden(owner));
+    reactions = await loadReactions(store, owner);
   } finally {
     await store.close();
   }
@@ -61,7 +60,7 @@ export default async function BriefingPage({ params }: { params: Promise<{ indus
           official={items}
           candidates={candidates}
           defaults={RANK_CONFIG.weights}
-          cards={Object.fromEntries([...items, ...candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} hidden={hidden} />]))}
+          cards={Object.fromEntries([...items, ...candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={reactions.given} hidden={reactions.hidden} />]))}
           settings={<DisplaySettings />}
         />
       ) : (

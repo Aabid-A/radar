@@ -9,6 +9,7 @@ import { hasTaste, personalBoost } from "@/rank/similar";
 import { countNew, isNew, newCutoff } from "@/rank/visits";
 import { openStoreFromEnv } from "@/store";
 import { feedbackOwner } from "@/app/feedback/owner";
+import { loadReactions } from "@/app/feedback/reactions";
 import type { RankedItem } from "@/store/types";
 import { DisplaySettings } from "@/app/components/DisplaySettings";
 import { ItemCard } from "@/app/components/ItemCard";
@@ -40,8 +41,7 @@ export default async function TopPage({
   const store = openStoreFromEnv();
   let top: { items: RankedItem[]; candidates: RankedItem[] };
   let weeks: string[];
-  const given = new Set<string>();
-  let hidden = new Set<string>();
+  let reactions: Awaited<ReturnType<typeof loadReactions>> = { given: new Set(), hidden: new Set() };
   let personal = false;
   // what's new since the last visit: papers judged after `cutoff` (none on a first visit)
   let cutoff: string | undefined;
@@ -55,8 +55,7 @@ export default async function TopPage({
     const items = await store.listItems({ categories, since: sinceDate(since), judgedAfter: onlyNew ? cutoff : undefined });
     // the count is over every date: the loaded items when they are all, else just the new ones
     if (cutoff !== undefined) newCount = countNew(since === "any" && !onlyNew ? items : await store.listItems({ categories, judgedAfter: cutoff }), cutoff);
-    if (owner) for (const f of await store.listFeedback(owner)) given.add(`${f.paperId}:${f.kind}`);
-    if (owner) hidden = new Set(await store.listHidden(owner));
+    reactions = await loadReactions(store, owner);
     // Ranked for this reader when they have rated papers (ADR 0006); everyone else sees the official order.
     const taste = owner ? await store.listTaste(owner) : { liked: [], disliked: [] };
     const rated = hasTaste(taste);
@@ -103,7 +102,7 @@ export default async function TopPage({
           official={top.items}
           candidates={top.candidates}
           defaults={RANK_CONFIG.weights}
-          cards={Object.fromEntries([...top.items, ...top.candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={given} hidden={hidden} isNew={isNew(i.judgedAt, cutoff)} />]))}
+          cards={Object.fromEntries([...top.items, ...top.candidates].map((i) => [i.paper.id, <ItemCard key={i.paper.id} item={i} given={reactions.given} hidden={reactions.hidden} isNew={isNew(i.judgedAt, cutoff)} />]))}
           settings={<DisplaySettings />}
           live
           personal={personal}

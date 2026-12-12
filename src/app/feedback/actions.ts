@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { FEEDBACK_KINDS, notForMe, saveItem, undoNotForMe, type FeedbackKind } from "@/rank/feedback";
+import * as ranking from "@/rank/feedback";
+import { FEEDBACK_KINDS, type FeedbackKind } from "@/rank/feedback";
 import { openStoreFromEnv } from "@/store";
 import { MAX_NOTE_LENGTH, SAVED_STATUSES, type SavedStatus } from "@/store/types";
 import { feedbackOwner } from "./owner";
@@ -25,7 +26,7 @@ export async function react(formData: FormData): Promise<void> {
   revalidatePath("/", "layout");
 }
 
-async function act(formData: FormData, run: typeof saveItem): Promise<void> {
+async function act(formData: FormData, run: typeof ranking.saveItem): Promise<void> {
   const paperId = String(formData.get("paper") ?? "");
   if (!paperId) return;
   const store = openStoreFromEnv();
@@ -41,15 +42,15 @@ async function act(formData: FormData, run: typeof saveItem): Promise<void> {
 
 /** Save: kept as saved (exploring) plus a thumbs-up. Pressing it again changes nothing. */
 export async function save(formData: FormData): Promise<void> {
-  await act(formData, saveItem);
+  await act(formData, ranking.saveItem);
 }
 /** Not for me: a thumbs-down, and the paper is hidden from the reader's lists. */
-export async function hide(formData: FormData): Promise<void> {
-  await act(formData, notForMe);
+export async function notForMe(formData: FormData): Promise<void> {
+  await act(formData, ranking.notForMe);
 }
 /** Undo Not for me: drops the thumbs-down and shows the paper again. */
-export async function undoHide(formData: FormData): Promise<void> {
-  await act(formData, undoNotForMe);
+export async function undoNotForMe(formData: FormData): Promise<void> {
+  await act(formData, ranking.undoNotForMe);
 }
 
 /** Keep a note and a status on a saved paper. Does nothing for a paper that isn't saved. */
