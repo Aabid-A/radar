@@ -503,8 +503,12 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       await db.run("DELETE FROM hidden_items WHERE owner = ? AND paper_id = ?", [ownerKey(owner), paperId]);
     },
 
-    async listHidden(owner) {
-      const rows = await db.query("SELECT paper_id FROM hidden_items WHERE owner = ? ORDER BY hidden_at, paper_id", [ownerKey(owner)]);
+    async listHidden(owner, since) {
+      const after = since === undefined ? "" : " AND hidden_at > ?";
+      const rows = await db.query(`SELECT paper_id FROM hidden_items WHERE owner = ?${after} ORDER BY hidden_at, paper_id`, [
+        ownerKey(owner),
+        ...(since === undefined ? [] : [since]),
+      ]);
       return rows.map((r) => String(r.paper_id));
     },
 

@@ -1834,3 +1834,17 @@ html:has(.panel[open]) {
 .site-footer-personal {
   max-width: var(--measure-reading);
 }
+
+/* a paper hidden during this visit keeps its slot until the next visit, with Undo */
+.row-hidden-title {
+  margin: 0;
+}
+
+.row-hidden-title a {
+  color: var(--muted);
+}
+
+.row-hidden {
+  align-items: center;
+  gap: var(--s3);
+}

@@ -2,8 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { INDUSTRIES, INDUSTRY_LABELS, type Industry } from "@/config/industries";
 import { isPersonal } from "@/config/mode";
-import { openStoreFromEnv } from "@/store";
-import { formatUpdated } from "@/app/today-view";
+import { formatUpdated, latestUpdate } from "@/app/updated";
 import { NavLink } from "./NavLink";
 
 /** The search box in the header; it submits to the search page. */
@@ -82,14 +81,8 @@ export function SiteHeader() {
 /** When the data last changed, from the latest judged item; read on every request, so never frozen at build time. */
 async function lastUpdated(): Promise<string | undefined> {
   await connection();
-  const store = openStoreFromEnv();
-  try {
-    await store.migrate();
-    const latest = await store.latestJudgedAt();
-    return latest && formatUpdated(latest, new Date());
-  } finally {
-    await store.close();
-  }
+  const latest = await latestUpdate();
+  return latest && formatUpdated(latest, new Date());
 }
 
 /** The data sources, and on a laptop Radar when the data last changed. */

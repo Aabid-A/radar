@@ -132,8 +132,8 @@ export type Store = {
   hideItem(owner: { anonId: string } | { readerId: string }, paperId: string): Promise<void>;
   /** Show a hidden paper again. */
   unhideItem(owner: { anonId: string } | { readerId: string }, paperId: string): Promise<void>;
-  /** Ids of the papers this owner hid. */
-  listHidden(owner: { anonId: string } | { readerId: string }): Promise<string[]>;
+  /** Ids of the papers this owner hid; with `since` (ISO), only those hidden after it. */
+  listHidden(owner: { anonId: string } | { readerId: string }, since?: string): Promise<string[]>;
   /** Move an anonymous browser's feedback to a reader. Returns how many rows moved. */
   claimAnonymousFeedback(anonId: string, readerId: string): Promise<number>;
   /** Add an address to the waitlist (already lower-cased). Returns false if it was already there. */

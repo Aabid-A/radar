@@ -214,4 +214,18 @@ describe("saved workspace", () => {
     await store.saveScores("b", judged);
     expect(await store.latestJudgedAt()).toBe("2026-12-02T06:31:00.000Z");
   });
+
+  it("lists the papers hidden after a time", async () => {
+    const { openSqlite } = await import("./sqlite");
+    let clock = new Date("2026-12-01T06:00:00.000Z");
+    const store = createStore(openSqlite(":memory:"), () => clock);
+    await store.migrate();
+    const owner = { anonId: "a1" };
+    await store.hideItem(owner, "early");
+    clock = new Date("2026-12-02T06:00:00.000Z");
+    await store.hideItem(owner, "late");
+    expect(await store.listHidden(owner)).toEqual(["early", "late"]);
+    expect(await store.listHidden(owner, "2026-12-01T12:00:00.000Z")).toEqual(["late"]);
+    expect(await store.listHidden({ anonId: "other" }, "2026-12-01T12:00:00.000Z")).toEqual([]);
+  });
 });

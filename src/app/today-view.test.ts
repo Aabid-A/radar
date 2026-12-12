@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RANK_CONFIG } from "@/config/industries";
 import { todayItems } from "@/rank/today";
 import type { Item } from "@/store/types";
-import { countLine, emptyLine, formatDay, formatUpdated, parseIndustry, rowFacts, todayFilters } from "./today-view";
+import { beforeHiding, countLine, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, todayList } from "./today-view";
 
 const now = new Date("2026-12-12T12:00:00Z");
 
@@ -74,19 +74,54 @@ describe("countLine and emptyLine", () => {
   });
 });
 
-describe("formatDay and formatUpdated", () => {
+describe("formatDay", () => {
   it("names the day", () => {
     expect(formatDay(now, "UTC")).toBe("Saturday 12 December");
   });
+});
 
-  it("says today, yesterday or the date, with the time", () => {
-    expect(formatUpdated("2026-12-12T06:31:00Z", now, "UTC")).toBe("Updated today at 06:31");
-    expect(formatUpdated("2026-12-11T22:05:00Z", now, "UTC")).toBe("Updated yesterday at 22:05");
-    expect(formatUpdated("2026-12-09T06:31:00Z", now, "UTC")).toBe("Updated 9 December at 06:31");
+describe("todayList", () => {
+  const items = [item("a", ["cs.CR"], 5), item("b", ["cs.CR"], 4), item("c", ["cs.CR"], 3)];
+  const ids = (r: ReturnType<typeof todayList>) => r.rows.map((x) => `${x.item.paper.id}${x.undo ? "(undo)" : ""}`);
+
+  it("keeps a paper hidden during this visit in its slot, with Undo", () => {
+    const r = todayList(items, now, { hidden: new Set(["b"]) }, new Set(["b"]));
+    expect(ids(r)).toEqual(["a", "b(undo)", "c"]);
+    expect(r.rows.map((x) => x.item.rank)).toEqual([1, 2, 3]);
+    expect(r.newCount).toBe(2);
   });
 
-  it("uses the reader's time zone for the day", () => {
-    // 23:30 UTC on the 11th is already the 12th in Berlin
-    expect(formatUpdated("2026-12-11T23:30:00Z", now, "Europe/Berlin")).toBe("Updated today at 00:30");
+  it("leaves out papers hidden before this visit", () => {
+    const r = todayList(items, now, { hidden: new Set(["a", "b"]) }, new Set(["b"]));
+    expect(ids(r)).toEqual(["b(undo)", "c"]);
+    expect(r.newCount).toBe(1);
+  });
+
+  it("shows the paper as before once Undo has removed it from hidden", () => {
+    expect(ids(todayList(items, now, { hidden: new Set() }, new Set()))).toEqual(["a", "b", "c"]);
+  });
+
+  it("stops at the size, hidden rows included", () => {
+    expect(ids(todayList(items, now, { hidden: new Set(["a"]) }, new Set(["a"]), 2))).toEqual(["a(undo)", "b"]);
+  });
+});
+
+describe("beforeHiding", () => {
+  it("takes this visit's Not for me presses out of the reader's taste and the thumbs totals", () => {
+    const paper = (id: string) => item(id, ["cs.CR"], 3).paper;
+    const taste = { liked: [paper("l")], disliked: [paper("b"), paper("old")] };
+    const r = beforeHiding(taste, new Map([["b", -1], ["old", -2], ["l", 1]]), new Set(["b"]));
+    expect(r.taste.disliked.map((p) => p.id)).toEqual(["old"]);
+    expect(r.taste.liked.map((p) => p.id)).toEqual(["l"]);
+    expect([...r.feedback]).toEqual([["b", 0], ["old", -2], ["l", 1]]);
+  });
+
+  it("keeps a hidden row in the slot it had before Not for me", () => {
+    const items = [item("a", ["cs.CR"], 5), item("b", ["cs.CR"], 4), item("c", ["cs.CR"], 4)];
+    const hiddenNow = new Set(["b"]);
+    // b was second; its thumbs-down alone would drop it below c
+    const { feedback } = beforeHiding({ liked: [], disliked: [] }, new Map([["b", -1]]), hiddenNow);
+    const r = todayList(items, now, { feedback, hidden: hiddenNow }, hiddenNow);
+    expect(r.rows.map((x) => x.item.paper.id)).toEqual(["a", "b", "c"]);
   });
 });

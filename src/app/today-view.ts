@@ -1,7 +1,9 @@
 import { INDUSTRIES, INDUSTRY_LABELS, RANK_CONFIG, type Industry } from "@/config/industries";
 import { isIndustry, overallDots, overallLabel, type Weights } from "@/rank/rank";
 import { industriesOf } from "@/rank/search";
-import type { RankedItem } from "@/store/types";
+import type { Taste } from "@/rank/similar";
+import { TODAY_SIZE, todayItems, type TodayReader } from "@/rank/today";
+import type { Item, RankedItem } from "@/store/types";
 
 /** The industry asked for in Today's `industry` parameter; anything else means all industries. */
 export const parseIndustry = (raw: unknown): Industry | undefined => (typeof raw === "string" && isIndustry(raw) ? raw : undefined);
@@ -19,6 +21,39 @@ export function todayFilters(active: Industry | undefined): TodayFilter[] {
     { label: "All", pressed: active === undefined },
     ...(Object.keys(INDUSTRIES) as Industry[]).map((i) => ({ label: INDUSTRY_LABELS[i], pressed: active === i, value: active === i ? undefined : i })),
   ];
+}
+
+export type TodayRow = { item: RankedItem; undo: boolean };
+
+/**
+ * Today's rows. A paper the reader marked Not for me during this visit (`hiddenNow`: hidden after the
+ * previous visit ended, see todayCutoff) keeps its slot and shows Undo, so a slip costs nothing; papers in
+ * `reader.hidden` hidden before that stay out. `newCount` counts the papers still shown.
+ */
+export function todayList(
+  items: readonly Item[],
+  now: Date,
+  reader: TodayReader,
+  hiddenNow: ReadonlySet<string>,
+  size: number = TODAY_SIZE,
+): { rows: TodayRow[]; newCount: number } {
+  const hidden = new Set([...(reader.hidden ?? [])].filter((id) => !hiddenNow.has(id)));
+  const { items: ranked } = todayItems(items, now, { ...reader, hidden }, RANK_CONFIG.weights, Infinity);
+  return {
+    rows: ranked.slice(0, Math.max(0, size)).map((item) => ({ item, undo: hiddenNow.has(item.paper.id) })),
+    newCount: ranked.filter((i) => !hiddenNow.has(i.paper.id)).length,
+  };
+}
+
+/**
+ * The reader's taste and the thumbs totals without the Not for me presses of this visit (`hiddenNow`), so a
+ * hidden row keeps the slot it had and nothing else moves until the next visit. Not for me is a thumbs-down,
+ * so each hidden paper gets that thumb back.
+ */
+export function beforeHiding(taste: Taste, feedback: ReadonlyMap<string, number>, hiddenNow: ReadonlySet<string>): { taste: Taste; feedback: Map<string, number> } {
+  const totals = new Map(feedback);
+  for (const id of hiddenNow) if (totals.has(id)) totals.set(id, totals.get(id)! + 1);
+  return { taste: { liked: taste.liked, disliked: taste.disliked.filter((p) => !hiddenNow.has(p.id)) }, feedback: totals };
 }
 
 /**
@@ -44,22 +79,6 @@ export function emptyLine(firstVisit: boolean, industry: Industry | undefined): 
   return firstVisit ? `Nothing${where} from the past 7 days` : `Nothing new${where} since your last visit`;
 }
 
-const dayKey = (d: Date, timeZone?: string) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).format(d);
-
 /** The date above Today's heading: "Saturday 12 December". */
 export const formatDay = (now: Date, timeZone?: string): string =>
   new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone }).format(now);
-
-/** When the data last changed, from the latest judged item: "Updated today at 06:31", "Updated yesterday at 06:31", "Updated 9 December at 06:31". */
-export function formatUpdated(judgedAt: string, now: Date, timeZone?: string): string {
-  const at = new Date(judgedAt);
-  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(at);
-  const day = dayKey(at, timeZone);
-  const when =
-    day === dayKey(now, timeZone)
-      ? "today"
-      : day === dayKey(new Date(now.getTime() - 24 * 60 * 60 * 1000), timeZone)
-        ? "yesterday"
-        : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone }).format(at);
-  return `Updated ${when} at ${time}`;
-}

@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { isPersonal } from "@/config/mode";
-import { todayCutoff, todayItems } from "@/rank/today";
+import { todayCutoff } from "@/rank/today";
 import { hasTaste, personalBoost } from "@/rank/similar";
 import { newCutoff } from "@/rank/visits";
 import { openStoreFromEnv } from "@/store";
-import type { RankedItem } from "@/store/types";
 import { feedbackOwner } from "@/app/feedback/owner";
 import { loadReactions } from "@/app/feedback/reactions";
 import { FrontPage } from "@/app/components/FrontPage";
 import { ItemRow } from "@/app/components/ItemCard";
 import { MarkTodayVisit } from "@/app/components/MarkTodayVisit";
-import { countLine, emptyLine, formatDay, formatUpdated, parseIndustry, rowFacts, todayFilters } from "./today-view";
+import { beforeHiding, countLine, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, todayList, type TodayRow } from "./today-view";
+import { formatUpdated, latestUpdate } from "./updated";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +24,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 async function Today({ industry }: { industry: ReturnType<typeof parseIndustry> }) {
   const now = new Date();
   const store = openStoreFromEnv();
-  let list: { items: RankedItem[]; newCount: number };
+  let list: { rows: TodayRow[]; newCount: number };
   let firstVisit: boolean;
   let given: Set<string>;
-  let latest: string | undefined;
   try {
     await store.migrate();
     const owner = await feedbackOwner(store, false);
@@ -36,15 +35,23 @@ async function Today({ industry }: { industry: ReturnType<typeof parseIndustry> 
     firstVisit = newCutoff(visit, now) === undefined;
     const reactions = await loadReactions(store, owner);
     given = reactions.given;
-    const candidates = await store.listItems({ judgedAfter: todayCutoff(visit, now) });
+    const cutoff = todayCutoff(visit, now);
+    const candidates = await store.listItems({ judgedAfter: cutoff });
+    // hidden since the previous visit ended: kept in place with Undo
+    const hiddenNow = new Set(owner ? await store.listHidden(owner, cutoff) : []);
     // Ranked for this reader when they have rated papers (ADR 0006).
-    const taste = owner ? await store.listTaste(owner) : { liked: [], disliked: [] };
+    // ...as before this visit's Not for me presses, so hidden rows keep their slots
+    const { taste, feedback } = beforeHiding(
+      owner ? await store.listTaste(owner) : { liked: [], disliked: [] },
+      await store.feedbackTotals(),
+      hiddenNow,
+    );
     const boost = hasTaste(taste) ? personalBoost(candidates.map((i) => i.paper), taste) : undefined;
-    list = todayItems(candidates, now, { visit, feedback: await store.feedbackTotals(), boost, hidden: reactions.hidden, industry });
-    latest = await store.latestJudgedAt();
+    list = todayList(candidates, now, { visit, feedback, boost, hidden: reactions.hidden, industry }, hiddenNow);
   } finally {
     await store.close();
   }
+  const latest = await latestUpdate();
 
   return (
     <main className="today">
@@ -52,7 +59,7 @@ async function Today({ industry }: { industry: ReturnType<typeof parseIndustry> 
       <header className="today-head">
         <p className="label">{formatDay(now)}</p>
         <h1>Today</h1>
-        {list.items.length > 0 && <p className="today-count">{countLine(list.newCount, firstVisit)}</p>}
+        {list.newCount > 0 && <p className="today-count">{countLine(list.newCount, firstVisit)}</p>}
         {latest && <p className="meta">{formatUpdated(latest, now)}</p>}
       </header>
 
@@ -66,12 +73,12 @@ async function Today({ industry }: { industry: ReturnType<typeof parseIndustry> 
         </div>
       </form>
 
-      {list.items.length > 0 ? (
+      {list.rows.length > 0 ? (
         <>
           <ol className="today-list">
-            {list.items.map((item) => (
+            {list.rows.map(({ item, undo }) => (
               <li key={item.paper.id}>
-                <ItemRow item={item} saved={given.has(`${item.paper.id}:save`)} {...rowFacts(item)} />
+                <ItemRow item={item} saved={given.has(`${item.paper.id}:save`)} hidden={undo} {...rowFacts(item)} />
               </li>
             ))}
           </ol>
