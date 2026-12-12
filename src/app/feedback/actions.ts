@@ -25,9 +25,7 @@ export async function react(formData: FormData): Promise<void> {
   revalidatePath("/", "layout");
 }
 
-const ACTIONS = { save: saveItem, hide: notForMe, undo: undoNotForMe } as const;
-
-async function act(formData: FormData, run: (typeof ACTIONS)[keyof typeof ACTIONS]): Promise<void> {
+async function act(formData: FormData, run: typeof saveItem): Promise<void> {
   const paperId = String(formData.get("paper") ?? "");
   if (!paperId) return;
   const store = openStoreFromEnv();
@@ -42,11 +40,17 @@ async function act(formData: FormData, run: (typeof ACTIONS)[keyof typeof ACTION
 }
 
 /** Save: kept as saved (exploring) plus a thumbs-up. Pressing it again changes nothing. */
-export const save = (formData: FormData) => act(formData, ACTIONS.save);
+export async function save(formData: FormData): Promise<void> {
+  await act(formData, saveItem);
+}
 /** Not for me: a thumbs-down, and the paper is hidden from the reader's lists. */
-export const hide = (formData: FormData) => act(formData, ACTIONS.hide);
+export async function hide(formData: FormData): Promise<void> {
+  await act(formData, notForMe);
+}
 /** Undo Not for me: drops the thumbs-down and shows the paper again. */
-export const undoHide = (formData: FormData) => act(formData, ACTIONS.undo);
+export async function undoHide(formData: FormData): Promise<void> {
+  await act(formData, undoNotForMe);
+}
 
 /** Keep a note and a status on a saved paper. Does nothing for a paper that isn't saved. */
 export async function updateSaved(formData: FormData): Promise<void> {
