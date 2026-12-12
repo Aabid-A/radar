@@ -7,6 +7,7 @@
     "node": ">=22.3 <23"
   },
   "scripts": {
+    "prepare": "test -e .git && (git config core.hooksPath || git config core.hooksPath .githooks) || true",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
