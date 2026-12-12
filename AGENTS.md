@@ -184,8 +184,8 @@ and ask before it removes comments or tests.
 - Cloud sessions: use `gh api` (REST) for PRs and issues.
 - Use `human-verified` only for: rating the eval set, approving the look of a
   new page, and anything needing accounts or credentials.
-- Style mode: A quiet light (calm, editorial, readable like a good newsletter)
-- Main references: <!-- chosen with the first briefing page; see design-references/INDEX.md -->
+- Style mode: B cinematic dark (near-black ground, one amber accent; see docs/adr/0007-ui-rework.md)
+- Main references: the design canvas, https://claude.ai/artifact/TogFrwxyMAA1b8JLdqUysG (Today, Explore, Paper page, Saved)
 
 ## Checks in this repo
 
