@@ -4,7 +4,7 @@ import type { Paper } from "@/sources/arxiv/types";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import { SAVED_STATUSES, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type Store, type Visit } from "./types";
+import { SAVED_STATUSES, TODAY_VISIT_KEY, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type Store, type Visit } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -287,6 +287,19 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     async listVisits(owner) {
       const rows = await db.query("SELECT industry, seen_before, last_seen FROM visits WHERE owner = ?", [ownerKey(owner)]);
       return new Map(rows.map((r) => [String(r.industry), toVisit(r)]));
+    },
+
+    async getTodayVisit(owner) {
+      const [row] = await db.query("SELECT seen_before, last_seen FROM visits WHERE owner = ? AND industry = ?", [ownerKey(owner), TODAY_VISIT_KEY]);
+      return row ? toVisit(row) : undefined;
+    },
+
+    async saveTodayVisit(owner, visit) {
+      await db.run(
+        `INSERT INTO visits (owner, industry, seen_before, last_seen) VALUES (?, ?, ?, ?)
+         ON CONFLICT (owner, industry) DO UPDATE SET seen_before = excluded.seen_before, last_seen = excluded.last_seen`,
+        [ownerKey(owner), TODAY_VISIT_KEY, visit.seenBefore, visit.lastSeen],
+      );
     },
 
     async saveVisit(owner, industry, visit) {

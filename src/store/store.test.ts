@@ -172,4 +172,19 @@ describe("saved workspace", () => {
     expect(Object.fromEntries((await store.listSaved(reader)).map((s) => [s.paper.id, s.note]))).toEqual({ a: "anon a", b: "reader b" });
     expect(await store.listSaved(anon)).toEqual([]);
   });
+
+  it("keeps the Today visit per owner, apart from industry visits", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    const anon = { anonId: "a1" };
+    const reader = { readerId: "a1" };
+    expect(await store.getTodayVisit(anon)).toBeUndefined();
+    await store.saveTodayVisit(anon, { seenBefore: null, lastSeen: "2026-12-01T09:00:00.000Z" });
+    await store.saveTodayVisit(anon, { seenBefore: "2026-12-01T09:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" });
+    await store.saveVisit(anon, "security", { seenBefore: null, lastSeen: "2026-12-05T09:00:00.000Z" });
+    expect(await store.getTodayVisit(anon)).toEqual({ seenBefore: "2026-12-01T09:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" });
+    expect(await store.getTodayVisit(reader)).toBeUndefined();
+    expect((await store.listVisits(anon)).get("security")?.lastSeen).toBe("2026-12-05T09:00:00.000Z");
+  });
 });
