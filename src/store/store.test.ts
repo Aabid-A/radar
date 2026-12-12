@@ -199,4 +199,50 @@ describe("saved workspace", () => {
     // industry visits and Today's don't mix
     expect([...(await store.listVisits(anon)).keys()]).toEqual(["security"]);
   });
+
+  it("gives the time of the latest judging, none before the first", async () => {
+    const { openSqlite } = await import("./sqlite");
+    let clock = new Date("2026-12-01T06:00:00.000Z");
+    const store = createStore(openSqlite(":memory:"), () => clock);
+    await store.migrate();
+    expect(await store.latestJudgedAt()).toBeUndefined();
+    const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+    await store.savePapers([p("a"), p("b")]);
+    const judged = { opportunity: 3, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" };
+    await store.saveScores("a", judged);
+    clock = new Date("2026-12-02T06:31:00.000Z");
+    await store.saveScores("b", judged);
+    expect(await store.latestJudgedAt()).toBe("2026-12-02T06:31:00.000Z");
+  });
+
+  it("lists the papers hidden after a time", async () => {
+    const { openSqlite } = await import("./sqlite");
+    let clock = new Date("2026-12-01T06:00:00.000Z");
+    const store = createStore(openSqlite(":memory:"), () => clock);
+    await store.migrate();
+    const owner = { anonId: "a1" };
+    await store.hideItem(owner, "early");
+    clock = new Date("2026-12-02T06:00:00.000Z");
+    await store.hideItem(owner, "late");
+    expect(await store.listHidden(owner)).toEqual(["early", "late"]);
+    expect(await store.listHidden(owner, "2026-12-01T12:00:00.000Z")).toEqual(["late"]);
+    expect(await store.listHidden({ anonId: "other" }, "2026-12-01T12:00:00.000Z")).toEqual([]);
+  });
+
+  it("keeps the time of a thumbs-down given again, and lists the ones given after a time", async () => {
+    const { openSqlite } = await import("./sqlite");
+    let clock = new Date("2026-12-01T06:00:00.000Z");
+    const store = createStore(openSqlite(":memory:"), () => clock);
+    await store.migrate();
+    const owner = { anonId: "a1" };
+    await store.saveFeedback(owner, "old", "thumbs_down");
+    await store.saveFeedback(owner, "flip", "thumbs_down");
+    clock = new Date("2026-12-02T06:00:00.000Z");
+    await store.saveFeedback(owner, "old", "thumbs_down");
+    await store.saveFeedback(owner, "flip", "thumbs_up");
+    await store.saveFeedback(owner, "flip", "thumbs_down");
+    await store.saveFeedback(owner, "new", "thumbs_down");
+    expect(await store.thumbsDownSince(owner, "2026-12-01T12:00:00.000Z")).toEqual(["flip", "new"]);
+    expect((await store.listFeedback(owner)).filter((f) => f.paperId === "old")).toEqual([{ paperId: "old", kind: "thumbs_down" }]);
+  });
 });

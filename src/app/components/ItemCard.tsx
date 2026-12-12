@@ -1,10 +1,11 @@
+import Link from "next/link";
 import { react } from "@/app/feedback/actions";
 import { authorLine, formatPublished } from "@/app/briefing/format";
 import type { RankedItem } from "@/store/types";
 import { paperPath } from "@/app/paper/path";
 import { Reasons } from "./Reasons";
 import { HiddenNotice, NotForMeForm, SaveForm } from "./PaperActions";
-import { AXES, ScoreDots } from "./Scores";
+import { AXES, OverallDots, ScoreDots } from "./Scores";
 
 const REACTIONS = [
   ["thumbs_up", "Useful"],
@@ -90,6 +91,56 @@ export function ItemCard({ item, given, hidden, isNew = false }: { item: RankedI
         </Reasons>
         <Reactions paperId={paper.id} given={given} />
       </div>
+    </article>
+  );
+}
+
+/**
+ * The light row Today uses: rank, industry, the overall score as five dots, the title, the judge's one-line
+ * reason, and Save and Not for me. `industry`, `dots` and `dotsLabel` come from rowFacts (app/today-view.ts).
+ * A paper hidden during this visit (`hidden`) keeps its slot: rank, title and Undo.
+ */
+export function ItemRow({
+  item,
+  saved,
+  hidden = false,
+  industry,
+  dots,
+  dotsLabel,
+}: {
+  item: RankedItem;
+  saved: boolean;
+  hidden?: boolean;
+  industry: string;
+  dots: number;
+  dotsLabel: string;
+}) {
+  const { paper, judged } = item;
+  const title = <Link href={paperPath(paper.id)}>{paper.title}</Link>;
+  return (
+    <article className="row" data-hidden={hidden || undefined}>
+      <span className="row-rank" aria-hidden="true">
+        {item.rank}
+      </span>
+      {hidden ? (
+        <div className="row-body">
+          <p className="row-hidden-title">{title}</p>
+          <HiddenNotice paperId={paper.id} className="row-actions row-hidden" />
+        </div>
+      ) : (
+        <div className="row-body">
+          <p className="row-meta">
+            {industry && <span className="label">{industry}</span>}
+            <OverallDots dots={dots} label={dotsLabel} />
+          </p>
+          <h2 className="row-title">{title}</h2>
+          <p className="row-reason">{judged.opportunityReason}</p>
+          <div className="row-actions">
+            <SaveForm paperId={paper.id} saved={saved} className="pill-save" />
+            <NotForMeForm paperId={paper.id} className="pill-quiet" />
+          </div>
+        </div>
+      )}
     </article>
   );
 }

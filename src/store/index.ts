@@ -255,6 +255,11 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return items;
     },
 
+    async latestJudgedAt() {
+      const [r] = await db.query("SELECT MAX(judged_at) AS at FROM paper_scores");
+      return r?.at == null ? undefined : String(r.at);
+    },
+
     async publishBriefing(industry, week, items: RankedItem[], candidates: RankedItem[] = []) {
       const added = await db.run(
         "INSERT INTO briefings (industry, week, items, candidates, published_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (industry, week) DO NOTHING",
@@ -407,8 +412,9 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
 
     async saveFeedback(owner, paperId, kind) {
       const [col, id] = ownerColumn(owner);
-      // A reader holds one thumb per paper: a new thumb replaces the other one. Saving twice keeps one row.
-      const clear = kind === "thumbs_up" ? ["thumbs_up", "thumbs_down"] : kind === "thumbs_down" ? ["thumbs_up", "thumbs_down"] : [kind];
+      // A reader holds one thumb per paper: a new thumb replaces the other one. The same thumb again keeps its
+      // row and its time (Today tells a fresh thumbs-down from an old one). Saving twice keeps one row.
+      const clear = kind === "thumbs_up" ? ["thumbs_down"] : kind === "thumbs_down" ? ["thumbs_up"] : [kind];
       await db.run(`DELETE FROM feedback WHERE ${col} = ? AND paper_id = ? AND kind IN (${clear.map(() => "?").join(", ")})`, [id, paperId, ...clear]);
       await db.run(`INSERT INTO feedback (paper_id, kind, ${col}, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`, [paperId, kind, id, now().toISOString()]);
     },
@@ -490,6 +496,12 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       return rows.map((r) => ({ paperId: String(r.paper_id), kind: String(r.kind) }));
     },
 
+    async thumbsDownSince(owner, since) {
+      const [col, id] = ownerColumn(owner);
+      const rows = await db.query(`SELECT paper_id FROM feedback WHERE ${col} = ? AND kind = 'thumbs_down' AND created_at > ? ORDER BY paper_id`, [id, since]);
+      return rows.map((r) => String(r.paper_id));
+    },
+
     async hideItem(owner, paperId) {
       await db.run("INSERT INTO hidden_items (owner, paper_id, hidden_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING", [ownerKey(owner), paperId, now().toISOString()]);
     },
@@ -498,8 +510,12 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       await db.run("DELETE FROM hidden_items WHERE owner = ? AND paper_id = ?", [ownerKey(owner), paperId]);
     },
 
-    async listHidden(owner) {
-      const rows = await db.query("SELECT paper_id FROM hidden_items WHERE owner = ? ORDER BY hidden_at, paper_id", [ownerKey(owner)]);
+    async listHidden(owner, since) {
+      const after = since === undefined ? "" : " AND hidden_at > ?";
+      const rows = await db.query(`SELECT paper_id FROM hidden_items WHERE owner = ?${after} ORDER BY hidden_at, paper_id`, [
+        ownerKey(owner),
+        ...(since === undefined ? [] : [since]),
+      ]);
       return rows.map((r) => String(r.paper_id));
     },
 

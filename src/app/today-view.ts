@@ -1,0 +1,101 @@
+import { INDUSTRIES, INDUSTRY_LABELS, RANK_CONFIG, type Industry } from "@/config/industries";
+import { isIndustry, overallDots, overallLabel, type Weights } from "@/rank/rank";
+import { industriesOf } from "@/rank/search";
+import type { Taste } from "@/rank/similar";
+import { TODAY_SIZE, todayItems, type TodayReader } from "@/rank/today";
+import type { Item, RankedItem } from "@/store/types";
+
+/** The industry asked for in Today's `industry` parameter; anything else means all industries. */
+export const parseIndustry = (raw: unknown): Industry | undefined => (typeof raw === "string" && isIndustry(raw) ? raw : undefined);
+
+export type TodayFilter = {
+  label: string;
+  pressed: boolean;
+  /** The `industry` value the button sends; none for All, and none for the pressed industry, so pressing it again goes back to All. */
+  value?: Industry;
+};
+
+/** Today's filter buttons: All, then one per industry. */
+export function todayFilters(active: Industry | undefined): TodayFilter[] {
+  return [
+    { label: "All", pressed: active === undefined },
+    ...(Object.keys(INDUSTRIES) as Industry[]).map((i) => ({ label: INDUSTRY_LABELS[i], pressed: active === i, value: active === i ? undefined : i })),
+  ];
+}
+
+export type TodayRow = { item: RankedItem; undo: boolean };
+
+/**
+ * Today's rows. A paper the reader marked Not for me during this visit (`hiddenNow`: hidden after the
+ * previous visit ended, see todayCutoff) keeps its slot and shows Undo, so a slip costs nothing; papers in
+ * `reader.hidden` hidden before that stay out. `newCount` counts the papers still shown.
+ */
+export function todayList(
+  items: readonly Item[],
+  now: Date,
+  reader: TodayReader,
+  hiddenNow: ReadonlySet<string>,
+  size: number = TODAY_SIZE,
+): { rows: TodayRow[]; newCount: number } {
+  const hidden = new Set([...(reader.hidden ?? [])].filter((id) => !hiddenNow.has(id)));
+  const { items: ranked } = todayItems(items, now, { ...reader, hidden }, RANK_CONFIG.weights, Infinity);
+  return {
+    rows: ranked.slice(0, Math.max(0, size)).map((item) => ({ item, undo: hiddenNow.has(item.paper.id) })),
+    newCount: ranked.filter((i) => !hiddenNow.has(i.paper.id)).length,
+  };
+}
+
+/**
+ * The papers hidden during this visit: hidden after the cutoff and new since it, so on Today right now. A
+ * paper the previous visit showed is never new again, so on the next visit it is just hidden.
+ */
+export function hiddenThisVisit(hiddenSinceCutoff: Iterable<string>, candidates: readonly Item[]): Set<string> {
+  const ids = new Set(candidates.map((i) => i.paper.id));
+  return new Set([...hiddenSinceCutoff].filter((id) => ids.has(id)));
+}
+
+/**
+ * The reader's taste and the thumbs totals without what this visit's Not for me presses added, so a hidden
+ * row keeps the slot it had and nothing else moves until the next visit. Only a thumbs-down given after the
+ * cutoff (`freshDown`) came from the press; an older one stays. It counts in the totals only for a signed-in
+ * reader (`inTotals`), as feedbackTotals leaves anonymous browsers out.
+ */
+export function beforeHiding(
+  taste: Taste,
+  feedback: ReadonlyMap<string, number>,
+  hiddenNow: ReadonlySet<string>,
+  freshDown: ReadonlySet<string>,
+  inTotals: boolean,
+): { taste: Taste; feedback: Map<string, number> } {
+  const added = new Set([...hiddenNow].filter((id) => freshDown.has(id)));
+  const totals = new Map(feedback);
+  if (inTotals) for (const id of added) if (totals.has(id)) totals.set(id, totals.get(id)! + 1);
+  return { taste: { liked: taste.liked, disliked: taste.disliked.filter((p) => !added.has(p.id)) }, feedback: totals };
+}
+
+/**
+ * What a Today row shows beside the title: the paper's industries, and its overall score as dots. The dots
+ * come from the same combined score the list is ordered by (personal boost and thumbs included), so they
+ * never disagree with the order.
+ */
+export function rowFacts(item: RankedItem, weights: Weights = RANK_CONFIG.weights): { industry: string; dots: number; dotsLabel: string } {
+  const dots = overallDots(item.combined, weights);
+  return { industry: industriesOf(item.paper.categories).map((i) => INDUSTRY_LABELS[i]).join(" · "), dots, dotsLabel: `Overall score ${overallLabel(dots)}` };
+}
+
+const noun = (n: number) => (n === 1 ? "paper" : "papers");
+
+/** The line under the heading. `firstVisit`: there is no previous visit, so Today shows the past 7 days. */
+export function countLine(newCount: number, firstVisit: boolean): string {
+  return firstVisit ? `${newCount} ${noun(newCount)} from the past 7 days, best first` : `${newCount} new ${noun(newCount)} since your last visit, best first`;
+}
+
+/** What Today says when its list is empty. */
+export function emptyLine(firstVisit: boolean, industry: Industry | undefined): string {
+  const where = industry ? ` in ${INDUSTRY_LABELS[industry]}` : "";
+  return firstVisit ? `Nothing${where} from the past 7 days` : `Nothing new${where} since your last visit`;
+}
+
+/** The date above Today's heading: "Saturday 12 December". */
+export const formatDay = (now: Date, timeZone?: string): string =>
+  new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone }).format(now);

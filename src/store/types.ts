@@ -88,6 +88,8 @@ export type Store = {
   listPapersToJudge(limit: number, categories?: readonly string[]): Promise<Paper[]>;
   /** Judged papers, newest first; optionally only those in `categories`, published on or after `since` (ISO date), or the one paper `paperId`. */
   listItems(filter?: { categories?: readonly string[]; since?: string; judgedAfter?: string; paperId?: string }): Promise<Item[]>;
+  /** When the most recently judged paper was judged (ISO), or undefined before the first is judged. */
+  latestJudgedAt(): Promise<string | undefined>;
   /** Store a briefing unless one exists for that industry and week. Returns false if it already existed. */
   publishBriefing(industry: string, week: string, items: RankedItem[], candidates?: RankedItem[]): Promise<boolean>;
   getBriefing(industry: string, week: string): Promise<Briefing | undefined>;
@@ -124,14 +126,16 @@ export type Store = {
   feedbackTotals(): Promise<Map<string, number>>;
   /** Everything an owner has given. */
   listFeedback(owner: { anonId: string } | { readerId: string }): Promise<{ paperId: string; kind: string }[]>;
+  /** Ids of the papers this owner gave a thumbs-down after `since` (ISO). */
+  thumbsDownSince(owner: { anonId: string } | { readerId: string }, since: string): Promise<string[]>;
   /** The papers an owner liked (thumbs up or saved) and disliked (thumbs down; it beats a save), each once, for personal ranking (ADR 0006). */
   listTaste(owner: { anonId: string } | { readerId: string }): Promise<{ liked: Paper[]; disliked: Paper[] }>;
   /** Hide a paper from this owner's lists ("Not for me"). Repeating it changes nothing. */
   hideItem(owner: { anonId: string } | { readerId: string }, paperId: string): Promise<void>;
   /** Show a hidden paper again. */
   unhideItem(owner: { anonId: string } | { readerId: string }, paperId: string): Promise<void>;
-  /** Ids of the papers this owner hid. */
-  listHidden(owner: { anonId: string } | { readerId: string }): Promise<string[]>;
+  /** Ids of the papers this owner hid; with `since` (ISO), only those hidden after it. */
+  listHidden(owner: { anonId: string } | { readerId: string }, since?: string): Promise<string[]>;
   /** Move an anonymous browser's feedback to a reader. Returns how many rows moved. */
   claimAnonymousFeedback(anonId: string, readerId: string): Promise<number>;
   /** Add an address to the waitlist (already lower-cased). Returns false if it was already there. */
