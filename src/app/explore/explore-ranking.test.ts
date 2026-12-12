@@ -5,7 +5,7 @@ import { rowFacts } from "@/app/today-view";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Store } from "@/store/types";
-import { exploreRanking, loadExploreReader, loadExploreScore } from "./explore-ranking";
+import { exploreRanking, loadListReader, loadExploreScore } from "./explore-ranking";
 import { MAX_ROWS, PAGE_SIZE, weightsOf } from "./explore-view";
 import { parseMix } from "@/rank/mix";
 
@@ -38,7 +38,7 @@ async function open(): Promise<Store> {
 /** The rows Explore shows with no filters (all industries, all time) and `limit` rows, with their scores. */
 async function exploreRows(store: Store, limit: number) {
   const mix = parseMix(await store.getMix(PERSONAL_OWNER));
-  const reader = await loadExploreReader(store, PERSONAL_OWNER, await loadReactions(store, PERSONAL_OWNER), mix, now);
+  const reader = await loadListReader(store, PERSONAL_OWNER, await loadReactions(store, PERSONAL_OWNER), mix, now);
   return exploreRanking(await store.listItems(), reader, limit)
     .rows.slice(0, limit)
     .map((r) => ({ id: r.item.paper.id, undo: r.undo, score: rowFacts(r.item, weightsOf(mix)).score }));
@@ -91,11 +91,10 @@ describe("the paper page's score and Explore's", () => {
     expect(await paperScore(store, "nope")).toBeUndefined();
   });
 
-  it("reads only: the stored mix and the Today visit stay as they were", async () => {
+  it("reads only: the stored mix stays as it was", async () => {
     const store = await open();
     await store.saveMix(PERSONAL_OWNER, "92,10");
     await paperScore(store, id(4));
     expect(await store.getMix(PERSONAL_OWNER)).toBe("92,10");
-    expect(await store.getTodayVisit(PERSONAL_OWNER)).toBeUndefined();
   });
 });

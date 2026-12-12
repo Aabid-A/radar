@@ -42,7 +42,7 @@ export function parseLimit(raw: unknown): number {
   return Math.min(MAX_ROWS, Math.max(PAGE_SIZE, Math.ceil(n / PAGE_SIZE) * PAGE_SIZE));
 }
 
-/** How long a paper marked Not for me keeps its slot in Explore, with Undo. */
+/** How long a paper marked Not for me keeps its slot in Explore and on Today, with Undo. */
 export const UNDO_MINUTES = 10;
 
 /** The time after which a hide still shows Undo in place (ISO). */

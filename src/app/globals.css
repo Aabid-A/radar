@@ -2107,7 +2107,7 @@ body:has(.paper-charted) .site-footer-personal {
   margin: 0 0 var(--s2);
 }
 
-/* a paper hidden during this visit keeps its slot until the next visit, with Undo */
+/* a paper marked Not for me just now keeps its slot, with Undo */
 .row-hidden-title {
   margin: 0;
 }

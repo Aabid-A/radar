@@ -2,8 +2,10 @@ import { INDUSTRIES, INDUSTRY_LABELS, RANK_CONFIG, type Industry } from "@/confi
 import { isIndustry, overallScore, type Weights } from "@/rank/rank";
 import { industriesOf } from "@/rank/search";
 import type { Taste } from "@/rank/similar";
-import { FIRST_VISIT_DAYS, TODAY_SIZE, todayItems, type TodayReader } from "@/rank/today";
+import { TODAY_SIZE, todayItems } from "@/rank/today";
+import type { ReaderRanking } from "@/rank/top";
 import type { Item, RankedItem } from "@/store/types";
+import { dayWord } from "./updated";
 
 /** The industry asked for in Today's `industry` parameter; anything else means all industries. */
 export const parseIndustry = (raw: unknown): Industry | undefined => (typeof raw === "string" && isIndustry(raw) ? raw : undefined);
@@ -26,20 +28,28 @@ export function todayFilters(active: Industry | undefined): TodayFilter[] {
 export type TodayRow = { item: RankedItem; undo: boolean };
 
 /**
- * Today's rows. A paper the reader marked Not for me during this visit (`hiddenNow`: hidden after the
- * previous visit ended, see todayCutoff) keeps its slot and shows Undo, so a slip costs nothing; papers in
- * `reader.hidden` hidden before that stay out. `newCount` counts every paper judged since the cutoff that
- * isn't hidden, and `shown` how many of those have a row.
+ * Today's rows and the numbers above them. `day` is the day the list is from, in the status line's words, or
+ * none before any paper is judged. `total` counts every paper judged that day that isn't hidden, `shown` how
+ * many of those have a row, and `hidden` how many the reader hid, with or without Undo.
  */
-export function todayList(
-  items: readonly Item[],
-  now: Date,
-  reader: TodayReader,
-  hiddenNow: ReadonlySet<string>,
-  size: number = TODAY_SIZE,
-): { rows: TodayRow[]; newCount: number; shown: number } {
-  const { rows, total } = keepSlots((hidden) => todayItems(items, now, { ...reader, hidden }, RANK_CONFIG.weights, Infinity).items, reader.hidden, hiddenNow, size);
-  return { rows, newCount: total, shown: rows.filter((r) => !r.undo).length };
+export type TodayList = { rows: TodayRow[]; total: number; shown: number; hidden: number; day?: string };
+
+/**
+ * Today's list from `items`: the papers judged on the latest day (see todayItems). A paper the reader marked
+ * Not for me just now (`hiddenNow`) keeps its slot and shows Undo, so a slip costs nothing; the others in
+ * `reader.hidden` stay out.
+ */
+export function todayList(items: readonly Item[], now: Date, reader: ReaderRanking, hiddenNow: ReadonlySet<string>, size: number = TODAY_SIZE): TodayList {
+  const ranked = (hidden: ReadonlySet<string>) => todayItems(items, { ...reader, hidden }, RANK_CONFIG.weights, Infinity);
+  const all = ranked(new Set());
+  const { rows, total } = keepSlots((hidden) => ranked(hidden).items, reader.hidden, hiddenNow, size);
+  return {
+    rows,
+    total,
+    shown: rows.filter((r) => !r.undo).length,
+    hidden: all.total - total,
+    day: all.judgedAt === undefined ? undefined : dayWord(new Date(all.judgedAt), now),
+  };
 }
 
 /**
@@ -61,18 +71,9 @@ export function keepSlots(
 }
 
 /**
- * The papers hidden during this visit: hidden after the cutoff and new since it, so on Today right now. A
- * paper the previous visit showed is never new again, so on the next visit it is just hidden.
- */
-export function hiddenThisVisit(hiddenSinceCutoff: Iterable<string>, candidates: readonly Item[]): Set<string> {
-  const ids = new Set(candidates.map((i) => i.paper.id));
-  return new Set([...hiddenSinceCutoff].filter((id) => ids.has(id)));
-}
-
-/**
- * The reader's taste and the thumbs totals without what this visit's Not for me presses added, so a hidden
- * row keeps the slot it had and nothing else moves until the next visit. Only a thumbs-down given after the
- * cutoff (`freshDown`) came from the press; an older one stays. It counts in the totals only for a signed-in
+ * The reader's taste and the thumbs totals without what the latest Not for me presses added, so a hidden row
+ * keeps the slot it had and nothing else moves while Undo shows. Only a thumbs-down given in that time
+ * (`freshDown`) came from the press; an older one stays. It counts in the totals only for a signed-in
  * reader (`inTotals`), as feedbackTotals leaves anonymous browsers out.
  */
 export function beforeHiding(
@@ -99,22 +100,20 @@ export function rowFacts(item: RankedItem, weights: Weights = RANK_CONFIG.weight
 
 const noun = (n: number) => (n === 1 ? "paper" : "papers");
 
-/** The time Today covers. `firstVisit`: there is no previous visit, so Today goes back 7 days. */
-const period = (firstVisit: boolean) => (firstVisit ? `in the past ${FIRST_VISIT_DAYS} days` : "since your last visit");
-
 /**
  * The line under the heading. It counts papers by when they were judged, not published. When some of them
  * have no row it says how many show; hidden papers are in neither number.
  */
-export function countLine({ newCount, shown }: { newCount: number; shown: number }, firstVisit: boolean): string {
-  const judged = `${newCount} ${noun(newCount)} judged ${period(firstVisit)}`;
-  return newCount > shown && shown > 0 ? `Top ${shown} of ${judged}` : `${judged}, best first`;
+export function countLine({ total, shown }: { total: number; shown: number }, day: string): string {
+  const judged = `${total} ${noun(total)} judged ${day}`;
+  return total > shown && shown > 0 ? `Top ${shown} of ${judged}` : `${judged}, best first`;
 }
 
-/** What Today says when its list is empty. */
-export function emptyLine(firstVisit: boolean, industry: Industry | undefined): string {
+/** What Today says when its list is empty: nothing was judged that day (or ever), or the reader hid all of it. */
+export function emptyLine({ day, hidden }: { day?: string; hidden: number }, industry: Industry | undefined): string {
   const where = industry ? ` in ${INDUSTRY_LABELS[industry]}` : "";
-  return `Nothing judged${where} ${period(firstVisit)}`;
+  if (day === undefined) return `Nothing${where} judged yet`;
+  return hidden > 0 ? `You marked every paper${where} judged ${day} Not for me` : `Nothing${where} judged ${day}`;
 }
 
 /** The date above Today's heading: "Saturday 12 December". */

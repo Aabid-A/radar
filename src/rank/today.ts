@@ -1,42 +1,41 @@
 import { RANK_CONFIG } from "@/config/industries";
-import type { Item, RankedItem, Visit } from "@/store/types";
+import type { Item, RankedItem } from "@/store/types";
 import type { Weights } from "./rank";
 import { readerRanked, type ReaderRanking } from "./top";
-import { newCutoff } from "./visits";
 
 /** The most items Today shows. */
 export const TODAY_SIZE = 10;
-/** How far back a first Today visit looks. */
-export const FIRST_VISIT_DAYS = 7;
-
-/** The time after which items count for Today: the end of the previous visit, else 7 days back. */
-export function todayCutoff(visit: Visit | undefined, now: Date): string {
-  return newCutoff(visit, now) ?? new Date(now.getTime() - FIRST_VISIT_DAYS * 24 * 60 * 60 * 1000).toISOString();
-}
-
-export type TodayReader = ReaderRanking & {
-  /** The reader's previous Today visit record, before the current page view. */
-  visit?: Visit;
-};
 
 /**
- * Today's items: judged after the end of the previous Today visit (the past 7 days on a first visit), from
- * every industry or just `industry`, without hidden items, best first by the reader's mix, thumbs and
- * personal ranking, at most `size`. `newCount` is how many items qualified before the cut to `size`, so
- * the page can say "Nothing judged since your last visit" at 0.
+ * Items judged after this time (ISO) were judged on the day of `judgedAt` or later: the last millisecond
+ * before that day's midnight, so an item judged at midnight itself counts. Days are the laptop's own, as
+ * the status line and the autopilot use.
+ */
+export function dayCutoff(judgedAt: string): string {
+  const at = new Date(judgedAt);
+  return new Date(new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime() - 1).toISOString();
+}
+
+/**
+ * Today's items: those judged on the latest day any of `items` was judged, in the reader's order, best first,
+ * at most `size`. `items` holds every industry: the day is worked out before `reader.industry` narrows the
+ * list, so an industry can be empty on a day another isn't. `total` is how many items qualified before the
+ * cut to `size`, and `judgedAt` when the latest of `items` was judged (none when nothing is judged).
  */
 export function todayItems(
   items: readonly Item[],
-  now: Date,
-  reader: TodayReader = {},
+  reader: ReaderRanking = {},
   defaults: Weights = RANK_CONFIG.weights,
   size: number = TODAY_SIZE,
-): { items: RankedItem[]; newCount: number } {
-  const cutoff = todayCutoff(reader.visit, now);
+): { items: RankedItem[]; total: number; judgedAt?: string } {
+  let judgedAt: string | undefined;
+  for (const i of items) if (i.judgedAt !== undefined && (judgedAt === undefined || i.judgedAt > judgedAt)) judgedAt = i.judgedAt;
+  if (judgedAt === undefined) return { items: [], total: 0 };
+  const cutoff = dayCutoff(judgedAt);
   const ranked = readerRanked(
     items.filter((i) => i.judgedAt !== undefined && i.judgedAt > cutoff),
     reader,
     defaults,
   );
-  return { items: ranked.slice(0, Math.max(0, size)), newCount: ranked.length };
+  return { items: ranked.slice(0, Math.max(0, size)), total: ranked.length, judgedAt };
 }

@@ -3,7 +3,7 @@ import { createStore } from ".";
 import { notForMe, saveItem } from "@/rank/feedback";
 import { mergeAnonymousReaders } from "./one-reader";
 import { openSqlite } from "./sqlite";
-import { PERSONAL_ANON_ID, type Db } from "./types";
+import { PERSONAL_ANON_ID, TODAY_VISIT_KEY, type Db } from "./types";
 
 const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
 const me = { anonId: PERSONAL_ANON_ID };
@@ -28,7 +28,7 @@ async function twoBrowsers() {
   await before.saveFeedback(laptop, "e", "thumbs_down"); // newer rating of e, below
   await before.hideItem(laptop, "d");
   await before.saveVisit(laptop, "security", { seenBefore: null, lastSeen: "2026-12-01T10:00:00.000Z" });
-  await before.saveTodayVisit(laptop, { seenBefore: "2026-12-02T08:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" });
+  await before.saveVisit(laptop, TODAY_VISIT_KEY, { seenBefore: "2026-12-02T08:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" });
 
   await before.saveFeedback(ipad, "a", "save");
   await before.updateSaved(ipad, "a", { note: "iPad note on a", status: "building" }); // the newest note on a
@@ -37,7 +37,7 @@ async function twoBrowsers() {
   await before.hideItem(ipad, "c");
   await before.saveVisit(ipad, "security", { seenBefore: "2026-12-01T12:00:00.000Z", lastSeen: "2026-12-03T10:00:00.000Z" });
   await before.saveVisit(ipad, "fintech", { seenBefore: null, lastSeen: "2026-12-02T10:00:00.000Z" });
-  await before.saveTodayVisit(ipad, { seenBefore: null, lastSeen: "2026-12-01T09:00:00.000Z" });
+  await before.saveVisit(ipad, TODAY_VISIT_KEY, { seenBefore: null, lastSeen: "2026-12-01T09:00:00.000Z" });
   // e: the iPad rated it first, the laptop later
   await db.run("UPDATE feedback SET created_at = '2026-11-01T00:00:00.000Z' WHERE anon_id = 'laptop' AND paper_id = 'e'");
   await db.run("INSERT INTO feedback (paper_id, kind, anon_id, reader_id, created_at) VALUES ('e', 'thumbs_up', 'ipad', NULL, '2026-10-01T00:00:00.000Z')");
@@ -83,7 +83,10 @@ describe("one reader in personal mode (#94)", () => {
       security: { seenBefore: "2026-12-01T12:00:00.000Z", lastSeen: "2026-12-03T10:00:00.000Z" },
       fintech: { seenBefore: null, lastSeen: "2026-12-02T10:00:00.000Z" },
     });
-    expect(await store.getTodayVisit(me)).toEqual({ seenBefore: "2026-12-02T08:00:00.000Z", lastSeen: "2026-12-02T09:00:00.000Z" });
+    // (Today records no visits since ADR 0010, but older databases still hold them when they merge)
+    expect(await db.query("SELECT owner, seen_before, last_seen FROM visits WHERE industry = ?", [TODAY_VISIT_KEY])).toEqual([
+      { owner: `anon:${PERSONAL_ANON_ID}`, seen_before: "2026-12-02T08:00:00.000Z", last_seen: "2026-12-02T09:00:00.000Z" },
+    ]);
 
     // nothing is left on the browsers, and the signed-in reader is untouched
     for (const anonId of ["laptop", "ipad"]) {

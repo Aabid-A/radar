@@ -29,7 +29,7 @@ import {
   weightsOf,
   type ExploreState,
 } from "./explore-view";
-import { exploreRanking, loadExploreReader } from "./explore-ranking";
+import { exploreRanking, loadListReader } from "./explore-ranking";
 import { TuneRanking } from "./TuneRanking";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +64,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
     const items = await store.listItems({ categories: state.industry ? categoriesFor([state.industry]) : undefined, since: sinceDate(state.since, now) });
     const reactions = await loadReactions(store, owner);
     given = reactions.given;
-    const reader = await loadExploreReader(store, owner, reactions, state.mix, now);
+    const reader = await loadListReader(store, owner, reactions, state.mix, now);
     const ranking = exploreRanking(items, reader, state.limit);
     const { taste, feedback } = reader;
     const { boost } = ranking;

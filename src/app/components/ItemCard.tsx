@@ -101,7 +101,7 @@ export function ItemCard({ item, given, hidden, isNew = false }: { item: RankedI
  * The light row Today and Explore use: rank, industry, the published date, the title, the judge's one-line reason, a small radar
  * chart with the overall score, which opens the large one (ADR 0009), and Save and Not for me. `industry` and `score` come from
  * rowFacts (app/today-view.ts).
- * A paper hidden during this visit (`hidden`) keeps its slot: rank, title and Undo.
+ * A paper marked Not for me just now (`hidden`) keeps its slot: rank, title and Undo.
  */
 export function ItemRow({
   item,
