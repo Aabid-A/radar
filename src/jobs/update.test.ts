@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MISSING_CREDENTIAL, ModelSetupError } from "@/judge/model";
-import { failureLine, runUpdate, type UpdateSteps } from "./update";
+import { failureLine, runUpdate, updateOutcome, type UpdateSteps } from "./update";
 
 const ok: UpdateSteps = {
   importPapers: async () => ({ fetched: 40, added: 12, skipped: 28 }),
@@ -23,6 +23,7 @@ describe("runUpdate", () => {
     const r = await runUpdate({ ...ok, judge: async () => ({ judged: 5, skipped: 1, waiting: 7, quotaReached: true }) });
     expect(r.ok).toBe(true);
     expect(r.lines[1]).toBe("Judge: 5 papers judged, 1 skipped, 7 wait for the next update, the model's quota is used up for now");
+    expect(r.waiting).toBe(7);
   });
 
   it("keeps going after a failed step and reports the failure", async () => {
@@ -39,6 +40,28 @@ describe("runUpdate", () => {
     expect(r.ok).toBe(false);
     expect(r.lines[0]).toBe("Import: failed (arXiv did not answer). Run `npm run update` again later.");
     expect(r.lines[1]).toBe("Judge: 12 papers judged");
+  });
+});
+
+describe("updateOutcome", () => {
+  it("is ok when every step worked and nothing waits", async () => {
+    expect(updateOutcome(await runUpdate(ok))).toBe("ok");
+  });
+
+  it("is partial when every step worked but papers wait for the next update", async () => {
+    const r = await runUpdate({ ...ok, judge: async () => ({ judged: 5, skipped: 0, waiting: 7, quotaReached: true }) });
+    expect(updateOutcome(r)).toBe("partial");
+  });
+
+  it("is failed when a step failed, even if papers also wait", async () => {
+    const r = await runUpdate({
+      ...ok,
+      judge: async () => ({ judged: 5, skipped: 0, waiting: 7, quotaReached: true }),
+      enrich: async () => {
+        throw new Error("OpenAlex did not answer");
+      },
+    });
+    expect(updateOutcome(r)).toBe("failed");
   });
 });
 
