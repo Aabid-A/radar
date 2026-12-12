@@ -43,4 +43,5 @@ and its 7 days for a first visit. The rest of ADR 0007 stands.
   Today shows only the later part. The autopilot starts at 06:30, so this takes
   a run started late by hand or at a late wake.
 - Hosted mode keeps visits for "new since your last visit". The `visits` table
-  and the Today rows already in it stay, and nothing reads those rows.
+  and the Today rows already in it stay. No page reads those rows; only
+  personal mode's one-time merge of browsers (#94) still copies them.

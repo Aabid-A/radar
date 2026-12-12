@@ -18,6 +18,7 @@ export async function loadToday(
   now: Date,
 ): Promise<TodayList> {
   const latest = await store.latestJudgedAt();
+  // this query only narrows the candidates; todayItems decides the day
   const items = latest === undefined ? [] : await store.listItems({ judgedAfter: dayCutoff(latest) });
   const { taste, feedback, hidden, hiddenNow } = await loadListReader(store, owner, reactions, mix, now);
   const boost = hasTaste(taste) ? personalBoost(items.map((i) => i.paper), taste) : undefined;

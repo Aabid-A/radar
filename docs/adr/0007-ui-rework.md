@@ -61,6 +61,7 @@ Personal mode is rebuilt around one daily job: catching up on what's new.
 - Dark mode needs care with contrast: muted text and amber must stay at least
   4.5:1 on the near-black ground. `/design-review` checks this.
 - Hidden items and Today visits are stored per reader, so in personal mode they
-  follow the reader across all devices (#94).
+  follow the reader across all devices (#94). Today no longer uses visits
+  (ADR 0010).
 - A light theme or toggle, and the daily scheduled update and run record, are
   out of scope here.

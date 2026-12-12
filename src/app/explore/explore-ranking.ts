@@ -1,6 +1,6 @@
 /**
  * Explore's ranking for one reader, shared by Explore and the paper page, so a paper has the same overall
- * score on both.
+ * score on both. Today loads its reader here too (loadListReader).
  */
 import { RANK_CONFIG } from "@/config/industries";
 import type { Mix } from "@/rank/mix";

@@ -6,7 +6,7 @@ import { latestRuns, RECORDS_KEPT, type RunRecord } from "@/local/update-runs";
 import { openStoreFromEnv } from "@/store";
 
 /** When the latest item was judged (ISO), read once per request however many places show it. */
-export const latestUpdate = cache(async (): Promise<string | undefined> => {
+const latestUpdate = cache(async (): Promise<string | undefined> => {
   const store = openStoreFromEnv();
   try {
     await store.migrate();
