@@ -46,3 +46,15 @@ export function planPull(input: { fetched: boolean; ahead: number; behind: numbe
   if (ahead > 0) return { status: "skipped", reason: "diverged from origin/main" };
   return { status: "pulled" };
 }
+
+/**
+ * Whether an autopilot run rebuilds the site. `built` is the code version of the live build, `code` that of the files now.
+ * After a pull skipped for work in progress the files may be half done, so the site stays as it is. Comparing versions
+ * rather than asking whether this pull brought something also covers an earlier run that was stopped or failed to build.
+ */
+export function planRebuild(input: { pull: RunRecord["pull"]; built: string | undefined; code: string }): { rebuild: true } | { rebuild: false; reason: string } {
+  const { pull, built, code } = input;
+  if (!pull || pull.status === "skipped") return { rebuild: false, reason: `the pull was skipped${pull?.reason ? ` (${pull.reason})` : ""}` };
+  if (code === built) return { rebuild: false, reason: "the code did not change" };
+  return { rebuild: true };
+}

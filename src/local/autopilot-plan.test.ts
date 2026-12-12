@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDue, lastDueTime, planAutopilot, planPull } from "./autopilot-plan";
+import { isDue, lastDueTime, planAutopilot, planPull, planRebuild } from "./autopilot-plan";
 import type { RunRecord } from "./update-runs";
 
 const at = (s: string) => new Date(s); // no zone: local time
@@ -45,4 +45,23 @@ describe("planPull", () => {
   it("leaves local commits alone", () => expect(planPull({ fetched: true, ahead: 2, behind: 0 })).toEqual({ status: "up-to-date" }));
   it("fast-forwards when only behind", () => expect(planPull({ fetched: true, ahead: 0, behind: 3 })).toEqual({ status: "pulled" }));
   it("skips when diverged", () => expect(planPull({ fetched: true, ahead: 1, behind: 3 })).toEqual({ status: "skipped", reason: "diverged from origin/main" }));
+});
+
+describe("planRebuild", () => {
+  it.each([
+    ["the pull brought new code", { status: "pulled" }, "old", "new", true],
+    ["an earlier run pulled but didn't get to build", { status: "up-to-date" }, "old", "new", true],
+    ["there is no build yet", { status: "up-to-date" }, undefined, "new", true],
+    ["the code did not change", { status: "up-to-date" }, "same", "same", false],
+    ["the pull brought only what is already built", { status: "pulled" }, "same", "same", false],
+    ["work in progress", { status: "skipped", reason: "local changes" }, "old", "new", false],
+    ["another branch", { status: "skipped", reason: "not on main" }, "old", "new", false],
+  ] as const)("%s", (_, pull, built, code, rebuild) => {
+    expect(planRebuild({ pull, built, code }).rebuild).toBe(rebuild);
+  });
+
+  it("says why it doesn't rebuild", () => {
+    expect(planRebuild({ pull: { status: "skipped", reason: "not on main" }, built: "a", code: "b" })).toEqual({ rebuild: false, reason: "the pull was skipped (not on main)" });
+    expect(planRebuild({ pull: { status: "up-to-date" }, built: "a", code: "a" })).toEqual({ rebuild: false, reason: "the code did not change" });
+  });
 });

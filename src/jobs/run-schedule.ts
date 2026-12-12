@@ -1,11 +1,10 @@
-import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { isPersonal } from "@/config/mode";
 import { loadLocalEnv } from "@/local/env";
-import { agentLogsDir, findNodeAndNpm, scheduleOff, scheduleOn, scheduleStatus, type ScheduleSystem } from "@/local/schedule";
+import { agentLogsDir, findNodeAndNpm, launchctl, scheduleOff, scheduleOn, scheduleStatus, type ScheduleSystem } from "@/local/schedule";
 import { latestRuns } from "@/local/update-runs";
 
 // `npm run schedule`: turn the autopilot on. `-- off` turns it off, `-- status` shows how it is doing.
@@ -15,10 +14,7 @@ const port = process.env.PORT || "3000";
 const system = (): ScheduleSystem => ({
   setup: { repo: process.cwd(), home: homedir(), ...findNodeAndNpm(), port },
   uid: process.getuid!(),
-  launchctl: (...args) => {
-    const r = spawnSync("/bin/launchctl", args, { encoding: "utf8" });
-    return { code: r.status ?? 1, output: (r.stderr || r.error?.message || "").trim() };
-  },
+  launchctl,
   readFile: (file) => {
     try {
       return readFileSync(file, "utf8");

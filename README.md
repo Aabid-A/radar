@@ -29,7 +29,8 @@ npm run radar                # open http://localhost:3000
   it got; the next run picks up the rest. Run it once a day, or let the
   autopilot do it (below).
 - `npm run radar` builds the site the first time and whenever the code or
-  `RADAR_MODE` changed, then serves it. Set `PORT` to use another port.
+  `RADAR_MODE` changed, then serves it. If the new code doesn't build, it serves
+  the last build that worked. Builds live in `.radar/` (git-ignored). Set `PORT` to use another port.
 - It runs in personal mode (`RADAR_MODE=personal`), which hides sign-up, the
   waitlist and the Monday email. Set `RADAR_MODE=hosted` in `.env.local` to see
   them. In personal mode every browser and device is the same reader. The first
@@ -54,8 +55,9 @@ npm run schedule -- off      # turn it off
 - The update runs at 06:30, or when the Mac next wakes or you log in, at most
   once a day unless it fails. It first pulls new code if the folder is on `main`
   with no local changes. A notification appears only when an update fails.
-- The running site doesn't pick up new code yet. Turn the autopilot off and on
-  to rebuild it.
+- When the code changed, the update ends by building the site in a separate folder
+  and restarting it on the new build. If the new code doesn't build, the old site
+  keeps running, you get a notification, and the next update tries again.
 - macOS may ask whether `node` can access your files. Allow it, or the autopilot
   can't read a Radar folder inside Documents or Desktop.
 - It needs no admin rights: it is two files in `~/Library/LaunchAgents`,

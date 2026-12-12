@@ -5,6 +5,7 @@ node_modules/
 
 # builds
 .next/
+.radar/
 out/
 dist/
 build/

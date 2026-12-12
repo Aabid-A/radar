@@ -22,7 +22,8 @@ type Options = {
   beforeTakeover?: () => void;
 };
 
-const pidAlive = (pid: number): boolean => {
+/** Whether a process is running. */
+export const pidAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
