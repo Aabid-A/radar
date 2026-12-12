@@ -7,7 +7,8 @@ const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /**
  * Ctrl+C or a stop signal (logging out of the Mac sends one) ends the process without running any `finally`.
  * Until the returned function is called, a stop signal instead calls `finish` with a failed, "interrupted" run,
- * calls `release`, and exits. The handlers stay on throughout: npm and tsx pass signals on, so one Ctrl+C can arrive twice.
+ * calls `release`, and exits. The handlers stay on throughout: npm passes signals on, so one Ctrl+C can arrive twice.
+ * These scripts run as `node --import tsx`, not `tsx`: the tsx command kills a script that is slow to answer a signal.
  */
 export function recordIfStopped(finish: (r: Pick<RunRecord, "outcome" | "lines" | "waiting" | "failed">) => RunRecord, release: () => void): () => void {
   const onSignal = (signal: NodeJS.Signals) => {

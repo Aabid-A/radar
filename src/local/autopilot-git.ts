@@ -2,11 +2,11 @@ import { execFileSync, spawn } from "node:child_process";
 import { planPull, type GitState, type PullSkip } from "./autopilot-plan";
 import type { RunRecord } from "./update-runs";
 
+const GIT_TIMEOUT_MS = 120_000;
+
 type Git = (...args: string[]) => string;
 
-const realGit: Git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120_000 }).trim();
-
-const GIT_TIMEOUT_MS = 120_000;
+const realGit: Git = (...args) => execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: GIT_TIMEOUT_MS }).trim();
 
 /**
  * Run git without blocking, so a stop signal meanwhile is still handled. Git gets its own process group: a Ctrl+C in the
@@ -34,7 +34,10 @@ const gitInBackground = (args: string[], { stopOnExit }: { stopOnExit: boolean }
     child.once("exit", (code) => ended(code === 0 ? undefined : new Error(`git ${args[0]} failed`)));
   });
 
-/** The slow parts of a pull. If the run is stopped, the fetch stops with it, but a merge is left to finish: half a merge would leave changed files behind. */
+/**
+ * The slow parts of a pull. If the run is stopped, the fetch stops with it, but a merge is left to finish, as half a merge
+ * would leave changed files behind. Only the two-minute timeout ends a merge early.
+ */
 const realPull = {
   fetch: () => gitInBackground(["fetch", "origin", "main"], { stopOnExit: true }),
   merge: () => gitInBackground(["merge", "--ff-only", "origin/main"], { stopOnExit: false }),

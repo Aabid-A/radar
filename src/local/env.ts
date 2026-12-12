@@ -1,21 +1,11 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { isMisreadUrl } from "@/store/postgres";
 
 /** Where a laptop Radar keeps its database unless DATABASE_URL says otherwise. */
 export const LOCAL_DATABASE_URL = "sqlite:data/radar.db";
 
-/** The database to name in output and logs: never the URL's user name, password or query string, which can hold secrets. */
-export function databaseLabel(url: string): string {
-  if (url.startsWith("sqlite:")) return url;
-  try {
-    const { protocol, host, pathname } = new URL(url);
-    if (host && !isMisreadUrl(url)) return `${protocol}//${host}${pathname}`;
-  } catch {
-    // Not a URL: fall through, since it may still hold a password.
-  }
-  return "the database in DATABASE_URL";
-}
+/** The database to name in output and logs. No part of a Postgres address is shown: it holds the login, and an unescaped password can pass for any part. */
+export const databaseLabel = (url: string): string => (url.startsWith("sqlite:") ? url : "the database in DATABASE_URL");
 
 /**
  * Settings for running Radar on your own laptop (`npm run radar`, `npm run update`): reads

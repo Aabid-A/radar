@@ -36,13 +36,8 @@ describe("databaseLabel", () => {
     expect(databaseLabel(LOCAL_DATABASE_URL)).toBe("sqlite:data/radar.db");
   });
 
-  it("leaves out a Postgres URL's user name, password and query string", () => {
-    expect(databaseLabel("postgres://radar:s3cret@db.example:5432/radar?password=s3cret&sslmode=require")).toBe("postgres://db.example:5432/radar");
-  });
-
-  it("shows nothing of a URL it can't read", () => {
-    expect(databaseLabel("postgres://radar:s3cret@:bad:/radar")).toBe("the database in DATABASE_URL");
-    for (const c of ["/", "?", "#"]) expect(databaseLabel(`postgres://radar:123${c}s3cret@db.example/radar`)).toBe("the database in DATABASE_URL");
-    expect(databaseLabel("radar:s3cret@db.example/radar")).toBe("the database in DATABASE_URL");
+  it("shows no part of a Postgres address", () => {
+    for (const url of ["postgres://radar:s3cret@db.example:5432/radar?sslmode=require", "postgres://radar:pw@s3cret?x=1@db.example/radar", "radar:s3cret@db.example"])
+      expect(databaseLabel(url)).toBe("the database in DATABASE_URL");
   });
 });

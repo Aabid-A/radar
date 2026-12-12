@@ -40,13 +40,32 @@ describe("openPostgres", () => {
       expect(() => openPostgres(`postgres://radaruser:s3cret@ep-x-pooler.eu.example:5432/radar${rest}`)).not.toThrow();
   });
 
+  it("takes out a user name whose percent sign isn't encoded", async () => {
+    failingWith("53300", 'too many connections for role "radar%user"');
+    await expect(openPostgres("postgres://radar%user:s3cret@db.example/radar").query("SELECT 1")).rejects.toThrow('role "<user>"');
+  });
+
+  it("survives a dropped idle connection: unhandled, it ends the process and prints the login", async () => {
+    const query = vi.spyOn(pg.Pool.prototype, "query").mockImplementation((() => Promise.resolve({ rows: [{ n: 1 }] })) as never);
+    const db = openPostgres("postgres://radaruser:s3cret@db.example/radar");
+    await db.query("SELECT 1");
+    const pool = query.mock.contexts[0] as pg.Pool;
+    expect(() => pool.emit("error", new Error("terminating connection due to administrator command"), {} as pg.PoolClient)).not.toThrow();
+    expect(await db.query("SELECT 1")).toEqual([{ n: 1 }]);
+  });
+
   it("passes on other errors", async () => {
     failingWith("42P01", 'relation "papers" does not exist');
     await expect(openPostgres("postgres://db.example/radar").query("SELECT 1")).rejects.toThrow('relation "papers" does not exist');
   });
 
-  it("refuses an address whose password needs percent-encoding, without repeating it", () => {
-    expect(() => openPostgres("postgres://radaruser:123/s3cret@db.example/radar")).toThrow(/^DATABASE_URL can't be read: percent-encode/);
-    expect(() => openPostgres("postgres://radaruser:123%2Fs3cret@db.example/radar?sslmode=require")).not.toThrow();
+  it("doesn't name the host it can't reach, which may be part of an unescaped password", async () => {
+    for (const login of ["radaruser:123/s3cret", "radaruser:pw@s3cret?x=1", "radaruser:12#s3cret", "radaruser:s3/cret", "radaruser:pw@s3cret/x?y=1"]) {
+      const db = openPostgres(`postgres://${login}@db.invalid/radar`);
+      const e = await db.query("SELECT 1").catch((e: unknown) => e);
+      await db.close();
+      expect((e as Error).message).toMatch(/^Could not reach the database in DATABASE_URL \(\w+\)/);
+      expect(inspect(e)).not.toMatch(/s3cret|s3|radaruser/);
+    }
   });
 });

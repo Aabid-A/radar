@@ -48,14 +48,15 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-/** Start a script as npm does (through the tsx command), without waiting for it. */
+/** Start a script as `npm run` does, without waiting for it. */
 function start(script: string, databaseUrl: string) {
-  const run = spawn(process.execPath, [resolve("node_modules/tsx/dist/cli.mjs"), "--tsconfig", resolve("tsconfig.json"), resolve("src/jobs", script)], {
+  const run = spawn(process.execPath, ["--import", import.meta.resolve("tsx"), resolve("src/jobs", script)], {
     cwd: dir,
     detached: true, // its own process group, so a test can signal all of it
     env: {
       ...env,
       PATH: `${join(dir, ".git", "bin")}:${env.PATH}`,
+      TSX_TSCONFIG_PATH: resolve("tsconfig.json"),
       DATABASE_URL: databaseUrl,
       RADAR_MODE: "personal",
       RADAR_MODEL_PROVIDER: "gemini",
@@ -73,12 +74,11 @@ function start(script: string, databaseUrl: string) {
 
 const port = () => (server.address() as AddressInfo).port;
 
-/** Stop a script once it waits on the server. Only the tsx command gets the signal, except for a closed terminal (SIGHUP), which reaches every process. */
+/** Stop a script once it waits on the server. */
 async function interruptedRun(script: string, signal: NodeJS.Signals) {
   const { run, closed, output } = start(script, `postgres://radar:s3cret@127.0.0.1:${port()}/radar`);
   await Promise.race([connected, closed.then(() => Promise.reject(new Error(`the run ended early: ${output()}`)))]);
-  if (signal === "SIGHUP") process.kill(-run.pid!, signal);
-  else run.kill(signal);
+  run.kill(signal);
   return { code: await closed, output: output() };
 }
 
@@ -92,7 +92,7 @@ describe.each(["run-update.ts", "run-autopilot.ts"])("%s", (script) => {
   it.each([
     ["SIGINT", 130],
     ["SIGTERM", 143],
-    ["SIGHUP", null], // tsx itself dies of the hangup, so there is no exit code to see
+    ["SIGHUP", 129],
   ] as const)("records a run stopped by %s as failed and releases the lock", async (signal, exitCode) => {
     const { code } = await interruptedRun(script, signal);
     expect(latestRuns(5, join(dir, "data"))).toEqual([
@@ -105,21 +105,21 @@ describe.each(["run-update.ts", "run-autopilot.ts"])("%s", (script) => {
   it("keeps the database password out of the terminal and the log", async () => {
     const { output } = await interruptedRun(script, "SIGTERM");
     const saved = savedFiles();
-    expect(saved).toContain("Updating postgres://127.0.0.1:");
+    expect(saved).toContain("Updating the database in DATABASE_URL.");
     expect(saved + output).not.toContain("s3cret");
   }, 20_000);
 
   it("names no part of a password that makes the database address unreadable", async () => {
     const { closed, output } = start(script, `postgres://radaruser:123/s3cret@127.0.0.1:${port()}/radar`);
     expect(await closed).toBe(1);
-    expect(output() + savedFiles()).toContain("percent-encode");
+    expect(savedFiles()).toContain("Could not reach the database in DATABASE_URL");
     expect(output() + savedFiles()).not.toMatch(/s3cret|radaruser/);
   }, 20_000);
 });
 
 describe("run-autopilot.ts during the pull", () => {
   it.each([
-    ["SIGTERM to the command", false],
+    ["SIGTERM", false],
     ["Ctrl+C in the terminal", true],
   ])("records a run stopped during the merge by %s, and lets the merge finish", async (_, wholeGroup) => {
     git("branch", "-m", "main");
