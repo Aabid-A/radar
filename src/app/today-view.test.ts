@@ -48,14 +48,13 @@ describe("rowFacts", () => {
     expect(rowFacts(r!).industry).toBe("Developer tools · Security");
   });
 
-  it("gives dots that follow the list's order, personal boost included", () => {
+  it("gives a score that follows the list's order, personal boost included", () => {
     const items = [item("low", ["cs.CR"], 2), item("high", ["cs.CR"], 5)];
-    // the boost lifts the low paper to the top; its dots must not be fewer than the paper below it
+    // the boost lifts the low paper to the top; its score must not be lower than the paper below it
     const { items: ranked } = todayItems(items, now, { boost: new Map([["low", 12]]) });
     expect(ranked.map((i) => i.paper.id)).toEqual(["low", "high"]);
-    const dots = ranked.map((i) => rowFacts(i, RANK_CONFIG.weights).dots);
-    expect(dots[0]).toBeGreaterThanOrEqual(dots[1]!);
-    expect(rowFacts(ranked[0]!).dotsLabel).toBe(`Overall score ${dots[0]} out of 5`);
+    const scores = ranked.map((i) => rowFacts(i, RANK_CONFIG.weights).score);
+    expect(scores).toEqual([82, 71]); // (18 + 5) / 28 and (15 + 5) / 28
   });
 });
 
@@ -148,8 +147,8 @@ describe("todayList", () => {
     const mix = { x: 100, y: 0 }; // the commercial corner
     const r = todayList(both, now, { mix }, new Set());
     expect(ids(r)).toEqual(["earner", "big-bet"]);
-    const dots = r.rows.map((x) => rowFacts(x.item, readerWeights(mix)).dots);
-    expect(dots).toEqual([...dots].sort((a, b) => b - a));
+    const scores = r.rows.map((x) => rowFacts(x.item, readerWeights(mix)).score);
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
   });
 
   it("stops at the size, hidden rows included", () => {
@@ -184,8 +183,8 @@ describe("Not for me across visits", () => {
     // P was shown in the previous visit, so it isn't new now: no Undo row, and its dislike counts at once
     const r = today(later, visit, ["P"], ["P"]);
     expect(ids(r)).toEqual(["U", "S"]);
-    const dots = r.rows.map((x) => rowFacts(x.item).dots);
-    expect(dots[0]).toBeGreaterThanOrEqual(dots[1]!);
+    const scores = r.rows.map((x) => rowFacts(x.item).score);
+    expect(scores[0]).toBeGreaterThanOrEqual(scores[1]!);
   });
 
   it("(b) keeps a paper hidden in this visit in its slot, ranked as before the press", () => {

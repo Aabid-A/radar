@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { react } from "@/app/feedback/actions";
 import { authorLine, formatPublished } from "@/app/briefing/format";
+import { strengths } from "@/rank/strengths";
 import type { RankedItem } from "@/store/types";
 import { paperPath } from "@/app/paper/path";
 import { Reasons } from "./Reasons";
 import { HiddenNotice, NotForMeForm, SaveForm } from "./PaperActions";
-import { AXES, OverallDots, ScoreDots } from "./Scores";
+import { RowChart } from "./RowChart";
+import { AXES, ScoreDots } from "./Scores";
 
 const REACTIONS = [
   ["thumbs_up", "Useful"],
@@ -96,8 +98,9 @@ export function ItemCard({ item, given, hidden, isNew = false }: { item: RankedI
 }
 
 /**
- * The light row Today and Explore use: rank, industry, the overall score as five dots, the published date, the title, the judge's one-line
- * reason, and Save and Not for me. `industry`, `dots` and `dotsLabel` come from rowFacts (app/today-view.ts).
+ * The light row Today and Explore use: rank, industry, the published date, the title, the judge's one-line reason, a small radar
+ * chart with the overall score, which opens the large one (ADR 0009), and Save and Not for me. `industry` and `score` come from
+ * rowFacts (app/today-view.ts).
  * A paper hidden during this visit (`hidden`) keeps its slot: rank, title and Undo.
  */
 export function ItemRow({
@@ -105,15 +108,13 @@ export function ItemRow({
   saved,
   hidden = false,
   industry,
-  dots,
-  dotsLabel,
+  score,
 }: {
   item: RankedItem;
   saved: boolean;
   hidden?: boolean;
   industry: string;
-  dots: number;
-  dotsLabel: string;
+  score: number;
 }) {
   const { paper, judged } = item;
   const title = <Link href={paperPath(paper.id)}>{paper.title}</Link>;
@@ -128,16 +129,18 @@ export function ItemRow({
           <HiddenNotice paperId={paper.id} className="row-actions row-hidden" />
         </div>
       ) : (
-        <div className="row-body">
-          <p className="row-meta">
-            {industry && <span className="label">{industry}</span>}
-            <OverallDots dots={dots} label={dotsLabel} />
-            <time className="row-date" dateTime={paper.publishedAt}>
-              {formatPublished(paper.publishedAt)}
-            </time>
-          </p>
-          <h2 className="row-title">{title}</h2>
+        <div className="row-body row-charted">
+          <div className="row-head">
+            <p className="row-meta">
+              {industry && <span className="label">{industry}</span>}
+              <time className="row-date" dateTime={paper.publishedAt}>
+                {formatPublished(paper.publishedAt)}
+              </time>
+            </p>
+            <h2 className="row-title">{title}</h2>
+          </div>
           <p className="row-reason">{judged.opportunityReason}</p>
+          <RowChart title={paper.title} score={score} strengths={strengths(judged)} />
           <div className="row-actions">
             <SaveForm paperId={paper.id} saved={saved} className="pill-save" />
             <NotForMeForm paperId={paper.id} className="pill-quiet" />

@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { categoriesFor, RANK_CONFIG } from "@/config/industries";
 import { isPersonal } from "@/config/mode";
-import { hasTaste, personalBoost } from "@/rank/similar";
 import { parseQuery, searchItems, type Query } from "@/rank/search";
-import { reachable, sinceDate, topList } from "@/rank/top";
+import { sinceDate, topList } from "@/rank/top";
 import { openStoreFromEnv } from "@/store";
 import type { Item } from "@/store/types";
 import { readerMix } from "@/app/feedback/mix";
@@ -11,12 +10,11 @@ import { feedbackOwner } from "@/app/feedback/owner";
 import { loadReactions } from "@/app/feedback/reactions";
 import { FrontPage } from "@/app/components/FrontPage";
 import { ItemRow } from "@/app/components/ItemCard";
-import { beforeHiding, parseIndustry, rowFacts, todayFilters, type TodayRow } from "@/app/today-view";
+import { parseIndustry, rowFacts, todayFilters, type TodayRow } from "@/app/today-view";
 import {
   exploreCount,
   exploreEmpty,
   exploreHref,
-  exploreList,
   keptFields,
   MAX_ROWS,
   moreHref,
@@ -28,10 +26,10 @@ import {
   searchEmpty,
   searchRows,
   timeFilters,
-  undoSince,
   weightsOf,
   type ExploreState,
 } from "./explore-view";
+import { exploreRanking, loadExploreReader } from "./explore-ranking";
 import { TuneRanking } from "./TuneRanking";
 
 export const dynamic = "force-dynamic";
@@ -66,33 +64,23 @@ async function Explore({ query, links }: { query: Record<string, string | string
     const items = await store.listItems({ categories: state.industry ? categoriesFor([state.industry]) : undefined, since: sinceDate(state.since, now) });
     const reactions = await loadReactions(store, owner);
     given = reactions.given;
-    // hidden in the last few minutes: kept in place with Undo, ranked as before the press
-    const since = undoSince(now);
-    const hiddenNow = new Set(owner ? await store.listHidden(owner, since) : []);
-    const { taste, feedback } = beforeHiding(
-      owner ? await store.listTaste(owner) : { liked: [], disliked: [] },
-      await store.feedbackTotals(),
-      hiddenNow,
-      new Set(owner ? await store.thumbsDownSince(owner, since) : []),
-      owner !== undefined && "readerId" in owner,
-    );
-    const shown = items.filter((i) => !reactions.hidden.has(i.paper.id) || hiddenNow.has(i.paper.id));
-    // only papers a boost could bring into the list need one (ADR 0006)
-    const near = hasTaste(taste) ? reachable(shown, feedback, undefined, RANK_CONFIG.personalWeight, state.limit) : new Set<string>();
-    const boost = hasTaste(taste) ? personalBoost(shown.filter((i) => near.has(i.paper.id)).map((i) => i.paper), taste) : undefined;
+    const reader = await loadExploreReader(store, owner, reactions, state.mix, now);
+    const ranking = exploreRanking(items, reader, state.limit);
+    const { taste, feedback } = reader;
+    const { boost } = ranking;
     personal = (boost?.size ?? 0) > 0;
     if (search.kind === "ok") {
-      // ranked by the stored mix, like the top list, so the order and the dots agree
+      // ranked by the stored mix, like the top list, so equal matches and their scores agree
       const found = searchItems(items, search, { feedback, mix: state.mix }, taste);
       list = { rows: searchRows(found.results, reactions.hidden, state.limit), total: found.total };
     } else if (search.kind === "short") {
       list = { rows: [], total: 0 };
     } else {
-      list = exploreList(items, { feedback, boost, mix: state.mix, hidden: reactions.hidden }, hiddenNow, state.limit);
+      list = { rows: ranking.rows.slice(0, state.limit), total: ranking.total };
     }
     // the mix map's papers: the top at the reader's mix and at points across the pad, without hidden ones
-    const visible = shown.filter((i) => !hiddenNow.has(i.paper.id));
-    const top = topList(visible, RANK_CONFIG.weights, feedback, { mix: state.mix, boost });
+    const unhidden = ranking.visible.filter((i) => !reader.hiddenNow.has(i.paper.id));
+    const top = topList(unhidden, RANK_CONFIG.weights, feedback, { mix: state.mix, boost });
     pool = [...top.items, ...top.candidates].map(({ paper, judged, citationCount }) => ({
       paper: { ...paper, abstract: "", authors: [] },
       judged,

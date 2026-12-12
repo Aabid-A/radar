@@ -112,7 +112,7 @@ export type ReaderRanking = {
 /**
  * Every item in the reader's order, best first and numbered from 1: the mix's weights (the official ones
  * without a mix), plus thumbs and personal boost, hidden items and other industries left out. `combined` is
- * that score, so the overall score's dots follow the order. Today and Explore both rank this way.
+ * that score, so the overall score follows the order. Today and Explore both rank this way.
  */
 export function readerRanked(items: readonly Item[], reader: ReaderRanking = {}, defaults: Weights = RANK_CONFIG.weights): RankedItem[] {
   const categories = reader.industry ? new Set(categoriesFor([reader.industry])) : undefined;

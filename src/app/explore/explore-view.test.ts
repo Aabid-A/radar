@@ -90,15 +90,15 @@ describe("exploreList", () => {
     expect(ids(exploreList(items, { industry: "security" }, new Set(), 20))).toEqual(["sec", "sec2"]);
   });
 
-  it("follows the mix, and the dots follow the order", () => {
+  it("follows the mix, and the scores follow the order", () => {
     const pair = [item("opp", ["cs.CR"], 5, 1), item("money", ["cs.CR"], 1, 5)];
     const mix = { x: 100, y: 0 }; // the commercial corner
     const r = exploreList(pair, { mix }, new Set(), 20);
     expect(ids(r)).toEqual(["money", "opp"]);
     const weights = weightsOf(mix);
     expect(weights).toEqual(mixToWeights(mix, RANK_CONFIG.weights));
-    const dots = r.rows.map((x) => rowFacts(x.item, weights).dots);
-    expect(dots[0]).toBeGreaterThanOrEqual(dots[1]!);
+    const scores = r.rows.map((x) => rowFacts(x.item, weights).score);
+    expect(scores[0]).toBeGreaterThanOrEqual(scores[1]!);
   });
 });
 

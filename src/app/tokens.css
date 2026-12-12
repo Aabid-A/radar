@@ -11,7 +11,8 @@
  *   the main button       --primary, --on-primary
  *   form control edges    --line-control (at least 3:1 on the ground in the dark
  *                         theme, the default; the light opt-in keeps its old value)
- *   score dots            --dot-filled, --dot-empty
+ *   score dots            --dot-filled, --dot-empty (the hosted pages)
+ *   radar charts          --accent (the shape), --line-control and --line (the rings), --radar-*
  *   typefaces             --font-display (headings), --font-body, --font-label;
  *                         the font files load in layout.tsx (next/font)
  *   text sizes            --text-label ... --text-display
@@ -92,6 +93,8 @@
   --weight-strong: 600;
   --opacity-muted: 0.6;
   --cross-opacity: 0.28;
+  --radar-fill-opacity: 0.25;
+  --text-score: 3rem;
 
   /* spacing */
   --s1: 4px;
@@ -104,10 +107,16 @@
   --s8: 64px;
   --measure: 72ch;
   --measure-reading: 47.5rem;
+  --measure-list: 55rem;
+  --measure-charted: 67.5rem;
   --score-col: 11rem;
   --item-pad: var(--s5);
   --rank-col: 2.5rem;
   --dot-size: 0.625rem;
+  --radar-mark: 5.5rem;
+  --radar-mark-phone: 4rem;
+  --radar-max: 27.5rem;
+  --radar-side: 20rem;
   --skeleton-height: 7rem;
   --tap-target: 44px;
   --search-width: 12rem;

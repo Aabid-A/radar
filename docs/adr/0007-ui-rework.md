@@ -33,6 +33,7 @@ Personal mode is rebuilt around one daily job: catching up on what's new.
   plus a thumbs-up. Not for me is a thumbs-down plus a **hidden item**,
   kept per reader (in personal mode every device is the same reader, #94) and
   still findable through search. Feedback storage does not change.
+  ADR 0009 replaces the five dots with a radar chart and a score out of 100.
 - **Today and Explore follow the reader's personal ranking** (ADR 0006) and
   current mix. The overall score is the combined score under those weights,
   scaled to 1-5, so dots and order agree.

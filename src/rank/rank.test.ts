@@ -5,7 +5,7 @@ import type { Item } from "@/store/types";
 import { publishBriefings } from "./publish";
 import { RANK_CONFIG } from "@/config/industries";
 import { mixToWeights } from "./mix";
-import { combinedScore, isWeek, itemsFor, overallDots, overallLabel, rankItems, rerank, weekOf, type Weights } from "./rank";
+import { combinedScore, isWeek, itemsFor, overallScore, rankItems, rerank, weekOf, type Weights } from "./rank";
 
 const judged = (o: number, c = 3, d = 3, b = 1) => ({
   opportunity: o, opportunityReason: `why ${o}`, commercial: c, commercialReason: "c",
@@ -144,37 +144,36 @@ describe("overall score", () => {
   const official = RANK_CONFIG.weights;
   const corners = [mixToWeights({ x: 0, y: 0 }), mixToWeights({ x: 100, y: 100 })];
 
-  it("maps the lowest and highest possible combined scores to 1 and 5", () => {
+  it("maps the lowest and highest possible combined scores to 0 and 100", () => {
     for (const w of [official, ...corners]) {
-      const best = combinedScore(extremePaper(w, "best"), w);
-      const worst = combinedScore(extremePaper(w, "worst"), w);
-      expect(overallDots(worst, w)).toBe(1);
-      expect(overallDots(best, w)).toBe(5);
+      expect(overallScore(combinedScore(extremePaper(w, "worst"), w), w)).toBe(0);
+      expect(overallScore(combinedScore(extremePaper(w, "best"), w), w)).toBe(100);
     }
   });
-  it("uses the official weights: 5 for a top paper, 1 for a poor one", () => {
-    expect(overallDots(combinedScore(judged(5, 5, 1, 1)))).toBe(5);
-    expect(overallDots(combinedScore(judged(1, 1, 5, 5)))).toBe(1);
-    expect(overallDots(combinedScore(judged(3, 3, 3, 3)))).toBe(3);
+  it("uses the official weights: 100 for a top paper, 0 for a poor one", () => {
+    expect(overallScore(combinedScore(judged(5, 5, 1, 1)))).toBe(100);
+    expect(overallScore(combinedScore(judged(1, 1, 5, 5)))).toBe(0);
+    expect(overallScore(combinedScore(judged(3, 3, 3, 3)))).toBe(50);
   });
-  it("never gives fewer dots for a higher combined score", () => {
+  it("never gives a lower score for a higher combined score, and stays a whole number from 0 to 100", () => {
     for (const w of [official, ...corners]) {
       let last = 0;
-      for (let c = -40; c <= 60; c += 0.25) {
-        const dots = overallDots(c, w);
-        expect(dots).toBeGreaterThanOrEqual(last);
-        expect(Number.isInteger(dots) && dots >= 1 && dots <= 5).toBe(true);
-        last = dots;
+      for (let c = -40; c <= 60; c += 0.05) {
+        const score = overallScore(c, w);
+        expect(score).toBeGreaterThanOrEqual(last);
+        expect(Number.isInteger(score) && score >= 0 && score <= 100).toBe(true);
+        last = score;
       }
     }
   });
-  it("clamps scores outside the range and copes with zero weights", () => {
-    expect(overallDots(1000)).toBe(5);
-    expect(overallDots(-1000)).toBe(1);
-    expect(overallDots(7, { opportunity: 0, commercial: 0, difficulty: 0, barriers: 0 })).toBe(1);
+  it("gives papers the order calls a tie the same score, whatever the floating-point noise", () => {
+    const w = { opportunity: 1, commercial: 0, difficulty: 0, barriers: 0 };
+    const half = 1 + 4 * 0.625; // scales to 62.5, right on the rounding edge
+    expect(overallScore(half - 1e-10, w)).toBe(overallScore(half + 1e-10, w));
   });
-  it("labels the dots for screen readers", () => {
-    expect(overallLabel(4)).toBe("4 out of 5");
-    expect(overallLabel(1)).toBe("1 out of 5");
+  it("clamps scores that thumbs or a boost push outside the range, and copes with zero weights", () => {
+    expect(overallScore(1000)).toBe(100);
+    expect(overallScore(-1000)).toBe(0);
+    expect(overallScore(7, { opportunity: 0, commercial: 0, difficulty: 0, barriers: 0 })).toBe(0);
   });
 });
