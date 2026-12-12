@@ -22,11 +22,18 @@ export function combinedScore(j: Item["judged"], w: Weights = RANK_CONFIG.weight
   return w.opportunity * j.opportunity + w.commercial * j.commercial + w.difficulty * j.difficulty + w.barriers * j.barriers;
 }
 
-/** Lowest and highest combined score the weights can give, with every axis scored 1 to 5. */
+const SCORE_MIN = 1;
+const SCORE_MAX = 5;
+
+/** Lowest and highest combined score the weights can give, with every axis scored SCORE_MIN to SCORE_MAX. */
 function combinedRange(w: Weights): { min: number; max: number } {
-  const ends = [w.opportunity, w.commercial, w.difficulty, w.barriers].flatMap((x) => [x, 5 * x]);
-  const spans = [0, 2, 4, 6].map((i) => [Math.min(ends[i]!, ends[i + 1]!), Math.max(ends[i]!, ends[i + 1]!)] as const);
-  return { min: spans.reduce((a, [lo]) => a + lo, 0), max: spans.reduce((a, [, hi]) => a + hi, 0) };
+  let min = 0;
+  let max = 0;
+  for (const weight of [w.opportunity, w.commercial, w.difficulty, w.barriers]) {
+    min += Math.min(weight * SCORE_MIN, weight * SCORE_MAX);
+    max += Math.max(weight * SCORE_MIN, weight * SCORE_MAX);
+  }
+  return { min, max };
 }
 
 /**
@@ -37,7 +44,7 @@ function combinedRange(w: Weights): { min: number; max: number } {
 export function overallDots(combined: number, w: Weights = RANK_CONFIG.weights): number {
   const { min, max } = combinedRange(w);
   if (max <= min) return 1;
-  return Math.min(5, Math.max(1, Math.round(1 + (4 * (combined - min)) / (max - min))));
+  return Math.min(SCORE_MAX, Math.max(1, Math.round(1 + ((SCORE_MAX - 1) * (combined - min)) / (max - min))));
 }
 
 /** Screen-reader text for the dots: "4 out of 5". */

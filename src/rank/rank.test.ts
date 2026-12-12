@@ -5,7 +5,7 @@ import type { Item } from "@/store/types";
 import { publishBriefings } from "./publish";
 import { RANK_CONFIG } from "@/config/industries";
 import { mixToWeights } from "./mix";
-import { combinedScore, isWeek, itemsFor, overallDots, overallLabel, rankItems, rerank, weekOf } from "./rank";
+import { combinedScore, isWeek, itemsFor, overallDots, overallLabel, rankItems, rerank, weekOf, type Weights } from "./rank";
 
 const judged = (o: number, c = 3, d = 3, b = 1) => ({
   opportunity: o, opportunityReason: `why ${o}`, commercial: c, commercialReason: "c",
@@ -136,22 +136,26 @@ describe("publishing", () => {
 });
 
 describe("overall score", () => {
-  const axes = (o: number, c: number, d: number, b: number) => ({ ...judged(o, c, d, b) });
+  /** The paper with the best (or worst) combined score these weights allow: each axis at its high or low end. */
+  const extremePaper = (w: Weights, which: "best" | "worst") => {
+    const score = (weight: number) => ((weight >= 0) === (which === "best") ? 5 : 1);
+    return judged(score(w.opportunity), score(w.commercial), score(w.difficulty), score(w.barriers));
+  };
   const official = RANK_CONFIG.weights;
   const corners = [mixToWeights({ x: 0, y: 0 }), mixToWeights({ x: 100, y: 100 })];
 
   it("maps the lowest and highest possible combined scores to 1 and 5", () => {
     for (const w of [official, ...corners]) {
-      const best = combinedScore(axes(...(([w.opportunity, w.commercial, w.difficulty, w.barriers].map((x) => (x >= 0 ? 5 : 1))) as [number, number, number, number])), w);
-      const worst = combinedScore(axes(...(([w.opportunity, w.commercial, w.difficulty, w.barriers].map((x) => (x >= 0 ? 1 : 5))) as [number, number, number, number])), w);
+      const best = combinedScore(extremePaper(w, "best"), w);
+      const worst = combinedScore(extremePaper(w, "worst"), w);
       expect(overallDots(worst, w)).toBe(1);
       expect(overallDots(best, w)).toBe(5);
     }
   });
   it("uses the official weights: 5 for a top paper, 1 for a poor one", () => {
-    expect(overallDots(combinedScore(axes(5, 5, 1, 1)))).toBe(5);
-    expect(overallDots(combinedScore(axes(1, 1, 5, 5)))).toBe(1);
-    expect(overallDots(combinedScore(axes(3, 3, 3, 3)))).toBe(3);
+    expect(overallDots(combinedScore(judged(5, 5, 1, 1)))).toBe(5);
+    expect(overallDots(combinedScore(judged(1, 1, 5, 5)))).toBe(1);
+    expect(overallDots(combinedScore(judged(3, 3, 3, 3)))).toBe(3);
   });
   it("never gives fewer dots for a higher combined score", () => {
     for (const w of [official, ...corners]) {
