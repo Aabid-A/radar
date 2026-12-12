@@ -46,14 +46,31 @@ export function todayList(
 }
 
 /**
- * The reader's taste and the thumbs totals without the Not for me presses of this visit (`hiddenNow`), so a
- * hidden row keeps the slot it had and nothing else moves until the next visit. Not for me is a thumbs-down,
- * so each hidden paper gets that thumb back.
+ * The papers hidden during this visit: hidden after the cutoff and new since it, so on Today right now. A
+ * paper the previous visit showed is never new again, so on the next visit it is just hidden.
  */
-export function beforeHiding(taste: Taste, feedback: ReadonlyMap<string, number>, hiddenNow: ReadonlySet<string>): { taste: Taste; feedback: Map<string, number> } {
+export function hiddenThisVisit(hiddenSinceCutoff: Iterable<string>, candidates: readonly Item[]): Set<string> {
+  const ids = new Set(candidates.map((i) => i.paper.id));
+  return new Set([...hiddenSinceCutoff].filter((id) => ids.has(id)));
+}
+
+/**
+ * The reader's taste and the thumbs totals without what this visit's Not for me presses added, so a hidden
+ * row keeps the slot it had and nothing else moves until the next visit. Only a thumbs-down given after the
+ * cutoff (`freshDown`) came from the press; an older one stays. It counts in the totals only for a signed-in
+ * reader (`inTotals`), as feedbackTotals leaves anonymous browsers out.
+ */
+export function beforeHiding(
+  taste: Taste,
+  feedback: ReadonlyMap<string, number>,
+  hiddenNow: ReadonlySet<string>,
+  freshDown: ReadonlySet<string>,
+  inTotals: boolean,
+): { taste: Taste; feedback: Map<string, number> } {
+  const added = new Set([...hiddenNow].filter((id) => freshDown.has(id)));
   const totals = new Map(feedback);
-  for (const id of hiddenNow) if (totals.has(id)) totals.set(id, totals.get(id)! + 1);
-  return { taste: { liked: taste.liked, disliked: taste.disliked.filter((p) => !hiddenNow.has(p.id)) }, feedback: totals };
+  if (inTotals) for (const id of added) if (totals.has(id)) totals.set(id, totals.get(id)! + 1);
+  return { taste: { liked: taste.liked, disliked: taste.disliked.filter((p) => !added.has(p.id)) }, feedback: totals };
 }
 
 /**

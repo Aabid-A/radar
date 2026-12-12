@@ -228,4 +228,21 @@ describe("saved workspace", () => {
     expect(await store.listHidden(owner, "2026-12-01T12:00:00.000Z")).toEqual(["late"]);
     expect(await store.listHidden({ anonId: "other" }, "2026-12-01T12:00:00.000Z")).toEqual([]);
   });
+
+  it("keeps the time of a thumbs-down given again, and lists the ones given after a time", async () => {
+    const { openSqlite } = await import("./sqlite");
+    let clock = new Date("2026-12-01T06:00:00.000Z");
+    const store = createStore(openSqlite(":memory:"), () => clock);
+    await store.migrate();
+    const owner = { anonId: "a1" };
+    await store.saveFeedback(owner, "old", "thumbs_down");
+    await store.saveFeedback(owner, "flip", "thumbs_down");
+    clock = new Date("2026-12-02T06:00:00.000Z");
+    await store.saveFeedback(owner, "old", "thumbs_down");
+    await store.saveFeedback(owner, "flip", "thumbs_up");
+    await store.saveFeedback(owner, "flip", "thumbs_down");
+    await store.saveFeedback(owner, "new", "thumbs_down");
+    expect(await store.thumbsDownSince(owner, "2026-12-01T12:00:00.000Z")).toEqual(["flip", "new"]);
+    expect((await store.listFeedback(owner)).filter((f) => f.paperId === "old")).toEqual([{ paperId: "old", kind: "thumbs_down" }]);
+  });
 });

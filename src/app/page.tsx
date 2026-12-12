@@ -9,7 +9,7 @@ import { loadReactions } from "@/app/feedback/reactions";
 import { FrontPage } from "@/app/components/FrontPage";
 import { ItemRow } from "@/app/components/ItemCard";
 import { MarkTodayVisit } from "@/app/components/MarkTodayVisit";
-import { beforeHiding, countLine, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, todayList, type TodayRow } from "./today-view";
+import { beforeHiding, countLine, hiddenThisVisit, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, todayList, type TodayRow } from "./today-view";
 import { formatUpdated, latestUpdate } from "./updated";
 
 export const dynamic = "force-dynamic";
@@ -37,14 +37,14 @@ async function Today({ industry }: { industry: ReturnType<typeof parseIndustry> 
     given = reactions.given;
     const cutoff = todayCutoff(visit, now);
     const candidates = await store.listItems({ judgedAfter: cutoff });
-    // hidden since the previous visit ended: kept in place with Undo
-    const hiddenNow = new Set(owner ? await store.listHidden(owner, cutoff) : []);
-    // Ranked for this reader when they have rated papers (ADR 0006).
-    // ...as before this visit's Not for me presses, so hidden rows keep their slots
+    // hidden during this visit: kept in place with Undo, ranked as before the press
+    const hiddenNow = owner ? hiddenThisVisit(await store.listHidden(owner, cutoff), candidates) : new Set<string>();
     const { taste, feedback } = beforeHiding(
       owner ? await store.listTaste(owner) : { liked: [], disliked: [] },
       await store.feedbackTotals(),
       hiddenNow,
+      new Set(owner ? await store.thumbsDownSince(owner, cutoff) : []),
+      owner !== undefined && "readerId" in owner,
     );
     const boost = hasTaste(taste) ? personalBoost(candidates.map((i) => i.paper), taste) : undefined;
     list = todayList(candidates, now, { visit, feedback, boost, hidden: reactions.hidden, industry }, hiddenNow);

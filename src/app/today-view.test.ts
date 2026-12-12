@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { RANK_CONFIG } from "@/config/industries";
+import { personalBoost } from "@/rank/similar";
 import { todayItems } from "@/rank/today";
 import type { Item } from "@/store/types";
-import { beforeHiding, countLine, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, todayList } from "./today-view";
+import { beforeHiding, countLine, emptyLine, formatDay, hiddenThisVisit, parseIndustry, rowFacts, todayFilters, todayList } from "./today-view";
 
 const now = new Date("2026-12-12T12:00:00Z");
 
@@ -106,22 +107,56 @@ describe("todayList", () => {
   });
 });
 
-describe("beforeHiding", () => {
-  it("takes this visit's Not for me presses out of the reader's taste and the thumbs totals", () => {
-    const paper = (id: string) => item(id, ["cs.CR"], 3).paper;
-    const taste = { liked: [paper("l")], disliked: [paper("b"), paper("old")] };
-    const r = beforeHiding(taste, new Map([["b", -1], ["old", -2], ["l", 1]]), new Set(["b"]));
-    expect(r.taste.disliked.map((p) => p.id)).toEqual(["old"]);
-    expect(r.taste.liked.map((p) => p.id)).toEqual(["l"]);
-    expect([...r.feedback]).toEqual([["b", 0], ["old", -2], ["l", 1]]);
+describe("Not for me across visits", () => {
+  // the previous Today visit was last seen at M; P was hidden after M; S is a new paper much like P, U an unrelated one
+  const M = "2026-12-11T09:00:00Z";
+  const visit = { seenBefore: "2026-12-11T08:00:00Z", lastSeen: M };
+  const later = new Date("2026-12-12T12:00:00Z"); // the previous visit has ended, so the cutoff is M
+  const text = (id: string, words: string, o: number, judgedAt: string): Item => {
+    const i = item(id, ["cs.CR"], o, judgedAt);
+    return { ...i, paper: { ...i.paper, title: words, abstract: words } };
+  };
+  const P = text("P", "prompt injection probes for browser agents on real web pages", 5, "2026-12-11T07:00:00Z");
+  const S = text("S", "prompt injection probes for browser agents on crawled web pages", 4, "2026-12-12T06:00:00Z");
+  const U = text("U", "wash trading detection on small crypto exchanges", 3, "2026-12-12T06:00:00Z");
+
+  /** Today as the page builds it, for an anonymous reader whose thumbs-down on P is in `freshDown` or not. */
+  function today(now: Date, v: typeof visit | undefined, hiddenSinceCutoff: string[], freshDown: string[]) {
+    const items = [P, S, U].filter((i) => i.judgedAt! > (v ? v.lastSeen : "0"));
+    const hiddenNow = hiddenThisVisit(hiddenSinceCutoff, items);
+    const { taste, feedback } = beforeHiding({ liked: [], disliked: [P.paper] }, new Map(), hiddenNow, new Set(freshDown), false);
+    const boost = personalBoost(items.map((i) => i.paper), taste);
+    return todayList(items, now, { visit: v, feedback, boost, hidden: new Set(["P"]) }, hiddenNow);
+  }
+  const ids = (r: ReturnType<typeof todayList>) => r.rows.map((x) => `${x.item.paper.id}${x.undo ? "(undo)" : ""}`);
+
+  it("(a) counts the dislike of a paper hidden after the last view on the next visit, so a similar paper drops", () => {
+    // P was shown in the previous visit, so it isn't new now: no Undo row, and its dislike counts at once
+    const r = today(later, visit, ["P"], ["P"]);
+    expect(ids(r)).toEqual(["U", "S"]);
+    const dots = r.rows.map((x) => rowFacts(x.item).dots);
+    expect(dots[0]).toBeGreaterThanOrEqual(dots[1]!);
   });
 
-  it("keeps a hidden row in the slot it had before Not for me", () => {
-    const items = [item("a", ["cs.CR"], 5), item("b", ["cs.CR"], 4), item("c", ["cs.CR"], 4)];
-    const hiddenNow = new Set(["b"]);
-    // b was second; its thumbs-down alone would drop it below c
-    const { feedback } = beforeHiding({ liked: [], disliked: [] }, new Map([["b", -1]]), hiddenNow);
-    const r = todayList(items, now, { feedback, hidden: hiddenNow }, hiddenNow);
-    expect(r.rows.map((x) => x.item.paper.id)).toEqual(["a", "b", "c"]);
+  it("(b) keeps a paper hidden in this visit in its slot, ranked as before the press", () => {
+    // first visit: everything from the past 7 days is new, P included; P was hidden a moment ago
+    const r = today(later, undefined, ["P"], ["P"]);
+    expect(ids(r)).toEqual(["P(undo)", "S", "U"]);
+  });
+
+  it("(c) never drops an older thumbs-down", () => {
+    // P is hidden in this visit, but the reader had given it a thumbs-down before the cutoff
+    const r = today(later, undefined, ["P"], []);
+    // the dislike still counts: S drops below U, and P keeps the slot its old thumbs-down gave it
+    expect(ids(r)).toEqual(["P(undo)", "U", "S"]);
+    const { feedback, taste } = beforeHiding({ liked: [], disliked: [P.paper] }, new Map([["P", -1]]), new Set(["P"]), new Set(), true);
+    expect(feedback.get("P")).toBe(-1);
+    expect(taste.disliked.map((p) => p.id)).toEqual(["P"]);
+  });
+
+  it("gives back one thumb only for a signed-in reader's fresh thumbs-down", () => {
+    const totals = new Map([["P", -1]]);
+    expect(beforeHiding({ liked: [], disliked: [] }, totals, new Set(["P"]), new Set(["P"]), true).feedback.get("P")).toBe(0);
+    expect(beforeHiding({ liked: [], disliked: [] }, totals, new Set(["P"]), new Set(["P"]), false).feedback.get("P")).toBe(-1);
   });
 });
