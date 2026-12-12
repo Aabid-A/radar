@@ -71,4 +71,25 @@ describe("note autosave", () => {
     await autosave.flush();
     expect(statuses).toEqual(["saving", "idle"]);
   });
+
+  it("takes a note changed on another device only when nothing here is unstored", async () => {
+    let finish!: (ok: boolean) => void;
+    const { autosave, save } = setup("old", vi.fn(() => new Promise<boolean>((r) => (finish = r))));
+    expect(autosave.pending()).toBe(false);
+    expect(autosave.adopt("from the iPad")).toBe(true);
+    // the adopted note counts as stored: nothing to save
+    await autosave.flush();
+    expect(save).not.toHaveBeenCalled();
+
+    autosave.change("typing here");
+    expect(autosave.pending()).toBe(true);
+    expect(autosave.adopt("newer from the iPad")).toBe(false);
+    const saving = autosave.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(autosave.pending()).toBe(true); // still being saved
+    finish(true);
+    await saving;
+    expect(autosave.pending()).toBe(false);
+    expect(save.mock.calls).toEqual([["typing here"]]);
+  });
 });

@@ -32,7 +32,10 @@ npm run radar                # open http://localhost:3000
   `RADAR_MODE` changed, then serves it. Set `PORT` to use another port.
 - It runs in personal mode (`RADAR_MODE=personal`), which hides sign-up, the
   waitlist and the Monday email. Set `RADAR_MODE=hosted` in `.env.local` to see
-  them.
+  them. In personal mode every browser and device is the same reader. The first
+  personal run merges the browsers' earlier saves, notes and ratings into that
+  reader, once: anything a browser saves while the same database runs in hosted
+  mode later stays with that browser.
 
 ### Judging with Claude instead of Gemini
 

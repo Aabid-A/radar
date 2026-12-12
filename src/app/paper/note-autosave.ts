@@ -11,6 +11,13 @@ export type NoteAutosave = {
   flush(): Promise<void>;
   /** The page is being unloaded: hand the newest unstored text to `send`, which outlives the page. */
   leave(): void;
+  /** True while the reader's newest text isn't stored yet (waiting for a pause, or being saved). */
+  pending(): boolean;
+  /**
+   * The stored note changed elsewhere (another device, #94): take `text` as stored and return true, unless
+   * the reader has unstored text here, which is kept (false).
+   */
+  adopt(text: string): boolean;
 };
 
 /**
@@ -30,11 +37,13 @@ export function createNoteAutosave(deps: {
   let latest = deps.initial;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let queue: Promise<void> = Promise.resolve();
+  let saving = false;
 
   const run = async () => {
     const text = latest;
     if (text === stored) return;
     onStatus("saving");
+    saving = true;
     try {
       const ok = await save(text);
       if (ok) stored = text;
@@ -42,8 +51,11 @@ export function createNoteAutosave(deps: {
       onStatus(ok ? "saved" : text.trim() === "" ? "idle" : "error");
     } catch {
       onStatus("error");
+    } finally {
+      saving = false;
     }
   };
+  const pending = () => saving || latest !== stored;
 
   const flush = () => {
     clearTimeout(timer);
@@ -66,6 +78,12 @@ export function createNoteAutosave(deps: {
       send(latest);
       // Counted as stored, so a page restored from the back/forward cache doesn't send it twice.
       stored = latest;
+    },
+    pending,
+    adopt(text) {
+      if (pending()) return false;
+      stored = latest = text;
+      return true;
     },
   };
 }

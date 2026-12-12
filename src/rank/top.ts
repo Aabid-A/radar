@@ -93,6 +93,9 @@ export function topList(
   return { items: official, candidates };
 }
 
+/** The weights a reader's mix stands for: the official ones without a mix. */
+export const readerWeights = (mix: Mix | null | undefined, defaults: Weights = RANK_CONFIG.weights): Weights => (mix ? mixToWeights(mix, defaults) : defaults);
+
 /** What a reader's own order is made of: their mix, everyone's thumbs, their personal boost, and what they hid. */
 export type ReaderRanking = {
   /** Paper id -> net thumbs from every reader. */
@@ -113,7 +116,7 @@ export type ReaderRanking = {
  */
 export function readerRanked(items: readonly Item[], reader: ReaderRanking = {}, defaults: Weights = RANK_CONFIG.weights): RankedItem[] {
   const categories = reader.industry ? new Set(categoriesFor([reader.industry])) : undefined;
-  const weights = reader.mix ? mixToWeights(reader.mix, defaults) : defaults;
+  const weights = readerWeights(reader.mix, defaults);
   return items
     .filter((i) => !reader.hidden?.has(i.paper.id) && (!categories || i.paper.categories.some((c) => categories.has(c))))
     .map((i) => ({

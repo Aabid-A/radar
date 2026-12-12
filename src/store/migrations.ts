@@ -1,6 +1,13 @@
+import { mergeAnonymousReaders } from "./one-reader";
+import type { Db } from "./types";
+
 // Plain SQL that both Postgres and SQLite accept. Append new migrations; never edit old ones.
 // Lists (authors, categories) are JSON text so the two databases behave the same.
-export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
+// `run` is a data step written in code, run after `sql`. A `personalOnly` migration runs only when a
+// personal Radar migrates; elsewhere it is skipped and not recorded, so a personal Radar still runs it later.
+export type Migration = { id: number; sql: string | string[]; run?: (db: Db) => Promise<void>; personalOnly?: true };
+
+export const MIGRATIONS: Migration[] = [
   {
     id: 1,
     sql: `CREATE TABLE papers (
@@ -221,5 +228,23 @@ export const MIGRATIONS: { id: number; sql: string | string[] }[] = [
       hidden_at TEXT NOT NULL,
       PRIMARY KEY (owner, paper_id)
     )`,
+  },
+  {
+    id: 23,
+    // A reader's mix, kept on the server in personal mode so every device ranks the same (#94).
+    // Owner keys as in visits. The official mix has no row.
+    sql: `CREATE TABLE reader_mixes (
+      owner TEXT PRIMARY KEY,
+      mix TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+  },
+  {
+    id: 24,
+    // Personal mode has one reader on every device (#94): fold every browser's anonymous feedback,
+    // notes, hidden items and visits into that reader. See one-reader.ts.
+    sql: [],
+    run: mergeAnonymousReaders,
+    personalOnly: true,
   },
 ];

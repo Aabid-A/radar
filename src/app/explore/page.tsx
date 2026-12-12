@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { categoriesFor, RANK_CONFIG } from "@/config/industries";
 import { isPersonal } from "@/config/mode";
-import { parseMix } from "@/rank/mix";
 import { hasTaste, personalBoost } from "@/rank/similar";
 import { reachable, sinceDate, topList } from "@/rank/top";
 import { openStoreFromEnv } from "@/store";
 import type { Item } from "@/store/types";
+import { readerMix } from "@/app/feedback/mix";
 import { feedbackOwner } from "@/app/feedback/owner";
 import { loadReactions } from "@/app/feedback/reactions";
 import { FrontPage } from "@/app/components/FrontPage";
@@ -35,14 +35,18 @@ export const dynamic = "force-dynamic";
 export default async function ExplorePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   if (!isPersonal()) return <FrontPage />;
   const query = await searchParams;
-  const mix = parseMix(typeof query.mix === "string" ? query.mix : undefined);
-  return <Explore state={{ industry: parseIndustry(query.industry), since: parseExploreSince(query.since), mix, limit: parseLimit(query.limit) }} />;
+  return <Explore query={query} links={{ industry: parseIndustry(query.industry), since: parseExploreSince(query.since), limit: parseLimit(query.limit) }} />;
 }
 
-/** The top list from every stored paper: industry and time filters, search, and the reader's mix. */
-async function Explore({ state }: { state: ExploreState }) {
+/**
+ * The top list from every stored paper: industry and time filters, search, and the reader's mix. The mix
+ * is the stored one, the same on every device (#94), so `links` (the filters for this page's own links)
+ * carry none; a `?mix=` link becomes the stored mix.
+ */
+async function Explore({ query, links }: { query: Record<string, string | string[] | undefined>; links: ExploreState }) {
   const now = new Date();
   const store = openStoreFromEnv();
+  let state = links;
   let list: { rows: TodayRow[]; total: number };
   let given: Set<string>;
   let pool: Item[];
@@ -50,6 +54,7 @@ async function Explore({ state }: { state: ExploreState }) {
   try {
     await store.migrate();
     const owner = await feedbackOwner(store, false);
+    state = { ...links, mix: await readerMix(store, owner, "/explore", query) };
     const items = await store.listItems({ categories: state.industry ? categoriesFor([state.industry]) : undefined, since: sinceDate(state.since, now) });
     const reactions = await loadReactions(store, owner);
     given = reactions.given;
@@ -82,7 +87,7 @@ async function Explore({ state }: { state: ExploreState }) {
     await store.close();
   }
   const weights = weightsOf(state.mix);
-  const more = moreHref(state, list.total);
+  const more = moreHref(links, list.total);
   const first = list.rows.find((r) => !r.undo)?.item;
 
   return (
@@ -105,7 +110,7 @@ async function Explore({ state }: { state: ExploreState }) {
       </form>
 
       <form className="today-filters" action="/explore" method="get">
-        <Keep state={state} without="industry" />
+        <Keep state={links} without="industry" />
         <div role="group" aria-label="Industry">
           {todayFilters(state.industry).map((f) => (
             <button key={f.label} type="submit" name={f.value ? "industry" : undefined} value={f.value} aria-pressed={f.pressed} className="chip">
@@ -117,7 +122,7 @@ async function Explore({ state }: { state: ExploreState }) {
 
       <div className="explore-bar">
         <form action="/explore" method="get">
-          <Keep state={state} without="since" />
+          <Keep state={links} without="since" />
           <div role="group" aria-label="Time" className="time-filters">
             {timeFilters(state.since).map((f) => (
               <button key={f.label} type="submit" name={f.value ? "since" : undefined} value={f.value} aria-pressed={f.pressed} className="time-filter">
@@ -126,7 +131,7 @@ async function Explore({ state }: { state: ExploreState }) {
             ))}
           </div>
         </form>
-        <TuneRanking pool={pool} defaults={RANK_CONFIG.weights} firstId={first?.paper.id} first={first?.paper.title} />
+        <TuneRanking pool={pool} defaults={RANK_CONFIG.weights} storedMix={state.mix ?? null} firstId={first?.paper.id} first={first?.paper.title} />
       </div>
 
       {list.rows.length > 0 ? (
@@ -154,7 +159,7 @@ async function Explore({ state }: { state: ExploreState }) {
           {state.since !== "any" ? (
             <>
               <p className="meta">Older papers are under All time.</p>
-              <Link className="button" href={exploreHref({ ...state, since: "any", limit: PAGE_SIZE })}>
+              <Link className="button" href={exploreHref({ ...links, since: "any", limit: PAGE_SIZE })}>
                 See all time
               </Link>
             </>

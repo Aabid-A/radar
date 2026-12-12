@@ -5,7 +5,9 @@ import { loadReactions } from "@/app/feedback/reactions";
 import { ItemCard, ItemRow } from "@/app/components/ItemCard";
 import { rowFacts } from "@/app/today-view";
 import { isPersonal } from "@/config/mode";
-import { boostRanked, rankItems } from "@/rank/rank";
+import { parseMix, type Mix } from "@/rank/mix";
+import { boostRanked } from "@/rank/rank";
+import { readerRanked, readerWeights } from "@/rank/top";
 import { industriesOf, MIN_WORD_LETTERS, parseQuery, search } from "@/rank/search";
 import { hasTaste, personalBoost } from "@/rank/similar";
 import { openStoreFromEnv } from "@/store";
@@ -22,6 +24,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   let results: RankedItem[] = [];
   let total = 0;
   let reactions: Awaited<ReturnType<typeof loadReactions>> = { given: new Set(), hidden: new Set() };
+  let mix: Mix | undefined;
   if (query.kind === "ok") {
     const store = openStoreFromEnv();
     try {
@@ -29,8 +32,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       const items = await store.listItems();
       const owner = await feedbackOwner(store, false);
       reactions = await loadReactions(store, owner);
+      // personal mode ranks by the reader's stored mix (#94), so the order and dots match Explore
+      mix = isPersonal() && owner ? parseMix(await store.getMix(owner)) : undefined;
       // the reader's order of everything (scores and thumbs), then the matches, best first
-      const ranked = rankItems(items, items.length, await store.feedbackTotals());
+      const ranked = readerRanked(items, { feedback: await store.feedbackTotals(), mix });
       let found = search(ranked, query, Infinity);
       // personal ranking (ADR 0006) breaks ties between equal matches; only the matches need a boost
       const taste = owner ? await store.listTaste(owner) : { liked: [], disliked: [] };
@@ -74,7 +79,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           {results.map((item, n) => (
             <li key={item.paper.id}>
               {/* Explore's rows (ADR 0007), numbered by match; a hidden paper is still found, with Undo */}
-              <ItemRow item={{ ...item, rank: n + 1 }} saved={reactions.given.has(`${item.paper.id}:save`)} hidden={reactions.hidden.has(item.paper.id)} {...rowFacts(item)} />
+              <ItemRow item={{ ...item, rank: n + 1 }} saved={reactions.given.has(`${item.paper.id}:save`)} hidden={reactions.hidden.has(item.paper.id)} {...rowFacts(item, readerWeights(mix))} />
             </li>
           ))}
         </ol>

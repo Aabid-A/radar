@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { saveNote } from "@/app/feedback/actions";
+import { trackUnsaved } from "@/app/components/refresh-on-focus";
 import { createNoteAutosave, type NoteAutosave, type NoteStatus } from "./note-autosave";
 
 const STATUS_TEXT: Record<NoteStatus, string> = {
@@ -20,6 +21,7 @@ export function NoteBox({ paperId, initial, maxLength, isSaved }: { paperId: str
   const [note, setNote] = useState(initial);
   const [status, setStatus] = useState<NoteStatus>("idle");
   const autosave = useRef<NoteAutosave | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const saver = createNoteAutosave({
@@ -35,6 +37,8 @@ export function NoteBox({ paperId, initial, maxLength, isSaved }: { paperId: str
       onStatus: setStatus,
     });
     autosave.current = saver;
+    // the page waits to refresh while the note isn't stored (see RefreshOnFocus)
+    const untrack = trackUnsaved(saver.pending);
     const onHidden = () => {
       if (document.visibilityState === "hidden") void saver.flush();
     };
@@ -42,6 +46,7 @@ export function NoteBox({ paperId, initial, maxLength, isSaved }: { paperId: str
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("pagehide", onPageHide);
     return () => {
+      untrack();
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", onPageHide);
       // leaving within the app: the server action call carries on after this component is gone
@@ -51,6 +56,13 @@ export function NoteBox({ paperId, initial, maxLength, isSaved }: { paperId: str
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paperId]);
 
+  // A refresh brought a note written on another device (#94): show it, unless the reader is in the box or
+  // has text here that isn't stored yet.
+  useEffect(() => {
+    if (document.activeElement === box.current || !autosave.current?.adopt(initial)) return;
+    setNote(initial);
+  }, [initial]);
+
   const id = `note-${paperId}`;
   return (
     <div className="note-box">
@@ -59,6 +71,7 @@ export function NoteBox({ paperId, initial, maxLength, isSaved }: { paperId: str
       </label>
       <textarea
         id={id}
+        ref={box}
         value={note}
         maxLength={maxLength}
         rows={4}

@@ -3,12 +3,14 @@ import { notFound } from "next/navigation";
 import { categoriesFor, INDUSTRY_LABELS, RANK_CONFIG } from "@/config/industries";
 import { isIndustry } from "@/rank/rank";
 import { parseSince, reachable, SINCE, sinceDate, topList, type Since } from "@/rank/top";
-import { parseMix } from "@/rank/mix";
+import type { Mix } from "@/rank/mix";
 import { parseView } from "@/rank/view";
 import { hasTaste, personalBoost } from "@/rank/similar";
 import { countNew, isNew, newCutoff } from "@/rank/visits";
 import { openStoreFromEnv } from "@/store";
 import { feedbackOwner } from "@/app/feedback/owner";
+import { readerMix } from "@/app/feedback/mix";
+import { isPersonal } from "@/config/mode";
 import { loadReactions } from "@/app/feedback/reactions";
 import type { RankedItem } from "@/store/types";
 import { DisplaySettings } from "@/app/components/DisplaySettings";
@@ -46,9 +48,11 @@ export default async function TopPage({
   // what's new since the last visit: papers judged after `cutoff` (none on a first visit)
   let cutoff: string | undefined;
   let newCount = 0;
+  let mix: Mix | undefined;
   try {
     await store.migrate();
     const owner = await feedbackOwner(store, false);
+    mix = await readerMix(store, owner, `/briefing/${industry}`, query);
     cutoff = owner ? newCutoff((await store.listVisits(owner)).get(industry), new Date()) : undefined;
     const categories = categoriesFor([industry]);
     const onlyNew = askedNew && cutoff !== undefined;
@@ -66,7 +70,7 @@ export default async function TopPage({
     const boost = rated ? personalBoost(items.filter((i) => near.has(i.paper.id)).map((i) => i.paper), taste) : undefined;
     // "Ranked for you" only when the ratings moved something
     personal = (boost?.size ?? 0) > 0;
-    top = topList(items, RANK_CONFIG.weights, feedback, { mix: parseMix(param("mix")), view, boost });
+    top = topList(items, RANK_CONFIG.weights, feedback, { mix, view, boost });
     weeks = await store.listBriefingWeeks(industry);
   } finally {
     await store.close();
@@ -106,6 +110,7 @@ export default async function TopPage({
           settings={<DisplaySettings />}
           live
           personal={personal}
+          storedMix={isPersonal() ? (mix ?? null) : undefined}
         />
       ) : (
         <div className="notice">

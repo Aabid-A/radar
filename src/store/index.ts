@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { ReadingPath } from "@/learn/types";
 import type { Paper } from "@/sources/arxiv/types";
+import { isPersonal } from "@/config/mode";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import { SAVED_STATUSES, TODAY_VISIT_KEY, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type Store, type Visit } from "./types";
+import { PERSONAL_ANON_ID, SAVED_STATUSES, TODAY_VISIT_KEY, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type Store, type Visit } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -71,14 +72,16 @@ function inCategories(categories: readonly string[] | undefined): { sql: string;
   };
 }
 
-export function createStore(db: Db, now: () => Date = () => new Date()): Store {
+/** `personal`: this is a personal Radar (RADAR_MODE=personal), which also runs the personal-only migrations. */
+export function createStore(db: Db, now: () => Date = () => new Date(), { personal = false }: { personal?: boolean } = {}): Store {
   return {
     async migrate() {
       await db.run("CREATE TABLE IF NOT EXISTS schema_migrations (id INTEGER PRIMARY KEY)");
       const done = new Set((await db.query("SELECT id FROM schema_migrations")).map((r) => Number(r.id)));
       for (const m of MIGRATIONS) {
-        if (done.has(m.id)) continue;
+        if (done.has(m.id) || (m.personalOnly && !personal)) continue;
         for (const stmt of Array.isArray(m.sql) ? m.sql : [m.sql]) await db.run(stmt);
+        await m.run?.(db);
         await db.run("INSERT INTO schema_migrations (id) VALUES (?)", [m.id]);
       }
     },
@@ -326,6 +329,23 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
       await writeVisit(db, owner, industry, visit);
     },
 
+    async getMix(owner) {
+      const [row] = await db.query("SELECT mix FROM reader_mixes WHERE owner = ?", [ownerKey(owner)]);
+      return row ? String(row.mix) : undefined;
+    },
+
+    async saveMix(owner, mix) {
+      if (mix === undefined) {
+        await db.run("DELETE FROM reader_mixes WHERE owner = ?", [ownerKey(owner)]);
+        return;
+      }
+      await db.run(
+        `INSERT INTO reader_mixes (owner, mix, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT (owner) DO UPDATE SET mix = excluded.mix, updated_at = excluded.updated_at`,
+        [ownerKey(owner), mix, now().toISOString()],
+      );
+    },
+
     async countAttempt(key, expiresAt) {
       await db.run("DELETE FROM rate_counts WHERE expires_at < ?", [now().toISOString()]);
       const [row] = await db.query(
@@ -520,6 +540,8 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
     },
 
     async claimAnonymousFeedback(anonId, readerId) {
+      // the personal reader's data is never claimed, whatever a cookie says
+      if (anonId === PERSONAL_ANON_ID) return 0;
       // The reader's own answer wins: drop anonymous rows that clash with it, so a paper keeps one thumb.
       await db.run(
         `DELETE FROM feedback WHERE anon_id = ? AND EXISTS (
@@ -543,7 +565,8 @@ export function createStore(db: Db, now: () => Date = () => new Date()): Store {
 /** DATABASE_URL: `postgres://...` for Postgres, `sqlite:<path>` (or unset: `sqlite:radar.db`) for local SQLite. */
 export function openStoreFromEnv(url = process.env.DATABASE_URL): Store {
   const target = url ?? "sqlite:radar.db";
-  if (/^postgres(ql)?:\/\//.test(target)) return createStore(openPostgres(target));
-  if (target.startsWith("sqlite:")) return createStore(openSqlite(target.slice("sqlite:".length)));
+  const options = { personal: isPersonal() };
+  if (/^postgres(ql)?:\/\//.test(target)) return createStore(openPostgres(target), undefined, options);
+  if (target.startsWith("sqlite:")) return createStore(openSqlite(target.slice("sqlite:".length)), undefined, options);
   throw new Error("DATABASE_URL must start with postgres://, postgresql:// or sqlite:");
 }

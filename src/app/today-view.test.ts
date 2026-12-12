@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RANK_CONFIG } from "@/config/industries";
 import { personalBoost } from "@/rank/similar";
 import { todayItems } from "@/rank/today";
+import { readerWeights } from "@/rank/top";
 import type { Item } from "@/store/types";
 import { beforeHiding, countLine, emptyLine, formatDay, hiddenThisVisit, parseIndustry, rowFacts, todayFilters, todayList } from "./today-view";
 
@@ -100,6 +101,20 @@ describe("todayList", () => {
 
   it("shows the paper as before once Undo has removed it from hidden", () => {
     expect(ids(todayList(items, now, { hidden: new Set() }, new Set()))).toEqual(["a", "b", "c"]);
+  });
+
+  it("ranks by the reader's stored mix, and the dots follow it", () => {
+    const pick = (id: string, opportunity: number, commercial: number): Item => {
+      const i = item(id, ["cs.CR"], opportunity);
+      return { ...i, judged: { ...i.judged, commercial } };
+    };
+    const both = [pick("big-bet", 5, 1), pick("earner", 2, 5)];
+    expect(ids(todayList(both, now, {}, new Set()))).toEqual(["big-bet", "earner"]);
+    const mix = { x: 100, y: 0 }; // the commercial corner
+    const r = todayList(both, now, { mix }, new Set());
+    expect(ids(r)).toEqual(["earner", "big-bet"]);
+    const dots = r.rows.map((x) => rowFacts(x.item, readerWeights(mix)).dots);
+    expect(dots).toEqual([...dots].sort((a, b) => b - a));
   });
 
   it("stops at the size, hidden rows included", () => {
