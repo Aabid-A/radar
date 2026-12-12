@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { LEARN_CONFIG } from "@/config/industries";
 import type { JsonSchema, ModelAdapter } from "@/judge/model";
 import type { GraphPaper, OpenAlexClient } from "@/sources/openalex/client";
 import type { Store } from "@/store";
 import type { ReadingPath, ReadingStep } from "./types";
 
-const promptFile = (name: string) => readFileSync(new URL(`./prompts/${name}`, import.meta.url), "utf8");
+// Not `new URL(..., import.meta.url)`: the production build swaps that for a URL that readFileSync refuses.
+const promptFile = (name: string) => readFileSync(join(process.cwd(), "src/learn/prompts", name), "utf8");
 
 /** From the papers an item cites: the most cited, at most `max`, oldest first (foundations first). */
 export function selectPathPapers(candidates: GraphPaper[], max: number = LEARN_CONFIG.maxPathPapers): GraphPaper[] {
