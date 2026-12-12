@@ -1,9 +1,9 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { latestRuns } from "@/local/update-runs";
 
 // Runs the real `npm run update` and `npm run autopilot` scripts in a temporary folder, against a database that accepts the connection and never answers.
@@ -24,6 +24,9 @@ beforeEach(async () => {
   // The autopilot reads the git state. On a branch other than main it skips the pull, so nothing here uses the network.
   git("init", "-b", "test-branch");
   git("commit", "--allow-empty", "--no-verify", "-m", "start");
+  // A stand-in for the Mac's notification command, so a failed run in a test shows nothing on screen. In .git, to keep the folder clean.
+  mkdirSync(join(dir, ".git", "bin"));
+  writeFileSync(join(dir, ".git", "bin", "osascript"), "#!/bin/sh\n", { mode: 0o755 });
   server = createServer();
   connected = new Promise((done) =>
     server.on("connection", (s) => {
@@ -52,6 +55,7 @@ function start(script: string, databaseUrl: string) {
     detached: true, // its own process group, so a test can signal all of it
     env: {
       ...env,
+      PATH: `${join(dir, ".git", "bin")}:${env.PATH}`,
       DATABASE_URL: databaseUrl,
       RADAR_MODE: "personal",
       RADAR_MODEL_PROVIDER: "gemini",
@@ -63,6 +67,7 @@ function start(script: string, databaseUrl: string) {
   run.stderr.on("data", (d) => (output += d));
   const closed = new Promise<number | null>((done) => run.once("close", done));
   child = run;
+  void closed.then(() => (child = undefined));
   return { run, closed, output: () => output };
 }
 
@@ -114,14 +119,46 @@ describe.each(["run-update.ts", "run-autopilot.ts"])("%s", (script) => {
 
 describe("run-autopilot.ts during the pull", () => {
   it.each([
+    ["SIGTERM to the command", false],
+    ["Ctrl+C in the terminal", true],
+  ])("records a run stopped during the merge by %s, and lets the merge finish", async (_, wholeGroup) => {
+    git("branch", "-m", "main");
+    const origin = join(dir, ".git", "origin.git");
+    const other = join(dir, ".git", "other");
+    git("clone", "--bare", ".", origin);
+    git("clone", origin, other);
+    writeFileSync(join(other, "a.slow"), "new\n");
+    git("-C", other, "add", "a.slow");
+    git("-C", other, "commit", "--no-verify", "-m", "newer");
+    git("-C", other, "push", "origin", "main");
+    git("remote", "add", "origin", origin);
+    // A slow checkout: git runs this filter while it writes the new file.
+    writeFileSync(join(dir, ".git", "info", "attributes"), "*.slow filter=slow\n");
+    writeFileSync(join(dir, ".git", "info", "exclude"), "data/\n");
+    git("config", "filter.slow.smudge", `touch '${join(dir, ".git", "merging")}'; sleep 1; cat`);
+    const { run, closed, output } = start("run-autopilot.ts", `postgres://radar:s3cret@127.0.0.1:${port()}/radar`);
+    await vi.waitUntil(() => existsSync(join(dir, ".git", "merging")) || run.exitCode !== null, 15_000);
+    if (wholeGroup) process.kill(-run.pid!, "SIGINT");
+    else run.kill("SIGTERM");
+    expect(await closed, output()).toBe(wholeGroup ? 130 : 143);
+    expect(latestRuns(5, join(dir, "data"))).toEqual([expect.objectContaining({ outcome: "failed", failed: { step: "Update", reason: "interrupted" } })]);
+    expect(existsSync(join(dir, "data", "update.lock"))).toBe(false);
+    const ask = (...args: string[]) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8" }).trim();
+    await vi.waitUntil(() => ask("rev-parse", "HEAD") === ask("rev-parse", "origin/main"), 5_000);
+    await vi.waitUntil(() => ask("status", "--porcelain") === "", 5_000);
+  }, 25_000);
+
+  it.each([
     ["SIGINT", 130],
     ["SIGTERM", 143],
   ] as const)("records a run stopped by %s and releases the lock", async (signal, exitCode) => {
     git("branch", "-m", "main");
-    git("remote", "add", "origin", `git://127.0.0.1:${port()}/never-answers`);
+    git("remote", "add", "origin", `http://127.0.0.1:${port()}/never-answers`);
     const { code } = await interruptedRun("run-autopilot.ts", signal);
     expect(latestRuns(5, join(dir, "data"))).toEqual([expect.objectContaining({ outcome: "failed", failed: { step: "Update", reason: "interrupted" } })]);
     expect(existsSync(join(dir, "data", "update.lock"))).toBe(false);
     expect(code).toBe(exitCode);
+    // Neither git nor its helper (git-remote-http) is left running.
+    await vi.waitUntil(() => !execFileSync("ps", ["-axo", "command"], { encoding: "utf8" }).includes(`127.0.0.1:${port()}/never-answers`), 5_000);
   }, 20_000);
 });
