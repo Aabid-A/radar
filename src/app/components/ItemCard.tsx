@@ -1,8 +1,9 @@
-import { notForMe, react, save, undoNotForMe } from "@/app/feedback/actions";
+import { react } from "@/app/feedback/actions";
 import { authorLine, formatPublished } from "@/app/briefing/format";
 import type { RankedItem } from "@/store/types";
 import { paperPath } from "@/app/paper/path";
 import { Reasons } from "./Reasons";
+import { HiddenNotice, NotForMeForm, SaveForm } from "./PaperActions";
 import { AXES, ScoreDots } from "./Scores";
 
 const REACTIONS = [
@@ -22,16 +23,8 @@ function Reactions({ paperId, given }: { paperId: string; given: Set<string> }) 
           </button>
         </form>
       ))}
-      <form action={save}>
-        <input type="hidden" name="paper" value={paperId} />
-        <button type="submit" aria-pressed={given.has(`${paperId}:save`)}>
-          Save
-        </button>
-      </form>
-      <form action={notForMe}>
-        <input type="hidden" name="paper" value={paperId} />
-        <button type="submit">Not for me</button>
-      </form>
+      <SaveForm paperId={paperId} saved={given.has(`${paperId}:save`)} />
+      <NotForMeForm paperId={paperId} />
     </div>
   );
 }
@@ -44,11 +37,7 @@ function HiddenItem({ item }: { item: RankedItem }) {
       <p>
         <a href={paperPath(paper.id)}>{paper.title}</a>
       </p>
-      <form action={undoNotForMe}>
-        <input type="hidden" name="paper" value={paper.id} />
-        <span className="muted">Hidden from your lists. </span>
-        <button type="submit">Undo</button>
-      </form>
+      <HiddenNotice paperId={paper.id} />
     </article>
   );
 }

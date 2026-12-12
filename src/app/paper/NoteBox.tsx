@@ -2,13 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { saveNote } from "@/app/feedback/actions";
+import { createNoteAutosave, type NoteAutosave, type NoteStatus } from "./note-autosave";
 
-/** How long typing must pause before the note is stored. */
-const PAUSE_MS = 800;
-
-type Status = "idle" | "saving" | "saved" | "error";
-
-const STATUS_TEXT: Record<Status, string> = {
+const STATUS_TEXT: Record<NoteStatus, string> = {
   idle: "",
   saving: "Saving…",
   saved: "Saved",
@@ -16,36 +12,44 @@ const STATUS_TEXT: Record<Status, string> = {
 };
 
 /**
- * The reader's note on a paper. It stores itself after a pause in typing and when the box loses focus,
- * so there is no Save button. A note on a paper that isn't saved saves it (see `saveNote`).
+ * The reader's note on a paper. It stores itself after a pause in typing, when the box loses focus and
+ * when the reader leaves the page, so there is no Save button. A note on a paper that isn't saved saves it
+ * (see `saveNote`).
  */
 export function NoteBox({ paperId, initial, maxLength, isSaved }: { paperId: string; initial: string; maxLength: number; isSaved: boolean }) {
   const [note, setNote] = useState(initial);
-  const [status, setStatus] = useState<Status>("idle");
-  const stored = useRef(initial);
-  const latest = useRef(initial);
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [status, setStatus] = useState<NoteStatus>("idle");
+  const autosave = useRef<NoteAutosave | null>(null);
 
-  // One save at a time, always of the newest text, so an older save never lands after a newer one.
-  const flush = () => {
-    clearTimeout(timer.current);
-    queue.current = queue.current.then(async () => {
-      const text = latest.current;
-      if (text === stored.current) return;
-      setStatus("saving");
-      try {
-        const { stored: ok } = await saveNote(paperId, text);
-        if (ok) stored.current = text;
-        // A blank note on a paper that isn't saved is simply not kept: nothing to report.
-        setStatus(ok ? "saved" : text.trim() === "" ? "idle" : "error");
-      } catch {
-        setStatus("error");
-      }
+  useEffect(() => {
+    const saver = createNoteAutosave({
+      initial,
+      save: async (text) => (await saveNote(paperId, text)).stored,
+      // a page being unloaded can't wait for a server action; a beacon outlives it
+      send: (text) => {
+        const form = new FormData();
+        form.set("paper", paperId);
+        form.set("note", text);
+        navigator.sendBeacon("/paper/note", form);
+      },
+      onStatus: setStatus,
     });
-  };
-
-  useEffect(() => () => clearTimeout(timer.current), []);
+    autosave.current = saver;
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") void saver.flush();
+    };
+    const onPageHide = () => saver.leave();
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", onPageHide);
+      // leaving within the app: the server action call carries on after this component is gone
+      void saver.flush();
+    };
+    // `initial` only seeds the saver; a refresh of the page must not reset what the reader typed
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paperId]);
 
   const id = `note-${paperId}`;
   return (
@@ -62,11 +66,9 @@ export function NoteBox({ paperId, initial, maxLength, isSaved }: { paperId: str
         aria-describedby={`${id}-hint ${id}-status`}
         onChange={(e) => {
           setNote(e.target.value);
-          latest.current = e.target.value;
-          clearTimeout(timer.current);
-          timer.current = setTimeout(flush, PAUSE_MS);
+          autosave.current?.change(e.target.value);
         }}
-        onBlur={flush}
+        onBlur={() => void autosave.current?.flush()}
       />
       <p className="note-foot">
         <span id={`${id}-hint`} className="meta">

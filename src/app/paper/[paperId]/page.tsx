@@ -1,9 +1,9 @@
-import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { formatPublished } from "@/app/briefing/format";
-import { notForMe, save, undoNotForMe } from "@/app/feedback/actions";
 import { feedbackOwner } from "@/app/feedback/owner";
 import { loadReactions } from "@/app/feedback/reactions";
+import { HiddenNotice, NotForMeForm, SaveForm } from "@/app/components/PaperActions";
 import { AXES, ScoreDots } from "@/app/components/Scores";
 import { loadReadingPath } from "@/app/learn/reading-path";
 import { INDUSTRY_LABELS } from "@/config/industries";
@@ -37,17 +37,7 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
     await store.close();
   }
 
-  if (!item) {
-    return (
-      <main className="paper">
-        <p className="label">Paper</p>
-        <h1>We don&apos;t have that paper</h1>
-        <p className="lede">
-          It may not be judged yet. Papers are fetched and judged daily. <Link href="/">Back to the list</Link>
-        </p>
-      </main>
-    );
-  }
+  if (!item) notFound();
 
   const { paper, judged, repos, citationCount } = item;
   const industries = industriesOf(paper.categories).map((i) => INDUSTRY_LABELS[i]);
@@ -62,25 +52,11 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
 
       <div className="paper-actions">
         {hidden ? (
-          <form action={undoNotForMe} className="paper-hidden">
-            <input type="hidden" name="paper" value={paper.id} />
-            <span className="meta">Hidden from your lists.</span>
-            <button type="submit">Undo</button>
-          </form>
+          <HiddenNotice paperId={paper.id} className="paper-hidden" />
         ) : (
           <>
-            <form action={save}>
-              <input type="hidden" name="paper" value={paper.id} />
-              <button type="submit" className="pill-save" aria-pressed={saved}>
-                {saved ? "Saved" : "Save"}
-              </button>
-            </form>
-            <form action={notForMe}>
-              <input type="hidden" name="paper" value={paper.id} />
-              <button type="submit" className="pill-quiet">
-                Not for me
-              </button>
-            </form>
+            <SaveForm paperId={paper.id} saved={saved} className="pill-save" />
+            <NotForMeForm paperId={paper.id} className="pill-quiet" />
           </>
         )}
         <a className="button" href={pdfLink(paper)} target="_blank" rel="noopener noreferrer">
@@ -88,7 +64,8 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
         </a>
       </div>
 
-      <NoteBox paperId={paper.id} initial={note} maxLength={MAX_NOTE_LENGTH} isSaved={saved} />
+      {/* A note saves the paper, which would quietly undo Not for me; Undo comes first. */}
+      {!hidden && <NoteBox paperId={paper.id} initial={note} maxLength={MAX_NOTE_LENGTH} isSaved={saved} />}
 
       <section aria-labelledby="scores">
         <h2 id="scores" className="label paper-section">
