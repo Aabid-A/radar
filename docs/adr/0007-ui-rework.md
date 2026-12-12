@@ -18,6 +18,8 @@ Personal mode is rebuilt around one daily job: catching up on what's new.
   ends with "You're caught up" and a link to Explore. On a first visit it shows
   the best of the past 7 days. Today's visit is kept per reader; in personal
   mode every device is the same reader (#94).
+  ADR 0010 replaces which items Today lists: those judged on the latest day,
+  with no visits. The rest of this point stands.
 - **Three places: Today, Explore, Saved.** Explore holds the **top list** with
   industry and time filters, **search**, and Tune ranking (the **mix** pad and
   **mix map**, in a panel). Saved keeps its Building and Exploring groups,

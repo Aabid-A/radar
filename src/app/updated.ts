@@ -33,7 +33,7 @@ const clock = (d: Date, timeZone?: string) => new Intl.DateTimeFormat("en-GB", {
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /** "today", "yesterday" or "9 December", for when `at` falls on the reader's clock. */
-function dayWord(at: Date, now: Date, timeZone?: string): string {
+export function dayWord(at: Date, now: Date, timeZone?: string): string {
   const gap = daysBetween(dayKey(at, timeZone), dayKey(now, timeZone));
   if (gap === 0) return "today";
   if (gap === 1) return "yesterday";

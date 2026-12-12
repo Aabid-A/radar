@@ -40,7 +40,10 @@ export type Item = {
 
 export type RankedItem = Item & { rank: number; combined: number };
 
-/** The visits table key for the Today page; it is not an industry, so it can't collide with one. */
+/**
+ * The visits table key the Today page recorded its visits under until ADR 0010. Nothing writes it now, but stored
+ * rows stay, so industry visits must skip it.
+ */
 export const TODAY_VISIT_KEY = "today";
 
 /**
@@ -155,9 +158,6 @@ export type Store = {
   listSaved(owner: { anonId: string } | { readerId: string }): Promise<Saved[]>;
   /** Sets the note and/or status of a paper the owner has saved; false (and nothing kept) if it isn't saved. */
   updateSaved(owner: { anonId: string } | { readerId: string }, paperId: string, change: { note?: string; status?: SavedStatus }): Promise<boolean>;
-  /** This owner's Today visit record (kept in the visits table under TODAY_VISIT_KEY). */
-  getTodayVisit(owner: { anonId: string } | { readerId: string }): Promise<Visit | undefined>;
-  saveTodayVisit(owner: { anonId: string } | { readerId: string }, visit: Visit): Promise<void>;
   saveVisit(owner: { anonId: string } | { readerId: string }, industry: string, visit: Visit): Promise<void>;
   /** This owner's stored mix ("x,y", as in a `?mix=` link), if they keep one on the server. */
   getMix(owner: { anonId: string } | { readerId: string }): Promise<string | undefined>;

@@ -13,8 +13,8 @@ import type { loadReactions } from "@/app/feedback/reactions";
 import { beforeHiding, rowFacts, type TodayRow } from "@/app/today-view";
 import { exploreList, MAX_ROWS, PAGE_SIZE, undoSince, weightsOf } from "./explore-view";
 
-/** What Explore knows about the reader it ranks for. */
-export type ExploreReader = {
+/** What Explore and Today know about the reader they rank for. */
+export type ListReader = {
   taste: Taste;
   /** Paper id -> net thumbs. */
   feedback: ReadonlyMap<string, number>;
@@ -27,8 +27,8 @@ export type ExploreReader = {
 
 type Reactions = Awaited<ReturnType<typeof loadReactions>>;
 
-/** Reads what Explore ranks by. It writes nothing. */
-export async function loadExploreReader(store: Store, owner: Owner | undefined, reactions: Reactions, mix: Mix | undefined, now: Date): Promise<ExploreReader> {
+/** Reads what Explore and Today rank by. It writes nothing. */
+export async function loadListReader(store: Store, owner: Owner | undefined, reactions: Reactions, mix: Mix | undefined, now: Date): Promise<ListReader> {
   const since = undoSince(now);
   const hiddenNow = new Set(owner ? await store.listHidden(owner, since) : []);
   const { taste, feedback } = beforeHiding(
@@ -48,7 +48,7 @@ export async function loadExploreReader(store: Store, owner: Owner | undefined, 
  */
 export function exploreRanking(
   items: readonly Item[],
-  reader: ExploreReader,
+  reader: ListReader,
   limit: number,
 ): { rows: TodayRow[]; total: number; visible: Item[]; boost?: ReadonlyMap<string, number> } {
   const { taste, feedback, hidden, hiddenNow, mix } = reader;
@@ -66,7 +66,7 @@ export function exploreRanking(
  * on how many rows it shows, so this ranks for the page that reaches the paper (the longest page for papers
  * past it). A hidden paper gets the score it would have if it were still listed.
  */
-export function scoreInExplore(items: readonly Item[], reader: ExploreReader, paperId: string): number | undefined {
+export function scoreInExplore(items: readonly Item[], reader: ListReader, paperId: string): number | undefined {
   const listed = reader.hidden.has(paperId) ? { ...reader, hiddenNow: new Set([...reader.hiddenNow, paperId]) } : reader;
   let limit = PAGE_SIZE;
   for (;;) {
@@ -81,6 +81,6 @@ export function scoreInExplore(items: readonly Item[], reader: ExploreReader, pa
 /** A paper's overall score for its own page: the one its row has in Explore with no filters, under the reader's stored mix. */
 export async function loadExploreScore(store: Store, owner: Owner | undefined, reactions: Reactions, paperId: string, now: Date): Promise<number | undefined> {
   const mix = await readerMix(store, owner, "/explore", {}); // no link, so this only reads the stored mix
-  const reader = await loadExploreReader(store, owner, reactions, mix, now);
+  const reader = await loadListReader(store, owner, reactions, mix, now);
   return scoreInExplore(await store.listItems(), reader, paperId);
 }

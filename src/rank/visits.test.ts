@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createStore } from "@/store";
-import { openSqlite } from "@/store/sqlite";
-import { countNew, isNew, markTodayVisit, newCutoff, nextVisit, VISIT_GAP_MS } from "./visits";
+import { countNew, isNew, newCutoff, nextVisit, VISIT_GAP_MS } from "./visits";
 
 const t = (min: number) => new Date(Date.UTC(2026, 11, 1, 9, 0) + min * 60_000);
 const iso = (min: number) => t(min).toISOString();
@@ -41,20 +39,5 @@ describe("visits", () => {
     expect(isNew(iso(5), undefined)).toBe(false);
     expect(isNew(undefined, iso(0))).toBe(false);
     expect(countNew([{ judgedAt: iso(5) }, { judgedAt: iso(-5) }, {}], iso(0))).toBe(1);
-  });
-});
-
-describe("markTodayVisit", () => {
-  it("records views per owner, keeping a visit going under the gap and starting a new one after it", async () => {
-    const store = createStore(openSqlite(":memory:"));
-    await store.migrate();
-    const me = { readerId: "r1" };
-    expect(await markTodayVisit(store, me, t(0))).toBeUndefined();
-    expect(await store.getTodayVisit(me)).toEqual({ seenBefore: null, lastSeen: iso(0) });
-    expect(await markTodayVisit(store, me, t(10))).toEqual({ seenBefore: null, lastSeen: iso(0) });
-    await markTodayVisit(store, me, t(24 * 60));
-    expect(await store.getTodayVisit(me)).toEqual({ seenBefore: iso(10), lastSeen: iso(24 * 60) });
-    expect(await store.getTodayVisit({ anonId: "r1" })).toBeUndefined();
-    expect((await store.listVisits(me)).size).toBe(0);
   });
 });

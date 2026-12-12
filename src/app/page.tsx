@@ -1,20 +1,17 @@
 import Link from "next/link";
 import { isPersonal } from "@/config/mode";
 import type { Mix } from "@/rank/mix";
-import { todayCutoff } from "@/rank/today";
 import { readerWeights } from "@/rank/top";
-import { hasTaste, personalBoost } from "@/rank/similar";
-import { newCutoff } from "@/rank/visits";
 import { openStoreFromEnv } from "@/store";
 import { feedbackOwner } from "@/app/feedback/owner";
 import { readerMix } from "@/app/feedback/mix";
 import { loadReactions } from "@/app/feedback/reactions";
 import { FrontPage } from "@/app/components/FrontPage";
 import { ItemRow } from "@/app/components/ItemCard";
-import { MarkTodayVisit } from "@/app/components/MarkTodayVisit";
-import { beforeHiding, countLine, hiddenThisVisit, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, todayList } from "./today-view";
+import { loadToday } from "./today-ranking";
+import { countLine, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, type TodayList } from "./today-view";
 import { StatusLineText } from "@/app/components/StatusLineText";
-import { latestUpdate, statusLine } from "./updated";
+import { statusLine } from "./updated";
 
 export const dynamic = "force-dynamic";
 
@@ -24,13 +21,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   return <Today query={await searchParams} />;
 }
 
-/** Today: what was judged since the reader's last visit, every industry or one, best first, at most 10. */
+/** Today: what was judged on the latest day with any judging (ADR 0010), every industry or one, best first, at most 10. */
 async function Today({ query }: { query: Record<string, string | string[] | undefined> }) {
   const industry = parseIndustry(query.industry);
   const now = new Date();
   const store = openStoreFromEnv();
-  let list: ReturnType<typeof todayList>;
-  let firstVisit: boolean;
+  let list: TodayList;
   let given: Set<string>;
   let mix: Mix | undefined;
   try {
@@ -38,36 +34,20 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
     const owner = await feedbackOwner(store, false);
     // ranked by the reader's stored mix, as Explore is (#94)
     mix = await readerMix(store, owner, "/", query);
-    // the visit before this view; MarkTodayVisit records this one once the page is shown
-    const visit = owner ? await store.getTodayVisit(owner) : undefined;
-    firstVisit = newCutoff(visit, now) === undefined;
     const reactions = await loadReactions(store, owner);
     given = reactions.given;
-    const cutoff = todayCutoff(visit, now);
-    const candidates = await store.listItems({ judgedAfter: cutoff });
-    // hidden during this visit: kept in place with Undo, ranked as before the press
-    const hiddenNow = owner ? hiddenThisVisit(await store.listHidden(owner, cutoff), candidates) : new Set<string>();
-    const { taste, feedback } = beforeHiding(
-      owner ? await store.listTaste(owner) : { liked: [], disliked: [] },
-      await store.feedbackTotals(),
-      hiddenNow,
-      new Set(owner ? await store.thumbsDownSince(owner, cutoff) : []),
-      owner !== undefined && "readerId" in owner,
-    );
-    const boost = hasTaste(taste) ? personalBoost(candidates.map((i) => i.paper), taste) : undefined;
-    list = todayList(candidates, now, { visit, feedback, boost, hidden: reactions.hidden, industry, mix }, hiddenNow);
+    list = await loadToday(store, owner, reactions, { industry, mix }, now);
   } finally {
     await store.close();
   }
-  const [latest, status] = await Promise.all([latestUpdate(), statusLine()]);
+  const status = await statusLine();
 
   return (
     <main className="today">
-      <MarkTodayVisit />
       <header className="today-head">
         <p className="label">{formatDay(now)}</p>
         <h1>Today</h1>
-        {list.newCount > 0 && <p className="today-count">{countLine(list, firstVisit)}</p>}
+        {list.day && list.total > 0 && <p className="today-count">{countLine(list, list.day)}</p>}
         {status && <StatusLineText status={status} />}
       </header>
 
@@ -100,8 +80,8 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
         </>
       ) : (
         <section className="today-end" aria-labelledby="today-end">
-          <h2 id="today-end">{emptyLine(firstVisit, industry)}</h2>
-          <p className="meta">{latest ? "Explore has the best papers from any time." : "No papers are judged yet: run npm run update to fetch some."}</p>
+          <h2 id="today-end">{emptyLine(list, industry)}</h2>
+          <p className="meta">{list.day ? "Explore has the best papers from any time." : "No papers are judged yet: run npm run update to fetch some."}</p>
           <Link className="button" href="/explore">
             Explore more papers
           </Link>
