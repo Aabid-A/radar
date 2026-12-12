@@ -12,7 +12,7 @@ import { loadReactions } from "@/app/feedback/reactions";
 import { FrontPage } from "@/app/components/FrontPage";
 import { ItemRow } from "@/app/components/ItemCard";
 import { MarkTodayVisit } from "@/app/components/MarkTodayVisit";
-import { beforeHiding, countLine, hiddenThisVisit, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, todayList, type TodayRow } from "./today-view";
+import { beforeHiding, countLine, hiddenThisVisit, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, todayList } from "./today-view";
 import { StatusLineText } from "@/app/components/StatusLineText";
 import { latestUpdate, statusLine } from "./updated";
 
@@ -29,7 +29,7 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
   const industry = parseIndustry(query.industry);
   const now = new Date();
   const store = openStoreFromEnv();
-  let list: { rows: TodayRow[]; newCount: number };
+  let list: ReturnType<typeof todayList>;
   let firstVisit: boolean;
   let given: Set<string>;
   let mix: Mix | undefined;
@@ -67,7 +67,7 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
       <header className="today-head">
         <p className="label">{formatDay(now)}</p>
         <h1>Today</h1>
-        {list.newCount > 0 && <p className="today-count">{countLine(list.newCount, firstVisit)}</p>}
+        {list.newCount > 0 && <p className="today-count">{countLine(list, firstVisit)}</p>}
         {status && <StatusLineText status={status} />}
       </header>
 

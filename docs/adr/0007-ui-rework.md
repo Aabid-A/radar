@@ -26,9 +26,11 @@ Personal mode is rebuilt around one daily job: catching up on what's new.
   the paper's details, and its **reading path**. The Learn pages are folded
   into it. Old industry, search and learn URLs redirect, keeping their filters
   and query.
-- **Lighter rows.** Industry, one five-dot **overall score**, title, the
-  judge's one-line **reason**, and two actions: Save and Not for me. Save is a
-  save plus a thumbs-up. Not for me is a thumbs-down plus a **hidden item**,
+- **Lighter rows.** Industry, one five-dot **overall score**, the paper's
+  published date, title, the judge's one-line **reason**, and two actions: Save
+  and Not for me. The date was added later (#126): updates also judge older
+  papers, so a paper new to Today isn't always newly published. Save is a save
+  plus a thumbs-up. Not for me is a thumbs-down plus a **hidden item**,
   kept per reader (in personal mode every device is the same reader, #94) and
   still findable through search. Feedback storage does not change.
 - **Today and Explore follow the reader's personal ranking** (ADR 0006) and

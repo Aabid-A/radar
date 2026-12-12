@@ -1781,6 +1781,11 @@ html:has(.panel[open]) {
   margin: 0;
 }
 
+.row-date {
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
 .dots-overall .dot {
   width: var(--s2);
   height: var(--s2);

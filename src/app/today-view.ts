@@ -2,7 +2,7 @@ import { INDUSTRIES, INDUSTRY_LABELS, RANK_CONFIG, type Industry } from "@/confi
 import { isIndustry, overallDots, overallLabel, type Weights } from "@/rank/rank";
 import { industriesOf } from "@/rank/search";
 import type { Taste } from "@/rank/similar";
-import { TODAY_SIZE, todayItems, type TodayReader } from "@/rank/today";
+import { FIRST_VISIT_DAYS, TODAY_SIZE, todayItems, type TodayReader } from "@/rank/today";
 import type { Item, RankedItem } from "@/store/types";
 
 /** The industry asked for in Today's `industry` parameter; anything else means all industries. */
@@ -28,7 +28,8 @@ export type TodayRow = { item: RankedItem; undo: boolean };
 /**
  * Today's rows. A paper the reader marked Not for me during this visit (`hiddenNow`: hidden after the
  * previous visit ended, see todayCutoff) keeps its slot and shows Undo, so a slip costs nothing; papers in
- * `reader.hidden` hidden before that stay out. `newCount` counts the papers still shown.
+ * `reader.hidden` hidden before that stay out. `newCount` counts every paper judged since the cutoff that
+ * isn't hidden, and `shown` how many of those have a row.
  */
 export function todayList(
   items: readonly Item[],
@@ -36,15 +37,15 @@ export function todayList(
   reader: TodayReader,
   hiddenNow: ReadonlySet<string>,
   size: number = TODAY_SIZE,
-): { rows: TodayRow[]; newCount: number } {
+): { rows: TodayRow[]; newCount: number; shown: number } {
   const { rows, total } = keepSlots((hidden) => todayItems(items, now, { ...reader, hidden }, RANK_CONFIG.weights, Infinity).items, reader.hidden, hiddenNow, size);
-  return { rows, newCount: total };
+  return { rows, newCount: total, shown: rows.filter((r) => !r.undo).length };
 }
 
 /**
  * The first `size` rows of a reader's list, where a paper hidden just now (`hiddenNow`) keeps its slot and
  * shows Undo, and the rest of `hidden` stays out. `rank` orders the list without the papers it is given.
- * `total` counts the papers still shown.
+ * `total` counts every paper that isn't hidden, with or without a row.
  */
 export function keepSlots(
   rank: (hidden: ReadonlySet<string>) => RankedItem[],
@@ -99,15 +100,22 @@ export function rowFacts(item: RankedItem, weights: Weights = RANK_CONFIG.weight
 
 const noun = (n: number) => (n === 1 ? "paper" : "papers");
 
-/** The line under the heading. `firstVisit`: there is no previous visit, so Today shows the past 7 days. */
-export function countLine(newCount: number, firstVisit: boolean): string {
-  return firstVisit ? `${newCount} ${noun(newCount)} from the past 7 days, best first` : `${newCount} new ${noun(newCount)} since your last visit, best first`;
+/** The time Today covers. `firstVisit`: there is no previous visit, so Today goes back 7 days. */
+const period = (firstVisit: boolean) => (firstVisit ? `in the past ${FIRST_VISIT_DAYS} days` : "since your last visit");
+
+/**
+ * The line under the heading. It counts papers by when they were judged, not published. When some of them
+ * have no row it says how many show; hidden papers are in neither number.
+ */
+export function countLine({ newCount, shown }: { newCount: number; shown: number }, firstVisit: boolean): string {
+  const judged = `${newCount} ${noun(newCount)} judged ${period(firstVisit)}`;
+  return newCount > shown && shown > 0 ? `Top ${shown} of ${judged}` : `${judged}, best first`;
 }
 
 /** What Today says when its list is empty. */
 export function emptyLine(firstVisit: boolean, industry: Industry | undefined): string {
   const where = industry ? ` in ${INDUSTRY_LABELS[industry]}` : "";
-  return firstVisit ? `Nothing${where} from the past 7 days` : `Nothing new${where} since your last visit`;
+  return `Nothing judged${where} ${period(firstVisit)}`;
 }
 
 /** The date above Today's heading: "Saturday 12 December". */

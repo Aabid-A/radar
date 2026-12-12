@@ -96,7 +96,7 @@ export function ItemCard({ item, given, hidden, isNew = false }: { item: RankedI
 }
 
 /**
- * The light row Today uses: rank, industry, the overall score as five dots, the title, the judge's one-line
+ * The light row Today and Explore use: rank, industry, the overall score as five dots, the published date, the title, the judge's one-line
  * reason, and Save and Not for me. `industry`, `dots` and `dotsLabel` come from rowFacts (app/today-view.ts).
  * A paper hidden during this visit (`hidden`) keeps its slot: rank, title and Undo.
  */
@@ -132,6 +132,9 @@ export function ItemRow({
           <p className="row-meta">
             {industry && <span className="label">{industry}</span>}
             <OverallDots dots={dots} label={dotsLabel} />
+            <time className="row-date" dateTime={paper.publishedAt}>
+              {formatPublished(paper.publishedAt)}
+            </time>
           </p>
           <h2 className="row-title">{title}</h2>
           <p className="row-reason">{judged.opportunityReason}</p>

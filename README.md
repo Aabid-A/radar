@@ -72,7 +72,7 @@ answer or an update never started. The update cuts those files back when they pa
 | Line on Today | In `status` | Meaning |
 |---|---|---|
 | Updated today at 06:31 | ok | Everything worked. |
-| Updated today at 06:31 · 12 papers wait for the next update | partial | It worked, but papers are left for the next run (the run's limit or Gemini's). |
+| Updated today at 06:31 · 446 papers still to judge, up to 200 per update | partial | It worked, but papers are left to judge: an update judges at most 200, fewer if Gemini's limit is reached first. |
 | Today's update failed at 06:31: ... | failed | A step failed. The reason follows, and the log has the rest. |
 | Last updated 2 days ago | the last update's date | An update is due and hasn't run. |
 
