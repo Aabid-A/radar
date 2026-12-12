@@ -1,55 +1,75 @@
 /*
  * Design tokens: the only file that holds raw values (colours, fonts, sizes,
  * spacing, radii, motion). globals.css and the pages use var(--...) only.
- * Style mode A (quiet light), with a dark set below.
+ * Style mode B (cinematic dark), with the earlier quiet light set kept as an
+ * opt-in theme.
  *
  * To change...
  *   the overall look      --bg (page), --ink (text), --muted, --line (hairlines)
- *   links and highlights  --accent, --focus (keyboard focus ring)
- *   typefaces             --font-display (headings), --font-body, --font-label
+ *   softer text levels    --ink-soft (reasons, ledes), --faint (rank numbers, large text only)
+ *   links and highlights  --link, --link-hover, --accent (the one amber), --focus
+ *   the main button       --primary, --on-primary
+ *   form control edges    --line-control (at least 3:1 on the ground in the dark
+ *                         theme, the default; the light opt-in keeps its old value)
+ *   score dots            --dot-filled, --dot-empty
+ *   typefaces             --font-display (headings), --font-body, --font-label;
+ *                         the font files load in layout.tsx (next/font)
  *   text sizes            --text-label ... --text-display
  *   spacing and rhythm    --s1 ... --s8 (4px steps, doubling toward --s8)
  *   corner roundness      --radius-pill (buttons)
  *   feel of motion        --ease, --duration-ui, --duration-enter, --duration-shimmer
  *   page width            --measure
- * Dark colours: the second value in each light-dark() pair.
+ * Colours are light-dark(light, dark) pairs. Dark is the default for every
+ * reader; the light value only shows when the settings control picks Light.
+ * tokens.test.ts checks the contrast of the dark text pairs.
  * Display options: [data-theme] sets color-scheme, [data-density] re-sets the
  * spacing tokens at the bottom; both are set on <html> by the settings control.
  * Media query widths cannot use variables; they live in globals.css.
  */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
   /* colour: light-dark(light, dark) */
-  --bg: light-dark(#f6f7f4, #121311);
-  --ink: light-dark(#151413, #f1efe9);
-  --muted: light-dark(#5c5b57, #a9a8a1);
-  --line: light-dark(#c8c8c4, #3a3b37);
-  --accent: light-dark(#1d4f8c, #8fb6ec);
-  --focus: light-dark(#1d4f8c, #8fb6ec);
-  --surface: light-dark(#fbfbf9, #191a18);
-  --quiet-hover: light-dark(#ebece7, #242522);
+  --bg: light-dark(#f6f7f4, #0e1013);
+  --ink: light-dark(#151413, #eceae4);
+  --ink-soft: light-dark(#151413, #c9c7c1);
+  --muted: light-dark(#5c5b57, #a3a29d);
+  --faint: light-dark(#5c5b57, #7d7c78);
+  --line: light-dark(#c8c8c4, #262a31);
+  --line-control: light-dark(#c8c8c4, #63686f);
+  --accent: light-dark(#1d4f8c, #f0b44c);
+  --focus: light-dark(#1d4f8c, #f0b44c);
+  --link: light-dark(#1d4f8c, #eceae4);
+  --link-hover: light-dark(#1d4f8c, #f0b44c);
+  --primary: light-dark(#151413, #f0b44c);
+  --on-primary: light-dark(#f6f7f4, #0e1013);
+  --dot-filled: light-dark(#151413, #f0b44c);
+  --dot-empty: light-dark(#151413, #6b6e75);
+  --surface: light-dark(#fbfbf9, #15181d);
+  --quiet-hover: light-dark(#ebece7, #1c2026);
   --backdrop: light-dark(rgb(21 20 19 / 0.32), rgb(0 0 0 / 0.6));
 
   /* the mix map: four shades for territories (neighbours differ), the one the point is in,
      and the four attributes as steps from ink to pale in the share bar */
-  --map-tone-0: light-dark(#eeefea, #1c1d1a);
-  --map-tone-1: light-dark(#e3e4de, #262724);
-  --map-tone-2: light-dark(#d8d9d2, #30312d);
-  --map-tone-3: light-dark(#cdcec6, #3a3b37);
-  --map-here: light-dark(#d5e1f0, #1d3049);
+  --map-tone-0: light-dark(#eeefea, #16191e);
+  --map-tone-1: light-dark(#e3e4de, #1d2127);
+  --map-tone-2: light-dark(#d8d9d2, #242830);
+  --map-tone-3: light-dark(#cdcec6, #2b3038);
+  --map-here: light-dark(#d5e1f0, #33291a);
   --map-line: light-dark(#76756f, #8a8983);
   /* territory names: at least 4.5:1 on every map tone */
-  --map-label: light-dark(#52514d, #a9a8a1);
+  --map-label: light-dark(#52514d, #a3a29d);
   --mix-opportunity: var(--ink);
   --mix-commercial: light-dark(#5c5b57, #b5b4ad);
   --mix-ease: light-dark(#9a9992, #75746e);
   --mix-barriers: light-dark(#c9c8c1, #4a4945);
 
   /* fonts */
-  --font-display: "Newsreader", "Iowan Old Style", Georgia, serif;
-  --font-body: Inter, "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --font-label: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  /* fonts: next/font (layout.tsx) sets --font-space-grotesk, --font-inter and
+     --font-jetbrains-mono on <html>; the rest of each stack is the fallback */
+  --font-display: var(--font-space-grotesk, "Space Grotesk"), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-body: var(--font-inter, Inter), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-label: var(--font-jetbrains-mono, "JetBrains Mono"), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* font sizes and text rhythm */
   --text-label: 0.75rem;
@@ -59,9 +79,11 @@
   --text-display: clamp(2rem, 6vw, 3.25rem);
   --leading-body: 1.5;
   --leading-heading: 1.15;
-  --tracking-display: -0.01em;
+  --tracking-display: -0.03em;
+  --tracking-title: -0.02em;
   --tracking-label: 0.14em;
   --weight-normal: 400;
+  --weight-display: 500;
   --weight-strong: 600;
   --opacity-muted: 0.6;
   --cross-opacity: 0.28;

@@ -20,7 +20,7 @@ main {
 h1,
 h2 {
   font-family: var(--font-display);
-  font-weight: var(--weight-normal);
+  font-weight: var(--weight-display);
   line-height: var(--leading-heading);
   margin: 0;
 }
@@ -31,8 +31,12 @@ h1 {
 }
 
 a {
-  color: var(--accent);
+  color: var(--link);
   text-underline-offset: var(--link-offset);
+}
+
+a:hover {
+  color: var(--link-hover);
 }
 
 a:focus-visible {
@@ -71,12 +75,13 @@ a:focus-visible {
 
 .item h2 {
   font-size: var(--text-title);
+  letter-spacing: var(--tracking-title);
 }
 
 .rank {
   font-family: var(--font-display);
   font-size: var(--text-title);
-  color: var(--muted);
+  color: var(--faint);
 }
 
 /* the four scores on one quiet row: a name and five dots each */
@@ -132,12 +137,13 @@ a:focus-visible {
 .dot {
   width: var(--dot-size);
   height: var(--dot-size);
-  border: var(--border-width) solid var(--ink);
+  border: var(--border-width) solid var(--dot-empty);
   border-radius: var(--radius-pill);
 }
 
 .dot[data-filled="true"] {
-  background: var(--ink);
+  border-color: var(--dot-filled);
+  background: var(--dot-filled);
 }
 
 .why {
@@ -269,7 +275,7 @@ input[type="email"],
 input[type="search"] {
   font: inherit;
   padding: var(--s2) var(--s3);
-  border: var(--border-width) solid var(--line);
+  border: var(--border-width) solid var(--line-control);
   background: transparent;
   color: var(--ink);
 }
@@ -376,7 +382,7 @@ fieldset {
   font: inherit;
   color: var(--ink);
   background: var(--bg);
-  border: var(--border-width) solid var(--line);
+  border: var(--border-width) solid var(--line-control);
   border-radius: var(--radius-control);
   padding: var(--s2) var(--s3);
 }
@@ -451,7 +457,7 @@ fieldset {
   font: inherit;
   color: var(--ink);
   background: var(--bg);
-  border: var(--border-width) solid var(--line);
+  border: var(--border-width) solid var(--line-control);
   padding: var(--s1) var(--s2);
 }
 
@@ -997,8 +1003,9 @@ fieldset {
 
 .button-primary,
 .button-primary:hover {
-  background: var(--ink);
-  color: var(--bg);
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 /* ---- home ---- */
@@ -1214,6 +1221,7 @@ fieldset {
 
 .summary {
   margin: var(--s2) 0 0;
+  color: var(--ink-soft);
 }
 
 .byline span + span::before {
@@ -1290,7 +1298,7 @@ html:has(.panel[open]) {
 .panel-section select {
   min-height: var(--tap-target);
   padding: 0 var(--s3);
-  border: var(--border-width) solid var(--line);
+  border: var(--border-width) solid var(--line-control);
   border-radius: var(--radius-control);
   background: var(--bg);
   color: var(--ink);
