@@ -31,11 +31,12 @@ const TOOLS: { kind: Tool["kind"]; label: string; icon: ReactNode }[] = [
   { kind: "eraser", label: "Eraser", icon: <path d="M8 20h12M5.5 15.5l9-9a2 2 0 012.8 0l2.2 2.2a2 2 0 010 2.8L12 19H8.5l-3-3a2 2 0 010-.5zM10 11l5 5" /> },
 ];
 
-const SAVE_TEXT: Record<SaveState, string> = {
-  saved: "Saved",
-  saving: "Saving",
-  retrying: "Not saved yet: marks save once the laptop can be reached",
-  refused: "Some marks couldn't be saved",
+/** Short, so the toolbar keeps to one row; the rest is said to a screen reader and in the mouse's tooltip. */
+const SAVE_TEXT: Record<SaveState, { short: string; more?: string }> = {
+  saved: { short: "Saved" },
+  saving: { short: "Saving" },
+  retrying: { short: "Not saved yet", more: "marks save once the laptop can be reached" },
+  refused: { short: "Some not saved", more: "the laptop refused some marks" },
 };
 
 function Icon({ children }: { children: ReactNode }) {
@@ -78,6 +79,7 @@ export const ReaderToolbar = memo(function ReaderToolbar({ tool, onTool, onUndo,
                 role="radio"
                 aria-checked={tool.kind === t.kind}
                 className="reader-tool"
+                data-tool-button={t.kind}
                 onClick={() => pick(t.kind)}
                 disabled={disabled}
                 title={t.label}
@@ -88,7 +90,12 @@ export const ReaderToolbar = memo(function ReaderToolbar({ tool, onTool, onUndo,
             ))}
           </div>
 
-          {tool.kind === "note" && <p className="reader-hint">Tap the page to pin a note</p>}
+          {/* shown only where it fits on the toolbar's row: otherwise it wraps out of sight in its slot */}
+          {tool.kind === "note" && (
+            <div className="reader-hint-slot">
+              <p className="reader-hint">Tap the page to pin a note</p>
+            </div>
+          )}
 
           {(tool.kind === "pen" || tool.kind === "highlighter") && (
             <div className="reader-group" role="radiogroup" aria-label={`${tool.kind === "pen" ? "Pen" : "Highlighter"} colour`}>
@@ -135,14 +142,15 @@ export const ReaderToolbar = memo(function ReaderToolbar({ tool, onTool, onUndo,
             </button>
           </div>
 
-          <p className="reader-save" data-state={saveState} role="status">
-            {SAVE_TEXT[saveState]}
+          <p className="reader-save" data-state={saveState} role="status" title={SAVE_TEXT[saveState].more}>
+            {SAVE_TEXT[saveState].short}
+            {SAVE_TEXT[saveState].more && <span className="visually-hidden">: {SAVE_TEXT[saveState].more}</span>}
           </p>
         </>
       )}
 
-      <a className="reader-tool reader-arxiv" href={arxivUrl} target="_blank" rel="noopener noreferrer">
-        <span>arXiv PDF</span>
+      <a className="reader-tool reader-arxiv" href={arxivUrl} target="_blank" rel="noopener noreferrer" title="arXiv PDF">
+        <span className="reader-arxiv-label">arXiv PDF</span>
         <Icon>
           <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5" />
         </Icon>

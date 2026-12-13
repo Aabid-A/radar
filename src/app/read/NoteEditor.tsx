@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef } from "react";
 import { MARK_LIMITS, type Note, type PageSize } from "@/pdf/marks";
 import type { SaveState } from "./marks-saver";
+import { noteSpot } from "./note-spot";
 
 type Props = {
   note: Note;
@@ -71,13 +72,12 @@ export function NoteEditor({ note, isNew, size, saveState, onType, onClose, onDe
   const blank = note.text.trim() === "";
   const status = blank ? (isNew ? "Type to keep this note" : "Left empty, this note is deleted") : STATUS[saveState];
   const below = note.y / size.height < OPENS_BELOW_UNTIL;
-  const place = { "--note-x": `${(note.x / size.width) * 100}%`, "--note-y": `${(note.y / size.height) * 100}%` } as CSSProperties;
 
   return (
     <div
       className="note-editor"
       data-side={below ? "below" : "above"}
-      style={place}
+      style={noteSpot(note, size).style}
       role="dialog"
       aria-label={`Note on page ${note.page}`}
       onKeyDown={(e) => {

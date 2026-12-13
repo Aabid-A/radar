@@ -1,9 +1,10 @@
 "use client";
 
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { isNote, isStroke, newMarkId, toPagePoint, touchesStroke, type Mark, type MarkColour, type Note, type PageSize, type Stroke, type StrokeKind, type StrokePoint } from "@/pdf/marks";
 import { wholeStrokes, type Step } from "./marks-by-page";
+import { noteSpot } from "./note-spot";
 import { detailArea, MAX_CANVAS_PIXELS, needsDetail, renderScale } from "./render-scale";
 import { strokeOutline } from "./stroke-outline";
 
@@ -193,8 +194,9 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
   // the stroke being drawn: points kept outside React, the path updated once a frame
   const drawing = useRef<{ pointerId: number; points: StrokePoint[]; erased: Stroke[]; frame: number } | null>(null);
 
-  // a tap with the notes tool: where it went down. A finger that scrolls or pinches is cancelled, so never places one.
-  const noteTap = useRef<{ pointerId: number; x: number; y: number } | null>(null);
+  // A tap with the notes tool: where it went down. A finger that scrolls or pinches is cancelled, so never places one;
+  // a second finger down before the first lifts makes it no tap at all, even when neither moves far.
+  const noteTap = useRef<{ pointerId: number; x: number; y: number; others: boolean } | null>(null);
 
   const pointOf = (e: { clientX: number; clientY: number }, svg: SVGSVGElement) => toPagePoint({ x: e.clientX, y: e.clientY }, svg.getBoundingClientRect(), size);
 
@@ -215,7 +217,8 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     if (tool.kind === "note") {
       // A finger, the Pencil or the mouse places a note: placing isn't drawing, and a tap doesn't stop a scroll.
       // (The Pencil's touches are stopped in PdfReader, so it gives no click: the tap is read from the pointer.)
-      if ((e.pointerType !== "mouse" || e.button === 0) && sizeKnown) noteTap.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+      if (noteTap.current) noteTap.current.others = true;
+      else if ((e.pointerType !== "mouse" || e.button === 0) && sizeKnown) noteTap.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, others: false };
       return;
     }
     // a finger scrolls and zooms; only a pen or the main mouse button marks
@@ -253,7 +256,7 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     const tap = noteTap.current;
     if (tap?.pointerId === e.pointerId) {
       noteTap.current = null;
-      if (keep && tool.kind === "note" && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= TAP_SLOP_PX) onPlaceNote(number, pointOf(e, e.currentTarget));
+      if (keep && !tap.others && tool.kind === "note" && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= TAP_SLOP_PX) onPlaceNote(number, pointOf(e, e.currentTarget));
       return;
     }
     const d = drawing.current;
@@ -333,12 +336,14 @@ function pageLabel(page: number, strokes: number, notes: number): string {
 const MARKER_PREVIEW = 80;
 
 /**
- * A note's marker: a small tab on the page, centred on the note's spot, the same size on screen at any zoom. Its
- * button is a full tap target around it, so a finger, the Pencil or the mouse opens it.
+ * A note's marker: a small tab like a pin's flag, its square corner on the note's spot and the rest leaning toward the
+ * middle of the page, so it covers little next to the spot and never leaves the page. The same size on screen at any
+ * zoom. Its button is a full tap target around the tab, so a finger, the Pencil or the mouse opens it.
  */
 function NoteMarker({ note, size, open, onOpen }: { note: Note; size: PageSize; open: boolean; onOpen: (note: Note) => void }) {
   const text = note.text.trim().replace(/\s+/g, " ");
   const preview = text.length > MARKER_PREVIEW ? `${text.slice(0, MARKER_PREVIEW - 1)}…` : text;
+  const spot = noteSpot(note, size);
   return (
     <button
       type="button"
@@ -347,7 +352,9 @@ function NoteMarker({ note, size, open, onOpen }: { note: Note; size: PageSize; 
       aria-expanded={open}
       aria-label={preview ? `Note: ${preview}` : "New note"}
       title={preview || undefined}
-      style={{ "--note-x": `${(note.x / size.width) * 100}%`, "--note-y": `${(note.y / size.height) * 100}%` } as CSSProperties}
+      data-side={spot.side}
+      data-vertical={spot.vertical}
+      style={spot.style}
       onClick={() => onOpen(note)}
       // the click opens the note and focuses its text: the press mustn't take the focus (and the iPad's keyboard) away
       onMouseDown={(e) => e.preventDefault()}

@@ -2441,6 +2441,11 @@ body:has(main.reader) .site-footer-personal {
   background: var(--paper);
 }
 
+/* a note's tap target may reach past a page's side: it mustn't widen what scrolls sideways */
+.reader-pages {
+  overflow-x: clip;
+}
+
 .reader-canvas,
 .reader-marks {
   position: absolute;
@@ -2500,19 +2505,32 @@ body:has(main.reader) .site-footer-personal {
   fill: var(--mark-pink);
 }
 
-/* the notes tool's hint, where a stroke's colours would be */
+/*
+ * The notes tool's hint, where a stroke's colours would be. Its slot takes only the room left on the toolbar's row
+ * and is one row high: a hint that doesn't fit wraps below the empty first item, out of sight, and the toolbar never
+ * grows a second row for it.
+ */
+.reader-hint-slot {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  height: var(--tap-target);
+  overflow: hidden;
+}
+
+.reader-hint-slot::before {
+  content: "";
+  height: var(--tap-target);
+}
+
 .reader-hint {
   margin: 0;
   padding: 0 var(--s2);
   font-size: var(--text-small);
   color: var(--muted);
-}
-
-/* narrower, the hint would push the toolbar onto a second line: the tool's name and the empty note say enough */
-@media (max-width: 960px) {
-  .reader-hint {
-    display: none;
-  }
+  white-space: nowrap;
 }
 
 .reader-marks[data-tool="note"] {
@@ -2527,13 +2545,16 @@ body:has(main.reader) .site-footer-personal {
 }
 
 /*
- * A full tap target, centred on the note's spot (kept inside the page at its edges), around a small tab: the tab
- * hides little of the text, the button is easy to hit with a finger.
+ * A small tab like a pin's flag: its square corner sits on the note's spot and the tab leans toward the middle of
+ * the page (data-side, data-vertical; note-spot.ts), so it hides little beside the spot and never leaves the page.
+ * Its button is a full tap target centred on the tab.
  */
 .note-marker {
+  --tab-dx: calc(var(--note-marker-size) / 2);
+  --tab-dy: calc(var(--note-marker-size) / -2);
   position: absolute;
-  left: clamp(calc(var(--tap-target) / 2), var(--note-x), calc(100% - var(--tap-target) / 2));
-  top: clamp(calc(var(--tap-target) / 2), var(--note-y), calc(100% - var(--tap-target) / 2));
+  left: var(--note-x);
+  top: var(--note-y);
   display: grid;
   place-items: center;
   width: var(--tap-target);
@@ -2541,11 +2562,19 @@ body:has(main.reader) .site-footer-personal {
   padding: 0;
   border: 0;
   background: transparent;
-  transform: translate(-50%, -50%);
+  transform: translate(calc(-50% + var(--tab-dx)), calc(-50% + var(--tab-dy)));
   pointer-events: auto;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+}
+
+.note-marker[data-side="left"] {
+  --tab-dx: calc(var(--note-marker-size) / -2);
+}
+
+.note-marker[data-vertical="down"] {
+  --tab-dy: calc(var(--note-marker-size) / 2);
 }
 
 .note-marker-tab {
@@ -2554,10 +2583,31 @@ body:has(main.reader) .site-footer-personal {
   width: var(--note-marker-size);
   height: var(--note-marker-size);
   border: var(--border-width) solid var(--note-marker-edge);
-  border-radius: var(--radius-control) var(--radius-control) var(--radius-control) 0;
+  border-radius: var(--radius-control);
   background: var(--note-marker);
   color: var(--note-marker-ink);
+  transform-origin: bottom left;
   transition: transform var(--duration-ui) var(--ease), box-shadow var(--duration-ui) var(--ease);
+}
+
+/* the square corner is the one on the spot; hovering grows the tab from it */
+.note-marker[data-side="right"][data-vertical="up"] .note-marker-tab {
+  border-bottom-left-radius: 0;
+}
+
+.note-marker[data-side="left"][data-vertical="up"] .note-marker-tab {
+  border-bottom-right-radius: 0;
+  transform-origin: bottom right;
+}
+
+.note-marker[data-side="right"][data-vertical="down"] .note-marker-tab {
+  border-top-left-radius: 0;
+  transform-origin: top left;
+}
+
+.note-marker[data-side="left"][data-vertical="down"] .note-marker-tab {
+  border-top-right-radius: 0;
+  transform-origin: top right;
 }
 
 .note-marker-tab svg {
@@ -2605,8 +2655,8 @@ body:has(main.reader) .site-footer-personal {
   color: var(--ink);
   box-shadow: 0 var(--s2) var(--s6) var(--backdrop);
   animation: note-editor-in var(--duration-enter) var(--ease);
-  /* scrolled into view clear of the sticky toolbar */
-  scroll-margin: calc(var(--tap-target) + var(--s4)) 0 var(--s4);
+  /* scrolled into view clear of the sticky toolbar, at its real height (PdfReader sets it) */
+  scroll-margin: calc(var(--reader-toolbar-height, var(--tap-target)) + var(--s4)) 0 var(--s4);
 }
 
 .note-editor[data-side="below"] {
@@ -2767,6 +2817,25 @@ body:has(main.reader) .site-footer-personal {
 .reader-problem .button:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-width);
+}
+
+/*
+ * iPad width and below: tighter tools and the arXiv link as its icon (its name stays for a screen reader and the
+ * tooltip), so the toolbar keeps to one row with a stroke's colours and the longest save status.
+ */
+@media (max-width: 900px) {
+  .reader-toolbar {
+    gap: var(--s1) var(--s2);
+  }
+
+  .reader-arxiv-label {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* phones: tighter tools, the way back as an icon */

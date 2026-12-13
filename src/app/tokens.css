@@ -154,8 +154,8 @@
   --reader-swatch: 1.125rem;
   --reader-swatch-ring: 2px;
   --reader-page-ratio: 612 / 792;
-  --note-marker-size: 1.625rem;
-  --note-marker-icon: 1.125rem;
+  --note-marker-size: 1.25rem;
+  --note-marker-icon: 0.875rem;
   --note-marker-grow: 1.08;
   --note-editor-max: 40vh;
   --note-editor-width: 22rem;

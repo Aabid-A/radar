@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { changeBytes, newMarkId, parseMark, parseMarksChange, splitChange, PendingMarks, toPagePoint, touchesStroke, MARK_LIMITS, type Mark, type Stroke } from "./marks";
+import { changeBytes, newMarkId, parseMark, parseMarksChange, splitChange, PendingMarks, toPagePoint, touchesStroke, isStroke, MARK_LIMITS, type Mark, type Stroke } from "./marks";
 
 const stroke = (over: Partial<Stroke> = {}): Stroke => ({ id: "s1", page: 1, kind: "pen", colour: "ink", size: 2, points: [[10, 10, 0.5], [50, 10, 0.6]], ...over });
 
@@ -46,6 +46,15 @@ describe("parseMark for a note", () => {
 
   it("doesn't carry a stroke's fields onto a note", () => {
     expect(parseMark({ ...note, colour: "red", points: [] })).toEqual({ ...note, x: 100.12, y: 200.99 });
+  });
+});
+
+describe("isStroke", () => {
+  it("knows strokes by their kind's name, so a kind added later isn't taken for one", () => {
+    expect(isStroke(stroke())).toBe(true);
+    expect(isStroke(stroke({ kind: "highlighter", colour: "yellow" }))).toBe(true);
+    expect(isStroke({ id: "n", page: 1, kind: "note", x: 0, y: 0, text: "t" })).toBe(false);
+    expect(isStroke({ ...stroke(), kind: "text-highlight" } as unknown as Mark)).toBe(false);
   });
 });
 

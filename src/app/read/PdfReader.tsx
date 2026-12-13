@@ -76,6 +76,7 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
   const [zoom, setZoom] = useState(1);
   const [columnWidth, setColumnWidth] = useState(0);
   const column = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const density = useDensity();
   const { pages, commit, save, undo, canUndo, state } = useMarks(marksUrl, stored);
   const notes = useNotes(commit, save);
@@ -130,6 +131,16 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
     return () => ro.disconnect();
   }, []);
 
+  // the sticky toolbar's height, which an open note's editor keeps clear of as it scrolls into view
+  useEffect(() => {
+    const el = body.current;
+    const bar = el?.querySelector(".reader-toolbar");
+    if (!el || !bar) return;
+    const ro = new ResizeObserver(() => el.style.setProperty("--reader-toolbar-height", `${bar.getBoundingClientRect().height}px`));
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, []);
+
   // A Pencil on iPad Safari would also scroll the page. Its touches say "stylus": stopping them keeps the page still
   // while the pointer events still draw. A finger's touches are left alone, so it scrolls and pinches as usual.
   useEffect(() => {
@@ -165,7 +176,7 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
   const pageWidth = Math.round(Math.min(columnWidth, PAGE_MAX_WIDTH) * zoom);
 
   return (
-    <div className="reader-body">
+    <div ref={body} className="reader-body">
       <ReaderToolbar
         tool={tool}
         onTool={setTool}
@@ -261,6 +272,15 @@ function useNotes(commit: (step: Step) => void, save: (step: Step) => void) {
 
   // Focused without scrolling: a finger's tap is followed by mouse events at the same spot, and a page scrolled under
   // it would take them on something else and lose the focus. The editor is brought into view once the tap is over.
+  // After a note closes from the keyboard or with Delete: its marker if it is still there, otherwise the Note tool,
+  // from where the next note is a tap away.
+  // Looked for once the page has updated, so a marker on its way out isn't chosen.
+  const focusAfter = (id: string) =>
+    setTimeout(() => {
+      const target = document.querySelector(`[data-note-id="${id}"]`) ?? document.querySelector('[data-tool-button="note"]');
+      (target as HTMLElement | null)?.focus();
+    }, 0);
+
   const focusText = () => {
     const box = document.getElementById(NOTE_TEXT_ID) as HTMLTextAreaElement | null;
     if (!box) return;
@@ -276,7 +296,7 @@ function useNotes(commit: (step: Step) => void, save: (step: Step) => void) {
       if (!refocus) closedByTap.current = true;
       set(null);
       run(closed(s));
-      if (refocus) (document.querySelector(`[data-note-id="${s.note.id}"]`) as HTMLElement | null)?.focus();
+      if (refocus) focusAfter(s.note.id);
     },
     [run, set],
   );
@@ -322,11 +342,13 @@ function useNotes(commit: (step: Step) => void, save: (step: Step) => void) {
     [run, set],
   );
 
+  // the Delete button goes with the editor: focus moves on rather than falling back to the start of the page
   const remove = useCallback(() => {
     const s = current.current;
     if (!s) return;
     set(null);
     run(deleted(s));
+    focusAfter(s.note.id);
   }, [run, set]);
 
   return { session, place, open, type, close, remove };

@@ -45,7 +45,8 @@ export type Note = {
 export type Mark = Stroke | Note;
 
 export const isNote = (m: Mark): m is Note => m.kind === "note";
-export const isStroke = (m: Mark): m is Stroke => m.kind !== "note";
+/** By name, so a further kind of mark is never taken for a stroke. */
+export const isStroke = (m: Mark): m is Stroke => (STROKE_KINDS as readonly string[]).includes(m.kind);
 
 /**
  * Limits on what the server keeps, far above a real stroke or note. A note's text is counted in UTF-16 code units, as
