@@ -75,8 +75,8 @@ export function keepSlots(
  * The reader's taste and the thumbs totals without what the latest Not for me presses added, so a hidden row
  * keeps the slot it had and nothing else moves while Undo shows. Only a thumbs-down given in that time
  * (`freshDown`) came from the press; an older one stays. It counts in the totals only for a signed-in
- * reader (`inTotals`), as feedbackTotals leaves anonymous browsers out. A paper the reader saved (`saved`,
- * dropped saves left out) was liked before the press, since a thumbs-down beats a save, so it goes back to
+ * reader (`inTotals`), as feedbackTotals leaves anonymous browsers out. `likedBefore` holds the papers the
+ * store says were liked before the press (likedBeforeHiding); the press made them disliked, so they go back to
  * the liked papers: a liked paper gets no lift from liked ones (#136), and its neighbours keep theirs.
  */
 export function beforeHiding(
@@ -85,13 +85,13 @@ export function beforeHiding(
   hiddenNow: ReadonlySet<string>,
   freshDown: ReadonlySet<string>,
   inTotals: boolean,
-  saved: readonly Paper[] = [],
+  likedBefore: readonly Paper[],
 ): { taste: Taste; feedback: Map<string, number> } {
   const added = new Set([...hiddenNow].filter((id) => freshDown.has(id)));
   const totals = new Map(feedback);
   if (inTotals) for (const id of added) if (totals.has(id)) totals.set(id, totals.get(id)! + 1);
   const liked = new Set(taste.liked.map((p) => p.id));
-  const back = saved.filter((p) => added.has(p.id) && !liked.has(p.id));
+  const back = likedBefore.filter((p) => added.has(p.id) && !liked.has(p.id));
   return { taste: { liked: [...taste.liked, ...back], disliked: taste.disliked.filter((p) => !added.has(p.id)) }, feedback: totals };
 }
 

@@ -501,6 +501,23 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
       return { liked: [...liked.values()], disliked: [...disliked.values()] };
     },
 
+    async likedBeforeHiding(owner, paperIds) {
+      if (paperIds.length === 0) return [];
+      const [col, id] = ownerColumn(owner);
+      // Not for me's thumbs-down replaced any thumbs-up, but a save stays, so the save is what tells. Before the
+      // press, listTaste counted a saved paper as liked by its save, or for a dropped save by its thumbs-up. Save
+      // always adds a thumbs-up, and in personal mode it is the only way to add one, so a dropped save still had
+      // it. That is wrong only for a hosted reader who gave a thumbs-up, saved, dropped the save, then took the
+      // thumb back: that paper wasn't liked, yet counts as liked while Undo shows. A paper liked by a thumbs-up
+      // alone leaves no trace after the press, so it isn't found here.
+      const rows = await db.query(
+        `SELECT DISTINCT p.* FROM feedback f JOIN papers p ON p.id = f.paper_id
+         WHERE f.${col} = ? AND f.kind = 'save' AND f.paper_id IN (${paperIds.map(() => "?").join(", ")}) ORDER BY p.id`,
+        [id, ...paperIds],
+      );
+      return rows.map(toPaper);
+    },
+
     async listFeedback(owner) {
       const [col, id] = ownerColumn(owner);
       const rows = await db.query(`SELECT paper_id, kind FROM feedback WHERE ${col} = ? ORDER BY created_at, paper_id, kind`, [id]);

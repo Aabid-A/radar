@@ -169,7 +169,7 @@ describe("todayList", () => {
 describe("beforeHiding", () => {
   const P = item("P", ["cs.CR"], 5).paper;
   const before = (freshDown: string[], inTotals: boolean) =>
-    beforeHiding({ liked: [], disliked: [P] }, new Map([["P", -1]]), new Set(["P"]), new Set(freshDown), inTotals);
+    beforeHiding({ liked: [], disliked: [P] }, new Map([["P", -1]]), new Set(["P"]), new Set(freshDown), inTotals, []);
 
   it("takes back the dislike a fresh press added, and never an older thumbs-down", () => {
     expect(before(["P"], true).taste.disliked).toEqual([]);

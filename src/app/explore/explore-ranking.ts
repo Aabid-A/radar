@@ -31,15 +31,13 @@ type Reactions = Awaited<ReturnType<typeof loadReactions>>;
 export async function loadListReader(store: Store, owner: Owner | undefined, reactions: Reactions, mix: Mix | undefined, now: Date): Promise<ListReader> {
   const since = undoSince(now);
   const hiddenNow = new Set(owner ? await store.listHidden(owner, since) : []);
-  // saved papers matter only while a Not for me shows Undo
-  const saved = owner && hiddenNow.size > 0 ? (await store.listSaved(owner)).filter((s) => s.status !== "dropped").map((s) => s.paper) : [];
   const { taste, feedback } = beforeHiding(
     owner ? await store.listTaste(owner) : { liked: [], disliked: [] },
     await store.feedbackTotals(),
     hiddenNow,
     new Set(owner ? await store.thumbsDownSince(owner, since) : []),
     owner !== undefined && "readerId" in owner,
-    saved,
+    owner ? await store.likedBeforeHiding(owner, [...hiddenNow]) : [],
   );
   return { taste, feedback, hidden: reactions.hidden, hiddenNow, mix };
 }

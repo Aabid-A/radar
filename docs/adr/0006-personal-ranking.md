@@ -54,12 +54,20 @@ one.
 - A disliked paper is as similar as can be to itself, so it loses the full
   boost too, on top of the shared thumb count. A liked paper used to gain the
   full boost the same way, which kept papers the reader had saved at the top of
-  their lists in place of new ones (#136). Now it moves only by the shared
-  thumb count, which a personal Radar doesn't have, so saving a paper there
-  leaves its score as it was.
-- Not for me on a saved paper turns its save into a dislike. While Undo shows,
-  the paper counts as liked again, so it and the papers like it keep their
-  slots.
+  their lists in place of new ones (#136). Now the personal boost gives a
+  liked paper nothing but pushes from disliked papers. In a personal Radar,
+  which has no shared thumb count, saving an unrated paper leaves its score as
+  it was. Saving a paper that had a thumbs-down replaces the thumbs-down, so
+  the paper loses its own push down and its score rises.
+- Not for me replaces a paper's thumbs-up with a thumbs-down, and a
+  thumbs-down beats a save, so the press makes a liked paper disliked. While
+  Undo shows, a saved paper counts as liked again, so it and the papers like it
+  keep their slots. A dropped save counts too: Save always adds a thumbs-up,
+  and a dropped save stays liked through it. That is wrong only for a hosted
+  reader who took that thumbs-up back after dropping the save. A paper liked
+  by a thumbs-up alone, with no save, leaves no trace once the press replaces
+  the thumb, so it is not counted as liked again while Undo shows, and the
+  papers like it can move. That gap was there before #136 and is still open.
 - At the official point, a reader with ratings sees their own order. The
   "Official" preset and the rank-move badges compare against that order.
 - The tokenizer reads Latin letters only. Papers in other scripts get no boost.

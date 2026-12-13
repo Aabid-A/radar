@@ -125,4 +125,17 @@ describe("a saved paper in Explore (#136)", () => {
     expect(undo[slot]).toEqual({ ...rows[slot]!, undo: true });
     expect(undo.map((r) => r.id)).toEqual(rows.map((r) => r.id));
   });
+
+  it("keeps a neighbour's slot and score while Undo shows on a dropped save", async () => {
+    const store = await open();
+    // id(13) and id(18) share a topic; dropping the save of id(13) keeps its thumbs-up, so it still lifts id(18)
+    await saveItem(store, PERSONAL_OWNER, id(13));
+    expect(await store.updateSaved(PERSONAL_OWNER, id(13), { status: "dropped" })).toBe(true);
+    const rows = await exploreRows(store, MAX_ROWS);
+    const slot = rows.findIndex((r) => r.id === id(18));
+    await notForMe(store, PERSONAL_OWNER, id(13));
+    const undo = await exploreRows(store, MAX_ROWS);
+    expect(undo[slot]).toEqual(rows[slot]);
+    expect(undo.map((r) => [r.id, r.score])).toEqual(rows.map((r) => [r.id, r.score]));
+  });
 });

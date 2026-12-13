@@ -71,6 +71,26 @@ describe("listTaste", () => {
   });
 });
 
+describe("likedBeforeHiding", () => {
+  it("gives the papers among those asked for that are saved, dropped or not, and no others", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+    await store.savePapers([p("a"), p("b"), p("c"), p("d")]);
+    const owner = { anonId: "anon-1" };
+    for (const id of ["a", "b"]) {
+      await store.saveFeedback(owner, id, "save");
+      await store.saveFeedback(owner, id, "thumbs_down");
+    }
+    await store.updateSaved(owner, "b", { status: "dropped" });
+    await store.saveFeedback(owner, "c", "thumbs_down"); // only a thumb: the press left nothing to tell
+    await store.saveFeedback({ anonId: "someone-else" }, "d", "save");
+    expect((await store.likedBeforeHiding(owner, ["a", "b", "c", "d"])).map((x) => x.id).sort()).toEqual(["a", "b"]);
+    expect(await store.likedBeforeHiding(owner, [])).toEqual([]);
+  });
+});
+
 describe("what's new", () => {
   const judged = { opportunity: 3, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 3, difficultyReason: "r", barriers: 3, barriersReason: "r" };
   const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
