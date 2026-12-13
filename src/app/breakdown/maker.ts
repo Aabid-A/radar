@@ -1,4 +1,5 @@
-import { MISSING_CREDENTIAL, modelAdapter, ModelSetupError, modelProvider } from "@/judge/model";
+import { modelAdapter } from "@/judge/model";
+import { assertModelKey } from "@/local/env";
 import { createBreakdownMaker, type BreakdownMaker } from "@/learn/breakdown-maker";
 import { explainPaper } from "@/learn/explain";
 import { paperPdfs } from "@/pdf/paper-pdfs";
@@ -14,7 +15,7 @@ const shared = globalThis as typeof globalThis & { [KEY]?: BreakdownMaker };
 export const breakdownMaker: BreakdownMaker = (shared[KEY] ??= createBreakdownMaker({
   explain: async (paper) => {
     // before the PDF is fetched: with no key there is nothing to make it with
-    if (modelProvider() === "gemini" && !process.env.GEMINI_API_KEY) throw new ModelSetupError(MISSING_CREDENTIAL.gemini);
+    assertModelKey();
     const model = modelAdapter();
     const store = openStoreFromEnv();
     try {

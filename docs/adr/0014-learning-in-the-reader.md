@@ -42,19 +42,32 @@ laptop. That is where a paper gets read, so that is where help belongs.
   paper with a breakdown is never sent to the model again; if two makers finish
   the same paper, the first kept stays.
 - **Opening a paper in the reader starts one** if it has none, in the site's
-  process, with no time limit. The reader asks `/breakdown/<id>` whether it is
+  process, with no time limit. Once the reader is open in the browser it sends
+  a POST to `/breakdown/<id>`; rendering the page never starts one, because a
+  `<Link prefetch>` renders the page the same way an open does, and would spend
+  quota on papers nobody opened. A GET to `/breakdown/<id>` says whether it is
   ready: ready (with the breakdown), making, failed (why, in plain words; the
-  next open tries again) or none. Asking never starts one, so polling spends no
+  next open tries again) or none. A GET never starts one, so polling spends no
   quota.
 - **The morning update makes the rest with the quota judging leaves**: last,
   after judging, judging again, embedding and enriching, best scores first (the
   official ranking), at most 25 a run, only in today's industries. It runs only
   if neither judging nor judging again ran out of quota or failed, and it stops
-  at the first quota error. Papers left without one don't make the run partial.
+  at the first quota error. Breakdowns are extra, so the step never fails the
+  run: a missing key, failures in a row, or anything else ends the step with a
+  line saying why, and the run's outcome is the other steps'. Papers left
+  without one don't make the run partial.
   `npm run explain:papers -- --limit N [ids]` runs it by hand.
 - **The model's answer is checked against a schema** like the judge's: a bad
   answer is asked for once more, then the paper is skipped, and nothing is
-  kept. A paper with no PDF or no text is skipped without a call.
+  kept. The check is about shape (every field there, the right types, at least
+  3 steps, 3 terms and 3 questions, pages as whole numbers), never style: how
+  many sentences a term takes is asked for in the prompt, not checked, and a
+  list longer than asked is cut to its first items. The first real run refused
+  every paper over a one-sentence term. A paper whose answers fail the check on
+  3 runs is left alone by the update (counted in `breakdown_failures`,
+  migration 29); naming it in `explain:papers` or opening it still tries. A
+  paper with no PDF or no text is skipped without a call.
 - Personal mode only. The hosted site is unchanged.
 
 ## Rejected options
@@ -77,8 +90,8 @@ laptop. That is where a paper gets read, so that is where help belongs.
 - Each breakdown costs one model call (two with a bad answer), about 40,000
   input tokens at most, from the same free-tier quota as judging. At 25 a run,
   the ~400 judged papers take a few weeks of mornings; opened papers go first.
-- A paper whose answers keep failing the schema is tried again each run, at
-  two calls a time.
+- A paper whose answers fail the check costs at most 3 runs of two calls each
+  before the update stops trying it.
 - `data/pdfs/` grows with every paper the update explains, not only those
   opened: a few megabytes each.
 - Breakdowns follow the PDF version Radar keeps. A quote's page is that copy's

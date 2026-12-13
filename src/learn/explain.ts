@@ -3,7 +3,7 @@ import { pdfPageTexts } from "@/pdf/page-text";
 import type { PdfResult } from "@/pdf/pdf-files";
 import type { Paper } from "@/sources/arxiv/types";
 import type { Store } from "@/store";
-import { makeBreakdown, quotesFound } from "./breakdown";
+import { BreakdownRejected, makeBreakdown, quotesFound } from "./breakdown";
 import type { Breakdown } from "./types";
 
 /** How giving one paper its breakdown went, when no error was thrown. */
@@ -27,7 +27,7 @@ export type ExplainDeps = {
  * Give one paper its breakdown (ADR 0014): its PDF from Radar's copy (fetched and kept if there is none yet), the text of
  * each page, one model call (two if the first answer fails the schema), each quote checked against its page, then kept.
  * A paper that has a breakdown is never sent again. Model errors (quota, setup, a second bad answer) are thrown as they
- * are, for the caller to decide.
+ * are, for the caller to decide; a second bad answer is counted against the paper first.
  */
 export async function explainPaper(deps: ExplainDeps, paper: Pick<Paper, "id" | "title" | "pdfUrl">): Promise<Explained> {
   if (await deps.store.getBreakdown(paper.id)) return { status: "exists" };
@@ -43,7 +43,14 @@ export async function explainPaper(deps: ExplainDeps, paper: Pick<Paper, "id" | 
     return { status: "no-text", why: "The PDF couldn't be read." };
   }
   if (!pages.some((p) => /[\p{L}\p{N}]/u.test(p))) return { status: "no-text", why: "The PDF has no text to read (it may be scanned pages)." };
-  const breakdown = await makeBreakdown(deps.model, paper.title, pages);
+  let breakdown: Breakdown;
+  try {
+    breakdown = await makeBreakdown(deps.model, paper.title, pages);
+  } catch (e) {
+    // counted, so the update stops trying a paper the model can't explain (BREAKDOWN_CONFIG.maxFailedRuns)
+    if (e instanceof BreakdownRejected) await deps.store.recordBreakdownFailure(paper.id);
+    throw e;
+  }
   // made at the same time elsewhere (the update and the reader): the first one kept stays
   if (!(await deps.store.saveBreakdown(paper.id, breakdown, pages.length))) return { status: "exists" };
   return { status: "made", breakdown, pages: pages.length, quotes: quotesFound(breakdown) };

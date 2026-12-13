@@ -101,6 +101,20 @@ describe("runUpdate", () => {
     expect(calls).toBe(1);
   });
 
+  it("never fails the run over breakdowns: an Explain step that throws or stops leaves the outcome to the other steps", async () => {
+    const thrown = await runUpdate({ ...ok, explain: async () => { throw new Error("Gemini call failed (HTTP 500)"); } });
+    expect(thrown.ok).toBe(true);
+    expect(thrown.failed).toBeUndefined();
+    expect(updateOutcome(thrown)).toBe("ok");
+    expect(thrown.lines.at(-1)).toBe("Explain: stopped (Gemini call failed (HTTP 500)); the rest wait for the next update");
+    const stopped = await runUpdate({
+      ...ok,
+      explain: async () => ({ explained: 0, skipped: 3, waiting: 40, quotaReached: false, quotes: { found: 0, of: 0 }, stopped: "3 papers failed in a row" }),
+    });
+    expect(updateOutcome(stopped)).toBe("ok");
+    expect(stopped.lines.at(-1)).toBe("Explain: 0 papers given breakdowns, 3 skipped, 40 wait, stopped: 3 papers failed in a row");
+  });
+
   it("says nothing about breakdowns when there were none to make", async () => {
     expect((await runUpdate(ok)).lines.some((l) => l.startsWith("Explain"))).toBe(false);
   });

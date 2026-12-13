@@ -3,16 +3,16 @@
  * papers are judged.
  */
 export const BREAKDOWN_CONFIG = {
-  /** Method steps in a breakdown: the model must give between these. */
+  /** Method steps in a breakdown: fewer than the least refuses the answer; past the most, the rest are left out. */
   minSteps: 3,
   maxSteps: 7,
-  /** Key terms in a breakdown. */
+  /** Key terms in a breakdown, kept as steps are. */
   minTerms: 3,
   maxTerms: 6,
-  /** Sentences in a key term's explanation. */
+  /** Sentences the prompt asks for in a key term's explanation. Asked for, not checked: style never refuses an answer. */
   minTermSentences: 2,
   maxTermSentences: 3,
-  /** Review questions in a breakdown, each with its answer. */
+  /** Review questions in a breakdown, each with its answer: fewer refuses the answer, more are left out. */
   questions: 3,
   /** Shortest quote that can point at a passage, in letters and digits; a shorter one could match almost anywhere. */
   minQuoteChars: 20,
@@ -21,6 +21,8 @@ export const BREAKDOWN_CONFIG = {
    * appendices). About 40,000 tokens, well under Gemini's per-minute limit on the free tier.
    */
   maxTextChars: 160_000,
+  /** Runs a paper's answers may fail the check on before the update leaves it alone. */
+  maxFailedRuns: 3,
   /** Papers the update gives breakdowns per run, best first, after judging and judging again. */
   maxPapersPerRun: 25,
 } as const;

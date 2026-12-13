@@ -481,4 +481,16 @@ describe("breakdowns", () => {
     expect(await store.getBreakdown("a")).toEqual({ paperId: "a", breakdown: breakdown("first"), pages: 12, madeAt: expect.any(String) });
     expect(await store.listBreakdownIds()).toEqual(new Set(["a"]));
   });
+
+  it("counts the runs a paper's breakdown failed on", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    await store.savePapers(["a", "b"].map(p));
+    expect(await store.listBreakdownFailures()).toEqual(new Map());
+    expect(await store.recordBreakdownFailure("a")).toBe(1);
+    expect(await store.recordBreakdownFailure("a")).toBe(2);
+    expect(await store.recordBreakdownFailure("b")).toBe(1);
+    expect(await store.listBreakdownFailures()).toEqual(new Map([["a", 2], ["b", 1]]));
+  });
 });

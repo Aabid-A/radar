@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BREAKDOWN_CONFIG } from "./breakdown-config";
-import { BreakdownRejected, buildBreakdownPrompt, countSentences, makeBreakdown, pagesForPrompt, parseBreakdown, placeQuotes, quotesFound } from "./breakdown";
+import { BreakdownRejected, buildBreakdownPrompt, makeBreakdown, pagesForPrompt, parseBreakdown, placeQuotes, quotesFound } from "./breakdown";
 import { GOOD_ANSWER, PAGES, scriptedModel } from "./fixture";
 
 const answer = (change: Record<string, unknown> = {}) => JSON.stringify({ ...GOOD_ANSWER, ...change });
@@ -22,23 +22,33 @@ describe("checking the model's answer against the schema", () => {
     ["no key idea", answer({ keyIdea: undefined })],
     ["an empty result", answer({ results: "  " })],
     ["2 steps", answer({ steps: GOOD_ANSWER.steps.slice(0, 2) })],
-    ["8 steps", answer({ steps: Array(8).fill(GOOD_ANSWER.steps[0]) })],
     ["2 key terms", answer({ keyTerms: GOOD_ANSWER.keyTerms.slice(0, 2) })],
-    ["7 key terms", answer({ keyTerms: Array(7).fill(GOOD_ANSWER.keyTerms[0]) })],
     ["2 questions", answer({ questions: GOOD_ANSWER.questions.slice(0, 2) })],
-    ["4 questions", answer({ questions: [...GOOD_ANSWER.questions, GOOD_ANSWER.questions[0]] })],
     ["a question with no answer", answer({ questions: [{ question: "Why?", answer: "" }, ...GOOD_ANSWER.questions.slice(1)] })],
     ["a step with no quote", answer({ steps: [{ ...GOOD_ANSWER.steps[0], quote: undefined }, ...GOOD_ANSWER.steps.slice(1)] })],
     ["a page that isn't a whole number", answer({ steps: [{ ...GOOD_ANSWER.steps[0], page: "2" }, ...GOOD_ANSWER.steps.slice(1)] })],
-    ["a term explained in one sentence", answer({ keyTerms: [{ ...GOOD_ANSWER.keyTerms[0], explanation: "A checker." }, ...GOOD_ANSWER.keyTerms.slice(1)] })],
-    ["a term explained in four sentences", answer({ keyTerms: [{ ...GOOD_ANSWER.keyTerms[0], explanation: "One. Two. Three. Four." }, ...GOOD_ANSWER.keyTerms.slice(1)] })],
   ])("refuses an answer with %s", (_, reply) => {
     expect(() => parseBreakdown(reply)).toThrow(/breakdown output/);
   });
 
-  it("counts sentences without stopping at abbreviations or decimals", () => {
-    expect(countSentences("A verifier checks answers, e.g. code. It scores 0.9 on average.")).toBe(2);
-    expect(countSentences("Is it fast? Yes! It is “very fast.” Done")).toBe(4);
+  it("takes a term explained in one sentence, or four: length is style, not shape", () => {
+    for (const explanation of ["A checker.", "One. Two. Three. Four."]) {
+      const said = parseBreakdown(answer({ keyTerms: [{ ...GOOD_ANSWER.keyTerms[0], explanation }, ...GOOD_ANSWER.keyTerms.slice(1)] }));
+      expect(said.keyTerms[0]!.explanation).toBe(explanation);
+    }
+  });
+
+  it("cuts a list longer than asked to its first items instead of refusing the answer", () => {
+    const said = parseBreakdown(
+      answer({
+        steps: Array.from({ length: 9 }, (_, i) => ({ ...GOOD_ANSWER.steps[0], title: `S${i}` })),
+        keyTerms: Array(8).fill(GOOD_ANSWER.keyTerms[0]),
+        questions: [...GOOD_ANSWER.questions, { question: "Extra?", answer: "Yes." }],
+      }),
+    );
+    expect(said.steps.map((s) => s.title)).toEqual(["S0", "S1", "S2", "S3", "S4", "S5", "S6"]);
+    expect(said.keyTerms).toHaveLength(6);
+    expect(said.questions).toEqual(GOOD_ANSWER.questions);
   });
 });
 

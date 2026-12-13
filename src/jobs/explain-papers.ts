@@ -7,10 +7,19 @@ import type { Item } from "@/store/types";
 import { FAILURES_IN_A_ROW } from "./judge-papers";
 
 /**
- * `waiting` counts judged papers in today's industries still without a breakdown after the run. `quotes` counts the
- * steps and key terms of the breakdowns made, and how many of them point at a passage found on its page.
+ * `waiting` counts judged papers in today's industries still without a breakdown after the run, leaving out those the
+ * update has given up on (BREAKDOWN_CONFIG.maxFailedRuns). `quotes` counts the steps and key terms of the breakdowns made, and how many of
+ * them point at a passage found on its page. `stopped` says, in one plain line, why the pass ended early when it did
+ * for anything but the quota (no model key, failures in a row).
  */
-export type ExplainSummary = { explained: number; skipped: number; waiting: number; quotaReached: boolean; quotes: { found: number; of: number } };
+export type ExplainSummary = {
+  explained: number;
+  skipped: number;
+  waiting: number;
+  quotaReached: boolean;
+  quotes: { found: number; of: number };
+  stopped?: string;
+};
 
 /** Best first: the order of the official ranking, on the default weights. */
 const bestFirst = (items: Item[]) =>
@@ -18,21 +27,28 @@ const bestFirst = (items: Item[]) =>
     .map((item) => ({ ...item, combined: combinedScore(item.judged) }))
     .sort((a, b) => b.combined - a.combined || tieOrder(a, b));
 
+const message = (e: unknown) => (e instanceof Error ? e.message : "breakdown failed");
+
 /**
  * Give judged papers their breakdowns (ADR 0014), best scores first, one at a time, keeping each as it goes. Papers
- * that have one are never sent again. Without `paperIds`, only papers in today's industries; with them, just those
- * papers, judged ones only. At most `limit` papers (config by default).
+ * that have one are never sent again. Without `paperIds`, only papers in today's industries, leaving out papers whose
+ * answers failed the check on BREAKDOWN_CONFIG.maxFailedRuns runs; with them, just those papers, judged ones only,
+ * whatever failed before. At most `limit` papers (config by default).
  *
- * As with judging, a spent quota is a normal end: the pass stops at the first quota error and the rest wait for the next
- * run. A paper with no PDF or no text is skipped without a call. One whose answer fails the schema twice is skipped and
- * tried again next run. Model failures in a row, or a setup problem, fail the pass.
+ * Breakdowns are extra, so the pass never throws over the model: a spent quota ends it as a normal end, and a missing
+ * key or model failures in a row end it with `stopped` saying why. A paper with no PDF or no text is skipped without a
+ * call. One whose answers fail the check twice is skipped and counted against it.
  */
 export async function explainPapers(deps: ExplainDeps & { limit?: number; paperIds?: readonly string[]; log?: (line: string) => void }): Promise<ExplainSummary> {
   const log = deps.log ?? (() => {});
   const { store } = deps;
   await store.migrate();
   const have = await store.listBreakdownIds();
-  const judged = deps.paperIds ? (await store.listItems()).filter((i) => deps.paperIds!.includes(i.paper.id)) : await store.listItems({ categories: categoriesFor() });
+  const failures = await store.listBreakdownFailures();
+  const givenUpOn = (id: string) => (failures.get(id) ?? 0) >= BREAKDOWN_CONFIG.maxFailedRuns;
+  const judged = deps.paperIds
+    ? (await store.listItems()).filter((i) => deps.paperIds!.includes(i.paper.id))
+    : (await store.listItems({ categories: categoriesFor() })).filter((i) => !givenUpOn(i.paper.id));
   if (deps.paperIds) {
     const found = new Set(judged.map((i) => i.paper.id));
     for (const id of deps.paperIds) {
@@ -45,37 +61,45 @@ export async function explainPapers(deps: ExplainDeps & { limit?: number; paperI
   let skipped = 0;
   let inARow = 0;
   let quotaReached = false;
+  let stopped: string | undefined;
   const quotes = { found: 0, of: 0 };
-  try {
-    for (const { paper } of todo) {
-      try {
-        const r = await explainPaper(deps, paper);
-        if (r.status === "made") {
-          explained++;
-          inARow = 0;
-          quotes.found += r.quotes.found;
-          quotes.of += r.quotes.of;
-          log(`${paper.id}: breakdown made, ${r.quotes.found} of ${r.quotes.of} quotes found on their pages (${r.pages} pages)`);
-        } else if (r.status === "no-text") {
-          skipped++;
-          log(`skipped ${paper.id}: ${r.why}`);
-        }
-      } catch (e) {
-        if (isQuotaError(e) || e instanceof ModelSetupError || ++inARow >= FAILURES_IN_A_ROW) throw e;
+  for (const { paper } of todo) {
+    try {
+      const r = await explainPaper(deps, paper);
+      inARow = 0;
+      if (r.status === "made") {
+        explained++;
+        quotes.found += r.quotes.found;
+        quotes.of += r.quotes.of;
+        log(`${paper.id}: breakdown made, ${r.quotes.found} of ${r.quotes.of} quotes found on their pages (${r.pages} pages)`);
+      } else if (r.status === "no-text") {
         skipped++;
-        log(`skipped ${paper.id}: ${e instanceof Error ? e.message : "breakdown failed"}`);
+        log(`skipped ${paper.id}: ${r.why}`);
+      }
+    } catch (e) {
+      if (isQuotaError(e)) {
+        quotaReached = true;
+        log(`Model quota reached after ${explained} of ${todo.length} papers; the rest wait for the next run`);
+        break;
+      }
+      if (e instanceof ModelSetupError) {
+        stopped = message(e).split("\n")[0];
+        break;
+      }
+      skipped++;
+      log(`skipped ${paper.id}: ${message(e)}`);
+      if (++inARow >= FAILURES_IN_A_ROW) {
+        stopped = `${inARow} papers failed in a row, the last: ${message(e)}`;
+        break;
       }
     }
-  } catch (e) {
-    if (!isQuotaError(e)) throw e;
-    quotaReached = true;
-    log(`Model quota reached after ${explained} of ${todo.length} papers; the rest wait for the next run`);
-  } finally {
-    log(`gave ${explained} of ${todo.length} papers a breakdown${skipped ? `, skipped ${skipped}` : ""}`);
   }
+  if (stopped) log(`Stopped: ${stopped}`);
+  log(`gave ${explained} of ${todo.length} papers a breakdown${skipped ? `, skipped ${skipped}` : ""}`);
   const left = await store.listBreakdownIds();
-  const waiting = (await store.listItems({ categories: categoriesFor() })).filter((i) => !left.has(i.paper.id)).length;
-  return { explained, skipped, waiting, quotaReached, quotes };
+  const after = await store.listBreakdownFailures();
+  const waiting = (await store.listItems({ categories: categoriesFor() })).filter((i) => !left.has(i.paper.id) && (after.get(i.paper.id) ?? 0) < BREAKDOWN_CONFIG.maxFailedRuns).length;
+  return { explained, skipped, waiting, quotaReached, quotes, ...(stopped && { stopped }) };
 }
 
 /** `npm run explain:papers` arguments: `--limit N` (or `--limit=N`) and any paper ids. Throws on anything else. */

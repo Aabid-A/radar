@@ -6,10 +6,11 @@ import { GOOD_ANSWER } from "@/learn/fixture";
 import type { Breakdown } from "@/learn/types";
 import { openStoreFromEnv } from "@/store";
 import { breakdownMaker } from "../maker";
-import { GET } from "./route";
+import { GET, POST } from "./route";
 
 const host = { host: "127.0.0.1:3001", origin: "http://127.0.0.1:3001" };
 const params = (id: string) => ({ params: Promise.resolve({ paperId: id.split("/") }) });
+const post = (id: string, headers: Record<string, string> = host) => POST(new Request(`http://127.0.0.1:3001/breakdown/${id}`, { method: "POST", headers }), params(id));
 const get = (id: string, headers: Record<string, string> = host) => GET(new Request(`http://127.0.0.1:3001/breakdown/${id}`, { headers }), params(id));
 const paper = (id: string) => ({ id, title: "T", authors: [], abstract: "", categories: ["cs.SE"], publishedAt: "2026-12-01", updatedAt: "2026-12-01", absUrl: "", pdfUrl: null });
 const breakdown: Breakdown = { ...GOOD_ANSWER, steps: [], keyTerms: [{ term: "Verifier", explanation: "A checker. It scores.", place: { page: 2, quote: "The verifier ranks plans." } }] };
@@ -58,5 +59,21 @@ describe("/breakdown", () => {
 
   it("refuses another site", async () => {
     expect((await get("2612.00001", { ...host, origin: "https://elsewhere.example", "sec-fetch-site": "cross-site" })).status).toBe(403);
+  });
+
+  it("starts one on a POST from the open reader, and answers how it stands", async () => {
+    const start = vi.spyOn(breakdownMaker, "start").mockImplementation(() => {});
+    vi.spyOn(breakdownMaker, "status").mockReturnValue({ status: "making" });
+    const res = await post("2612.00002");
+    expect(await res.json()).toEqual({ status: "making" });
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: "2612.00002" }));
+  });
+
+  it("starts none on a POST for a paper that has one, isn't judged, or from another site", async () => {
+    const start = vi.spyOn(breakdownMaker, "start").mockImplementation(() => {});
+    expect(await (await post("2612.00001")).json()).toMatchObject({ status: "ready", pages: 12 });
+    expect((await post("2612.00003")).status).toBe(404);
+    expect((await post("2612.00002", { ...host, origin: "https://elsewhere.example" })).status).toBe(403);
+    expect(start).not.toHaveBeenCalled();
   });
 });

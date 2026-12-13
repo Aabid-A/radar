@@ -71,14 +71,6 @@ type Said = Omit<Breakdown, "steps" | "keyTerms"> & {
   keyTerms: { term: string; explanation: string; page: number; quote: string }[];
 };
 
-/** Abbreviations whose full stop doesn't end a sentence. */
-const ABBREVIATIONS = /\b(e\.g|i\.e|etc|vs|et al|cf|approx|Fig|Eq|Sec|No|Dr|Mr|Ms)\./gi;
-
-/** How many sentences a text has: a full stop, question or exclamation mark followed by a space or the end. */
-export function countSentences(s: string): number {
-  return s.replace(ABBREVIATIONS, "$1").split(/[.!?]+["')\]”’]*(?:\s+|$)/).filter((part) => /[\p{L}\p{N}]/u.test(part)).length;
-}
-
 class BadAnswer extends Error {}
 
 function words(o: Record<string, unknown>, key: string, where: string): string {
@@ -87,12 +79,11 @@ function words(o: Record<string, unknown>, key: string, where: string): string {
   return v.trim();
 }
 
+/** A list of at least `min` objects; past `max`, the rest are left out rather than the answer refused. */
 function list(o: Record<string, unknown>, key: string, min: number, max: number): Record<string, unknown>[] {
   const v = o[key];
-  if (!Array.isArray(v) || v.length < min || v.length > max) {
-    throw new BadAnswer(`breakdown output: ${key} must be a list of ${min === max ? min : `${min} to ${max}`}`);
-  }
-  return v.map((x, i) => {
+  if (!Array.isArray(v) || v.length < min) throw new BadAnswer(`breakdown output: ${key} must be a list of at least ${min}`);
+  return v.slice(0, max).map((x, i) => {
     if (typeof x !== "object" || x === null || Array.isArray(x)) throw new BadAnswer(`breakdown output: ${key}[${i}] must be an object`);
     return x as Record<string, unknown>;
   });
@@ -104,7 +95,11 @@ function page(o: Record<string, unknown>, where: string): number {
   return v;
 }
 
-/** Check the model's reply against the schema. Anything else is an error (a BadAnswer), never stored. */
+/**
+ * Check the model's reply against the schema: every field there with the right type, lists at least as long as asked,
+ * pages whole numbers. Anything else is an error (a BadAnswer), never stored. Style (how many sentences a term takes) is
+ * the prompt's to ask for, never a reason to refuse; a list longer than asked is cut to its first items.
+ */
 export function parseBreakdown(reply: string): Said {
   let raw: unknown;
   try {
@@ -121,12 +116,7 @@ export function parseBreakdown(reply: string): Said {
   });
   const keyTerms = list(o, "keyTerms", c.minTerms, c.maxTerms).map((t, i) => {
     const at = `keyTerms[${i}].`;
-    const explanation = words(t, "explanation", at);
-    const n = countSentences(explanation);
-    if (n < c.minTermSentences || n > c.maxTermSentences) {
-      throw new BadAnswer(`breakdown output: ${at}explanation must be ${c.minTermSentences} or ${c.maxTermSentences} sentences, not ${n}`);
-    }
-    return { term: words(t, "term", at), explanation, page: page(t, at), quote: words(t, "quote", at) };
+    return { term: words(t, "term", at), explanation: words(t, "explanation", at), page: page(t, at), quote: words(t, "quote", at) };
   });
   const questions: CheckQuestion[] = list(o, "questions", c.questions, c.questions).map((q, i) => ({
     question: words(q, "question", `questions[${i}].`),

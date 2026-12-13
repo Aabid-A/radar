@@ -1,6 +1,6 @@
 import { categoriesFor } from "@/config/industries";
-import { embeddingAdapter, MISSING_CREDENTIAL, modelAdapter, ModelSetupError, modelProvider, type ModelProvider } from "@/judge/model";
-import { databaseLabel } from "@/local/env";
+import { embeddingAdapter, modelAdapter, modelProvider, type ModelProvider } from "@/judge/model";
+import { assertModelKey, databaseLabel } from "@/local/env";
 import { createArxivClient } from "@/sources/arxiv/client";
 import { createFileCache } from "@/sources/file-cache";
 import { createGithubClient } from "@/sources/github/client";
@@ -24,10 +24,11 @@ export async function runLocalUpdate(databaseUrl: string): Promise<UpdateResult>
     console.error(e instanceof Error ? e.message : e);
     return failedResult("Setup", e);
   }
-  // Claude's credential may be an `ant auth login` profile, which only the SDK can find: a missing one shows up on the first call.
-  if (provider === "gemini" && !process.env.GEMINI_API_KEY) {
-    console.error(`${MISSING_CREDENTIAL.gemini}\nThen run \`npm run update\` again.`);
-    return failedResult("Setup", new ModelSetupError(MISSING_CREDENTIAL.gemini));
+  try {
+    assertModelKey();
+  } catch (e) {
+    console.error(`${e instanceof Error ? e.message : e}\nThen run \`npm run update\` again.`);
+    return failedResult("Setup", e);
   }
   console.log(
     provider === "gemini"

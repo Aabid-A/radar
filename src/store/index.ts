@@ -407,6 +407,20 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
       return new Set((await db.query("SELECT paper_id FROM breakdowns")).map((r) => String(r.paper_id)));
     },
 
+    async recordBreakdownFailure(paperId) {
+      await db.run(
+        `INSERT INTO breakdown_failures (paper_id, failures, last_failed_at) VALUES (?, 1, ?)
+         ON CONFLICT (paper_id) DO UPDATE SET failures = breakdown_failures.failures + 1, last_failed_at = excluded.last_failed_at`,
+        [paperId, now().toISOString()],
+      );
+      const [row] = await db.query("SELECT failures FROM breakdown_failures WHERE paper_id = ?", [paperId]);
+      return Number(row?.failures ?? 0);
+    },
+
+    async listBreakdownFailures() {
+      return new Map((await db.query("SELECT paper_id, failures FROM breakdown_failures")).map((r) => [String(r.paper_id), Number(r.failures)]));
+    },
+
     async upsertReader(email) {
       const clean = email.trim().toLowerCase();
       await db.run("INSERT INTO readers (id, email, industries, created_at) VALUES (?, ?, '[]', ?) ON CONFLICT (email) DO NOTHING", [

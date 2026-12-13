@@ -79,13 +79,20 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   let ok = true;
   let waiting: number | undefined;
   let failed: UpdateFailure | undefined;
-  /** `say` gives the step's line, or nothing for a step with nothing to report. */
-  const step = async <T>(name: string, run: () => Promise<T>, say: (r: T) => string | undefined) => {
+  /**
+   * `say` gives the step's line, or nothing for a step with nothing to report. An `extra` step's failure is said in its
+   * line but never fails the run: what it does can wait for the next update.
+   */
+  const step = async <T>(name: string, run: () => Promise<T>, say: (r: T) => string | undefined, extra = false) => {
     log(`${name}...`);
     try {
       const line = say(await run());
       if (line !== undefined) lines.push(`${name}: ${line}`);
     } catch (e) {
+      if (extra) {
+        lines.push(`${name}: stopped (${failureReason(e)}); the rest wait for the next update`);
+        return;
+      }
       ok = false;
       failed ??= { step: name, reason: failureReason(e) };
       lines.push(failureLine(name, e));
@@ -128,20 +135,26 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   );
   await step("Enrich", steps.enrich, (r) => `${r.enriched} papers given citations and code${r.notFound ? `, ${r.notFound} not found yet` : ""}`);
   // Breakdowns only get the quota judging and judging again leave: none when either ran out of it, or failed (the same
-  // model would fail again, and that step already says why). Last, so they never hold up the steps above.
+  // model would fail again, and that step already says why). Last, so they never hold up the steps above. Breakdowns
+  // are extra: however the step ends, the run's outcome is the other steps'.
   if (modelFree)
-    await step("Explain", steps.explain, (r) =>
-      r.explained === 0 && r.skipped === 0 && !r.quotaReached
-        ? undefined
-        : [
-            `${r.explained} papers given breakdowns`,
-            r.quotes.of ? `${r.quotes.found} of ${r.quotes.of} quotes found` : "",
-            r.skipped ? `${r.skipped} skipped` : "",
-            r.waiting ? `${r.waiting} wait` : "",
-            r.quotaReached ? "the model's quota is used up for now" : "",
-          ]
-            .filter(Boolean)
-            .join(", "),
+    await step(
+      "Explain",
+      steps.explain,
+      (r) =>
+        r.explained === 0 && r.skipped === 0 && !r.quotaReached && !r.stopped
+          ? undefined
+          : [
+              `${r.explained} papers given breakdowns`,
+              r.quotes.of ? `${r.quotes.found} of ${r.quotes.of} quotes found` : "",
+              r.skipped ? `${r.skipped} skipped` : "",
+              r.waiting ? `${r.waiting} wait` : "",
+              r.quotaReached ? "the model's quota is used up for now" : "",
+              r.stopped ? `stopped: ${r.stopped}` : "",
+            ]
+              .filter(Boolean)
+              .join(", "),
+      true,
     );
   return failed ? { ok, lines, waiting, failed } : { ok, lines, waiting };
 }

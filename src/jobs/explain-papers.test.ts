@@ -110,13 +110,39 @@ describe("giving judged papers their breakdowns", () => {
     const model = scriptedModel("bad", "bad", good);
     expect(await explainPapers({ model, store, pdfs: pdfs(), readPages })).toMatchObject({ explained: 1, skipped: 1 });
     expect(await store.listBreakdownIds()).toEqual(new Set(["b"]));
+    expect(await store.listBreakdownFailures()).toEqual(new Map([["a", 1]]));
   });
 
-  it("fails the pass after failures in a row, or a setup problem", async () => {
+  it("ends the pass with a plain reason after failures in a row, or a setup problem, never throwing", async () => {
     const ids = Object.fromEntries(Array.from({ length: FAILURES_IN_A_ROW + 1 }, (_, k) => [`p${k}`, 5]));
-    await expect(explainPapers({ model: scriptedModel("bad"), store: await storeWith(ids), pdfs: pdfs(), readPages })).rejects.toThrow(/schema/);
-    const setup = new ModelSetupError("no key");
-    await expect(explainPapers({ model: scriptedModel(setup), store: await storeWith({ a: 9 }), pdfs: pdfs(), readPages })).rejects.toBe(setup);
+    const model = scriptedModel("bad");
+    const r = await explainPapers({ model, store: await storeWith(ids), pdfs: pdfs(), readPages });
+    expect(r).toMatchObject({ explained: 0, skipped: FAILURES_IN_A_ROW, stopped: expect.stringMatching(/^3 papers failed in a row, the last: two answers failed/) });
+    expect(model.calls()).toBe(2 * FAILURES_IN_A_ROW);
+    const setup = await explainPapers({ model: scriptedModel(new ModelSetupError("GEMINI_API_KEY is missing.\nAdd it.")), store: await storeWith({ a: 9, b: 8 }), pdfs: pdfs(), readPages });
+    expect(setup).toMatchObject({ explained: 0, skipped: 0, stopped: "GEMINI_API_KEY is missing." });
+  });
+
+  it("starts counting failures in a row again after a paper skipped for having no PDF", async () => {
+    const store = await storeWith({ a: 9, b: 8, c: 7, d: 6 });
+    const r = await explainPapers({ model: scriptedModel("bad"), store, pdfs: pdfs(["b"]), readPages });
+    expect(r.stopped).toBeUndefined();
+    expect(r.skipped).toBe(4);
+  });
+
+  it("leaves a paper alone once its answers failed the check on 3 runs, unless it is named", async () => {
+    const store = await storeWith({ a: 9, b: 8 });
+    const bad = () => scriptedModel("bad", "bad", good);
+    for (let run = 1; run <= 3; run++) {
+      const files = pdfs();
+      await explainPapers({ model: bad(), store, pdfs: files, readPages, limit: 1 });
+      expect(files.asked).toEqual(["a"]);
+    }
+    expect((await store.listBreakdownFailures()).get("a")).toBe(3);
+    const files = pdfs();
+    expect(await explainPapers({ model: scriptedModel(good), store, pdfs: files, readPages })).toMatchObject({ explained: 1, waiting: 0 });
+    expect(files.asked).toEqual(["b"]);
+    expect(await explainPapers({ model: scriptedModel(good), store, pdfs: pdfs(), readPages, paperIds: ["a"] })).toMatchObject({ explained: 1 });
   });
 
   it("leaves out papers outside today's industries unless named", async () => {
