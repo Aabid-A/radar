@@ -47,11 +47,20 @@ ADR 0006 already named Gemini embeddings as the later swap for word overlap.
   included: a reader is waiting. On a spent quota, an error or the time limit,
   the search goes by words and says so in one line. No paper's vector is made
   at search time.
-- **A closeness threshold.** Closeness is the dot product of the two vectors.
-  Papers below `SEARCH_CONFIG.minCloseness` are left out, so a search never
-  fills up with weak matches; the rest go closest first, and the reader's
-  ranking only breaks ties. `npm run search:compare` prints real searches by
-  words and by meaning, with each paper's closeness, to tune it.
+- **A line relative to the best match.** Closeness is the dot product of the
+  two vectors. A paper is kept when its closeness is within `SEARCH_CONFIG.gap`
+  (0.07) of the best match among the papers searched, and at least
+  `SEARCH_CONFIG.floor` (0.62). The rest go closest first, and the reader's
+  ranking only breaks ties. A fixed line was tried first and failed: on five
+  real searches over 400 papers, every paper's closeness sat between about
+  0.58 and 0.83, and a line at 0.6 kept 344 papers for "making coding agents
+  cheaper" and 388 for "detecting deepfakes". Under the gap and floor the
+  same searches keep about 10 (coding agents), 25 (deepfakes), 35 ("privacy
+  tools for hospitals") and 9 ("startup ideas in climate and energy"). The
+  floor stops a search with no good match from keeping its weak best ones.
+  The best match is taken within the filters, so the line moves with them.
+  `npm run search:compare` prints real searches by words and by meaning, with
+  each paper's closeness and how many the rule keeps, to tune both values.
 - **Papers without a vector yet** are still found by words, after the meaning
   results, so a paper judged since the last Embed step isn't lost.
 - **Personal mode only.** The hosted `/search` page keeps word search.

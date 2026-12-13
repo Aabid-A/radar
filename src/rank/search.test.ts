@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Item, RankedItem } from "@/store/types";
-import { closeness, industriesOf, matchScore, parseQuery, search, searchItems, type Meaning } from "./search";
+import { closeness, closenessCutoff, industriesOf, matchScore, parseQuery, search, searchItems, type Meaning } from "./search";
 
 const ok = (q: string) => {
   const parsed = parseQuery(q);
@@ -127,7 +127,9 @@ describe("search by meaning", () => {
   const ids = (found: { results: RankedItem[] }) => found.results.map((i) => i.paper.id);
   /** A unit vector at `deg` degrees from the query's [1, 0]: closeness is its cosine. */
   const at = (deg: number) => [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
-  const meaning = (vectors: Record<string, number[]>, minCloseness = 0.5): Meaning => ({ query: [1, 0], vectors: new Map(Object.entries(vectors)), minCloseness });
+  /** A unit vector whose closeness to the query's [1, 0] is `c`. */
+  const near = (c: number) => [c, Math.sqrt(1 - c * c)];
+  const meaning = (vectors: Record<string, number[]>, gap = 1, floor = 0.5): Meaning => ({ query: [1, 0], vectors: new Map(Object.entries(vectors)), gap, floor });
 
   it("measures closeness as the dot product of unit vectors", () => {
     expect(closeness([1, 0], [1, 0])).toBe(1);
@@ -142,12 +144,36 @@ describe("search by meaning", () => {
     expect(found.total).toBe(3);
   });
 
-  it("leaves out papers below the closeness threshold, even ones that use the words", () => {
-    const items = [stored("close", "De-identifying clinical notes"), stored("weak", "Privacy tools for hospitals"), stored("off", "Rust compilers")];
-    const vectors = { close: at(20), weak: at(70), off: at(95) };
-    expect(ids(searchItems(items, ok("privacy tools for hospitals"), {}, none, meaning(vectors, 0.5)))).toEqual(["close"]);
-    // a lower threshold lets the weak one in, but never one pointing away
-    expect(ids(searchItems(items, ok("privacy tools for hospitals"), {}, none, meaning(vectors, 0.3)))).toEqual(["close", "weak"]);
+  it("keeps papers within the gap of the best match, even when every paper sits in a narrow band", () => {
+    // closeness as real searches give it: everything between 0.6 and 0.83
+    const items = ["a", "b", "c", "d", "e"].map((id) => stored(id, `Paper ${id}`));
+    const vectors = { a: near(0.827), b: near(0.82), c: near(0.76), d: near(0.75), e: near(0.6) };
+    expect(ids(searchItems(items, ok("making coding agents cheaper"), {}, none, meaning(vectors, 0.07, 0.62)))).toEqual(["a", "b", "c"]);
+  });
+
+  it("keeps nothing below the floor, so a search with no good match stays short", () => {
+    const items = ["a", "b", "c"].map((id) => stored(id, `Paper ${id}`));
+    const vectors = { a: near(0.64), b: near(0.61), c: near(0.6) };
+    expect(ids(searchItems(items, ok("startup ideas in climate"), {}, none, meaning(vectors, 0.07, 0.62)))).toEqual(["a"]);
+    expect(ids(searchItems(items, ok("startup ideas in climate"), {}, none, meaning({ b: near(0.61), c: near(0.6) }, 0.07, 0.62)))).toEqual([]);
+  });
+
+  it("leaves out weak matches even when they use the words", () => {
+    const items = [stored("close", "De-identifying clinical notes"), stored("weak", "Privacy tools for hospitals")];
+    expect(ids(searchItems(items, ok("privacy tools for hospitals"), {}, none, meaning({ close: near(0.7), weak: near(0.62) }, 0.07, 0.6)))).toEqual(["close"]);
+  });
+
+  it("sets the line from the best match among the papers searched, so it moves with the filters", () => {
+    // with the 0.83 paper filtered out, 0.7 is the best and 0.65 is within the gap
+    const items = [stored("x", "Paper x"), stored("y", "Paper y")];
+    const vectors = { x: near(0.7), y: near(0.65), outside: near(0.83) };
+    expect(ids(searchItems(items, ok("query"), {}, none, meaning(vectors, 0.07, 0.62)))).toEqual(["x", "y"]);
+  });
+
+  it("works out the cutoff from the gap and the floor", () => {
+    expect(closenessCutoff([0.827, 0.7, 0.6], { gap: 0.07, floor: 0.62 })).toBeCloseTo(0.757);
+    expect(closenessCutoff([0.658, 0.6], { gap: 0.07, floor: 0.62 })).toBe(0.62);
+    expect(closenessCutoff([], { gap: 0.07, floor: 0.62 })).toBe(0.62);
   });
 
   it("finds papers without a vector yet by words, after the meaning results", () => {

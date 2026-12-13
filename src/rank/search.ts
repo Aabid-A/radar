@@ -76,8 +76,16 @@ export function matchScore(paper: Pick<Paper, "title" | "abstract">, query: Extr
   return score;
 }
 
-/** A search by meaning: the query's vector, the papers' vectors by id, and the least closeness that counts. */
-export type Meaning = { query: ArrayLike<number>; vectors: ReadonlyMap<string, ArrayLike<number>>; minCloseness: number };
+/**
+ * A search by meaning: the query's vector, the papers' vectors by id, and which papers count as close: those
+ * within `gap` of the best match and at least `floor` (SEARCH_CONFIG).
+ */
+export type Meaning = { query: ArrayLike<number>; vectors: ReadonlyMap<string, ArrayLike<number>>; gap: number; floor: number };
+
+/** The least closeness a paper needs, given every searched paper's closeness: within `gap` of the best, and at least `floor`. */
+export function closenessCutoff(closenesses: Iterable<number>, rule: Pick<Meaning, "gap" | "floor">): number {
+  return Math.max(rule.floor, Math.max(-Infinity, ...closenesses) - rule.gap);
+}
 
 /** How close two unit-length vectors are: their dot product, 1 for the same meaning. */
 export function closeness(a: ArrayLike<number>, b: ArrayLike<number>): number {
@@ -97,7 +105,7 @@ function best(items: readonly RankedItem[], score: (item: RankedItem) => number)
 
 /**
  * The matching items in the order of `ranked` (the reader's ranking of every item) where they tie. With
- * `meaning`, the papers close enough to the query, closest first, then those without a vector that match by
+ * `meaning`, the papers close enough to the query (see `Meaning`), closest first, then those without a vector that match by
  * words; without it, the word matches, best first. Returns at most `limit` and how many matched in all.
  */
 export function search(
@@ -111,12 +119,18 @@ export function search(
   if (!meaning) {
     matched = byWords(ranked);
   } else {
-    const { vectors, minCloseness } = meaning;
+    const { vectors } = meaning;
+    const of = new Map<string, number>();
+    for (const item of ranked) {
+      const v = vectors.get(item.paper.id);
+      if (v) of.set(item.paper.id, closeness(meaning.query, v));
+    }
+    // the best match among the papers searched sets the line, so it moves with the filters
+    const cutoff = closenessCutoff(of.values(), meaning);
     // shifted so that every close paper scores above 0, and `best` keeps exactly those
     const close = best(ranked, (item) => {
-      const v = vectors.get(item.paper.id);
-      const c = v ? closeness(meaning.query, v) : -Infinity;
-      return c >= minCloseness ? c - minCloseness + 1 : 0;
+      const c = of.get(item.paper.id) ?? -Infinity;
+      return c >= cutoff ? c - cutoff + 1 : 0;
     });
     matched = [...close, ...byWords(ranked.filter((item) => !vectors.has(item.paper.id)))];
   }

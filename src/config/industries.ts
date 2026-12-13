@@ -104,12 +104,17 @@ export const EMBED_CONFIG = {
 
 export const SEARCH_CONFIG = {
   /**
-   * Least closeness (dot product of two unit-length meaning vectors, -1 to 1) a paper needs to be found by a
-   * search; papers below it are left out, so a search never fills up with weak matches. Every paper here is
-   * computer science, so even unrelated ones sit well above 0; 0.6 is a first value, to be tuned on real
-   * searches with `npm run search:compare` (ADR 0011).
+   * Which papers a search by meaning keeps (ADR 0011). Closeness is the dot product of two unit-length meaning
+   * vectors. Against a query, every paper here lands in a narrow band (about 0.58 to 0.83 on five real
+   * searches), so no fixed line separates a topic from the rest: at 0.6, "making coding agents cheaper" kept
+   * 344 of 400 papers. So a paper is kept when it is within `gap` of the best match among the papers searched,
+   * and at least `floor`, which stops a search with no good match from keeping its weak best ones. On those
+   * five searches this keeps about 10 papers for the coding one, 25 for "detecting deepfakes", 35 for
+   * "privacy tools for hospitals" and 9 for "startup ideas in climate and energy". `npm run search:compare`
+   * shows what each search keeps.
    */
-  minCloseness: 0.6,
+  gap: 0.07,
+  floor: 0.62,
 } as const;
 
 export const RANK_CONFIG = {

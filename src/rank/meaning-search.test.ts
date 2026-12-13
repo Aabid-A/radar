@@ -12,11 +12,11 @@ const embedder = (embedQuery: EmbeddingAdapter["embedQuery"]) => {
 const quiet = () => {};
 
 describe("searchBy", () => {
-  it("searches by meaning with the query's vector and the configured threshold, in one call", async () => {
+  it("searches by meaning with the query's vector and the configured gap and floor, in one call", async () => {
     const e = embedder(async () => [0, 1]);
     expect(await searchBy("privacy tools", e, store, ["p1", "p2"], quiet)).toEqual({
       by: "meaning",
-      meaning: { query: [0, 1], vectors, minCloseness: SEARCH_CONFIG.minCloseness },
+      meaning: { query: [0, 1], vectors, gap: SEARCH_CONFIG.gap, floor: SEARCH_CONFIG.floor },
     });
     expect(e.embedQuery).toHaveBeenCalledTimes(1);
     expect(e.embedQuery).toHaveBeenCalledWith("privacy tools");

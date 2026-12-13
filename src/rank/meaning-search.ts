@@ -28,7 +28,7 @@ export async function searchBy(
   if (!paperIds.some((id) => vectors.has(id))) return { by: "words", because: "no-vectors" };
   try {
     const query = await embedder.embedQuery(q);
-    return { by: "meaning", meaning: { query, vectors, minCloseness: SEARCH_CONFIG.minCloseness } };
+    return { by: "meaning", meaning: { query, vectors, gap: SEARCH_CONFIG.gap, floor: SEARCH_CONFIG.floor } };
   } catch (e) {
     // the adapter's messages carry the HTTP status and never the key
     log(`Search by meaning fell back to words: ${e instanceof Error ? e.message : "embedding failed"}`);
