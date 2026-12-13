@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { idFromSegments, marksPath, paperPath, pdfPath, readPath } from "./path";
+import { idFromSegments, marksPath, pageFromQuery, paperPath, pdfPath, readPath } from "./path";
 
 describe("paperPath", () => {
   it("addresses a paper's page by its arXiv id, keeping an old-style id's slash", () => {
@@ -20,5 +20,16 @@ describe("idFromSegments", () => {
     expect(idFromSegments(["cs", "0501001"])).toBe("cs/0501001");
     expect(idFromSegments(["cs%2F0501001"])).toBe("cs/0501001");
     expect(idFromSegments(["100%"])).toBe("100%");
+  });
+});
+
+describe("opening the reader at a page", () => {
+  it("reads ?page=N as a page number", () => {
+    expect(pageFromQuery("5")).toBe(5);
+    expect(pageFromQuery(["7", "8"])).toBe(7);
+  });
+
+  it("ignores anything that isn't a page", () => {
+    for (const v of [undefined, "", "0", "-2", "2.5", "two"]) expect(pageFromQuery(v)).toBeUndefined();
   });
 });

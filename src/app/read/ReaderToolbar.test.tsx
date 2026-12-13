@@ -21,6 +21,8 @@ const props: Props = {
   onHighlightSelection: () => {},
   exportState: "idle",
   onExport: () => {},
+  learnOpen: false,
+  onLearn: () => {},
 };
 
 const html = (over: Partial<Props>) => renderToStaticMarkup(createElement(ReaderToolbar, { ...props, ...over }));
