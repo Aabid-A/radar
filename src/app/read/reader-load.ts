@@ -22,20 +22,24 @@ export function loadFailure(answer: { status: number } | undefined, online: bool
   return "radar-error";
 }
 
-/** What the reader says about each failure, and whether trying again could help. The arXiv link stays in the toolbar. */
+/**
+ * What the reader says about each failure, and whether trying again could help. A link to the original on arXiv
+ * shows beside each (ReaderProblem), so the words point to it there and never to the toolbar, which shows arXiv only
+ * as an icon at the iPad's width.
+ */
 export const LOAD_PROBLEMS: Record<LoadFailure, { message: string; retry: boolean }> = {
   offline: { message: "This device is offline, so Radar can't be reached. Connect to the network, then try again.", retry: true },
   "radar-unreachable": {
     message: "Radar couldn't be reached. Check that the laptop running it is awake and on the same network, then try again.",
     retry: true,
   },
-  "radar-error": { message: "Radar ran into a problem opening this PDF. Try again, or open the arXiv PDF above.", retry: true },
+  "radar-error": { message: "Radar ran into a problem opening this PDF. Try again, or open the original on arXiv.", retry: true },
   "arxiv-unreachable": {
-    message: "arXiv couldn't be reached, so Radar has no copy of this PDF yet. Try again in a moment, or open the arXiv PDF above.",
+    message: "arXiv couldn't be reached, so Radar has no copy of this PDF yet. Try again in a moment, or open the original on arXiv.",
     retry: true,
   },
   "not-at-source": { message: "arXiv has no PDF for this paper. Its page on arXiv may link another version.", retry: false },
-  unreadable: { message: "This PDF couldn't be shown here. The arXiv PDF above opens the original.", retry: false },
+  unreadable: { message: "This PDF couldn't be shown here. The original opens on arXiv.", retry: false },
 };
 
 /** What the reader says while the PDF loads: only the first open, with no copy on the laptop yet, waits for arXiv. */

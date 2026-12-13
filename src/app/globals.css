@@ -2397,6 +2397,7 @@ body:has(main.reader) .site-footer-personal {
 
 .reader-save {
   margin: 0 0 0 auto;
+  white-space: nowrap;
   font-family: var(--font-label);
   font-size: var(--text-label);
   letter-spacing: var(--tracking-label);
@@ -2409,6 +2410,11 @@ body:has(main.reader) .site-footer-personal {
 .reader-save[data-state="export-unsaved"],
 .reader-save[data-state="export-failed"] {
   color: var(--accent);
+}
+
+/* a status's short words, for the iPad's width and below (ReaderToolbar) */
+.reader-save-narrow {
+  display: none;
 }
 
 .reader-back {
@@ -2650,8 +2656,8 @@ body:has(main.reader) .site-footer-personal {
 
 /*
  * A tapped highlight's menu: its colours and Remove, below its lowest line (above its highest where there is no room
- * below; menuSpot in text-highlight.ts), so it doesn't cover the highlight. Kept inside the page both ways; it scrolls
- * with the page, and its scroll margin keeps it clear of the sticky toolbar.
+ * below; menuSpot in text-highlight.ts), so it doesn't cover the highlight. Kept inside the page both ways, and in
+ * the part of it on screen below the sticky toolbar; it scrolls with the page.
  */
 .highlight-menu {
   position: absolute;
@@ -3031,8 +3037,16 @@ body:has(main.reader) .site-footer-personal {
   outline-offset: var(--focus-width);
 }
 
-/* below a wide laptop: Export as its icon, so the longest status still fits on the toolbar's row */
+/*
+ * below a wide laptop: Export as its icon, and a long status in its short words (its full words kept for a screen
+ * reader), so the status stays on one line and the toolbar on one row
+ */
 @media (max-width: 1100px) {
+  .reader-save-narrow {
+    display: inline;
+  }
+
+  .reader-save-wide,
   .reader-export-label {
     position: absolute;
     width: var(--border-width);
@@ -3044,19 +3058,12 @@ body:has(main.reader) .site-footer-personal {
 }
 
 /*
- * iPad width and below: tighter tools, the way back and the arXiv link as their icons (their names stay for a screen
- * reader), and a long status on two short lines, so the toolbar keeps to one row with a stroke's colours, Export and
- * the longest status.
+ * iPad width and below: tighter tools, and the way back and the arXiv link as their icons (their names stay for a
+ * screen reader), so the toolbar keeps to one row with a stroke's colours, Export and the longest status.
  */
 @media (max-width: 900px) {
   .reader-toolbar {
     gap: var(--s1);
-  }
-
-  .reader-save {
-    max-width: 6.5em;
-    line-height: 1.25;
-    text-align: end;
   }
 
   .reader-arxiv-label,

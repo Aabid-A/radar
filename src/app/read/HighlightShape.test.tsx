@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { highlightOutline, roundedRectPath } from "@/pdf/mark-shapes";
+import { roundedRectPath } from "@/pdf/mark-shapes";
+import { highlightOutline } from "./highlight-outline";
 import type { TextHighlight } from "@/pdf/marks";
 import { HighlightOutline, HighlightShape } from "./HighlightShape";
 

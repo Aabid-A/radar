@@ -1,7 +1,7 @@
 import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ReaderToolbar } from "./ReaderToolbar";
+import { NARROW_STATUS_CHARS, ReaderToolbar, statusText } from "./ReaderToolbar";
 
 type Props = ComponentProps<typeof ReaderToolbar>;
 
@@ -36,18 +36,39 @@ describe("the reader's toolbar while exporting", () => {
   it("shows the progress on the Export button itself, and keeps the save status beside it", () => {
     const markup = html({ exportState: "exporting", saveState: "saving" });
     expect(textOf(markup, "reader-tool reader-export")).toMatch(/Exporting/);
-    expect(textOf(markup, "reader-save")).toBe("Saving");
+    expect(textOf(markup, "reader-save")).toMatch(/^Saving/);
     expect(markup).not.toMatch(/class="reader-save"[^>]*>Exporting/);
   });
 
   it("reads Export when idle", () => {
     const markup = html({});
     expect(textOf(markup, "reader-tool reader-export")).toMatch(/^Export/);
-    expect(textOf(markup, "reader-save")).toBe("Saved");
+    expect(textOf(markup, "reader-save")).toMatch(/^Saved/);
   });
 
   it("says plainly why a locked or unreadable PDF wasn't exported", () => {
     expect(textOf(html({ exportState: "locked" }), "reader-save")).toMatch(/locked/i);
     expect(textOf(html({ exportState: "unreadable" }), "reader-save")).toMatch(/can&#x27;t be read/i);
+  });
+});
+
+describe("the toolbar's status", () => {
+  const saves = ["saved", "saving", "retrying", "refused"] as const;
+  const exports = ["idle", "exporting", "unsaved", "locked", "unreadable", "failed"] as const;
+
+  it("fits on one line at the iPad's width: every word shown there is short", () => {
+    for (const save of saves) {
+      for (const exp of exports) {
+        const s = statusText(save, exp);
+        expect((s.narrow ?? s.short).length, `${save}/${exp}`).toBeLessThanOrEqual(NARROW_STATUS_CHARS);
+      }
+    }
+  });
+
+  it("keeps the whole of a shortened status for a screen reader and the tooltip", () => {
+    const markup = html({ saveState: "retrying" });
+    expect(markup).toMatch(/title="Not saved yet: marks save once the laptop can be reached"/);
+    expect(markup).toMatch(/class="reader-save-wide">Not saved yet</);
+    expect(markup).toMatch(/aria-hidden="true" class="reader-save-narrow">Not saved</);
   });
 });

@@ -1,7 +1,7 @@
 import { concatTransformationMatrix, decodePDFRawStream, degrees, PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream } from "@cantoo/pdf-lib";
 import type { PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { describe, expect, it } from "vitest";
-import { applyMatrix, exportMarkedPdf, pageToPdf } from "./export-pdf";
+import { applyMatrix, exportMarkedPdf, pageToPdf, UnexportablePdfError } from "./export-pdf";
 import { HIGHLIGHT_OPACITY, MARK_HEX } from "./mark-shapes";
 import type { Mark, Note, Stroke, TextHighlight } from "./marks";
 
@@ -237,5 +237,21 @@ describe("exportMarkedPdf", () => {
 
   it("refuses something that isn't a PDF", async () => {
     await expect(exportMarkedPdf(new TextEncoder().encode("<html>"), [])).rejects.toThrow();
+  });
+
+  it("says a PDF it can't read is unreadable, and an encrypted one locked", async () => {
+    await expect(exportMarkedPdf(new TextEncoder().encode("<html>"), [])).rejects.toMatchObject({ reason: "unreadable" });
+    const doc = await PDFDocument.create();
+    doc.addPage([200, 300]);
+    doc.encrypt({ userPassword: "secret", ownerPassword: "owner" });
+    await expect(exportMarkedPdf(await doc.save(), [])).rejects.toMatchObject({ reason: "locked" });
+  });
+
+  it("leaves a failure while drawing the marks as an error of its own, not a PDF it can't read", async () => {
+    // a highlight with no lines to draw: drawing it throws, though the PDF is fine
+    const broken = { ...textHighlight(1), rects: null } as unknown as Mark;
+    const failure = await exportMarkedPdf(await samplePdf(), [broken]).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(UnexportablePdfError);
   });
 });

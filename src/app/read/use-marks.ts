@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Mark } from "@/pdf/marks";
 import { trackUnsaved } from "../components/refresh-on-focus";
 import { applyStep, groupByPage, reverse, storableStep, storedWithUnsaved, type MarksByPage, type Step } from "./marks-by-page";
 import { MarksSaver, type SaveState } from "./marks-saver";
+import { UndoHistory } from "./undo-history";
 
 /**
  * The reader's marks on one paper: what each page shows, undo, and saving on their own (MarksSaver). Marks saved on
@@ -15,7 +16,7 @@ export function useMarks(saveUrl: string, stored: readonly Mark[]) {
   const [pages, setPages] = useState<MarksByPage>(() => groupByPage(stored));
   const [state, setState] = useState<SaveState>("saved");
   const [canUndo, setCanUndo] = useState(false);
-  const undo = useRef<Step[]>([]);
+  const [history] = useState(() => new UndoHistory());
   const [saver] = useState(
     () =>
       new MarksSaver({
@@ -32,26 +33,28 @@ export function useMarks(saveUrl: string, stored: readonly Mark[]) {
     [saver],
   );
 
-  /** Does a step (a stroke drawn, marks erased) and keeps it for undo. */
+  /**
+   * Does a step (a stroke drawn, marks erased) and keeps it for undo. Steps in one `run` (UndoHistory) undo as one.
+   */
   const commit = useCallback(
-    (drawn: Step) => {
+    (drawn: Step, run?: string) => {
       if (drawn.added.length === 0 && drawn.removed.length === 0) return;
       const step = storableStep(drawn);
-      undo.current.push(step);
+      history.push(step, run);
       setCanUndo(true);
       apply(step);
     },
-    [apply],
+    [apply, history],
   );
 
   /** Shows and saves a step with no undo of its own: a note's text as it is typed (see note-session.ts). */
   const save = useCallback((step: Step) => apply(storableStep(step)), [apply]);
 
   const undoLast = useCallback(() => {
-    const step = undo.current.pop();
-    setCanUndo(undo.current.length > 0);
+    const step = history.pop();
+    setCanUndo(history.size > 0);
     if (step) apply(reverse(step));
-  }, [apply]);
+  }, [apply, history]);
 
   // marks from another device, brought by a refresh of the page, even one that lands while a save is on its way
   const [seen, setSeen] = useState(stored);

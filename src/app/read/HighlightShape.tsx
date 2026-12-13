@@ -1,4 +1,5 @@
-import { highlightOutline, roundedRectPath } from "@/pdf/mark-shapes";
+import { roundedRectPath } from "@/pdf/mark-shapes";
+import { highlightOutline } from "./highlight-outline";
 import type { TextHighlight } from "@/pdf/marks";
 
 /**

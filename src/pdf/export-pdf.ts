@@ -74,21 +74,11 @@ export class UnexportablePdfError extends Error {
 
 /**
  * The paper's PDF with `marks` drawn in. Marks on pages the PDF doesn't have are left out. Throws an
- * UnexportablePdfError if `pdf` is encrypted or isn't a PDF pdf-lib can read.
+ * UnexportablePdfError if `pdf` is encrypted or isn't a PDF pdf-lib can read; a failure while drawing the marks is
+ * thrown as it is.
  */
 export async function exportMarkedPdf(pdf: Uint8Array, marks: readonly Mark[], now: Date = new Date()): Promise<Uint8Array> {
-  try {
-    return await drawInto(pdf, marks, now);
-  } catch (e) {
-    if (e instanceof UnexportablePdfError) throw e;
-    throw new UnexportablePdfError(e instanceof EncryptedPDFError ? "locked" : "unreadable", { cause: e });
-  }
-}
-
-async function drawInto(pdf: Uint8Array, marks: readonly Mark[], now: Date): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(pdf, { updateMetadata: false });
-  if (doc.isEncrypted) throw new UnexportablePdfError("locked");
-  const pages = doc.getPages();
+  const { doc, pages } = await loadPdf(pdf);
   const byPage = new Map<number, Mark[]>();
   for (const m of marks) {
     if (m.page > pages.length) continue;
@@ -101,6 +91,23 @@ async function drawInto(pdf: Uint8Array, marks: readonly Mark[], now: Date): Pro
     for (const note of onPage.filter(isNote)) addNote(doc, page, toPdf, note, now);
   }
   return doc.save({ updateFieldAppearances: false });
+}
+
+/**
+ * The PDF and its pages, read to write marks into, or an UnexportablePdfError saying why they can't be. pdf-lib reads
+ * a broken file without complaint and fails only at its pages, so reading them is part of loading.
+ */
+async function loadPdf(pdf: Uint8Array): Promise<{ doc: PDFDocument; pages: PDFPage[] }> {
+  let doc: PDFDocument;
+  let pages: PDFPage[];
+  try {
+    doc = await PDFDocument.load(pdf, { updateMetadata: false });
+    pages = doc.getPages();
+  } catch (e) {
+    throw new UnexportablePdfError(e instanceof EncryptedPDFError ? "locked" : "unreadable", { cause: e });
+  }
+  if (doc.isEncrypted) throw new UnexportablePdfError("locked");
+  return { doc, pages };
 }
 
 /**

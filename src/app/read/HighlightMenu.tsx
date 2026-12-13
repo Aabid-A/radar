@@ -17,14 +17,28 @@ type Props = {
 const COLOUR_NAMES: Record<HighlightColour, string> = { yellow: "Yellow", green: "Green", pink: "Pink" };
 
 /** The menu's height, and the page's width on screen, in CSS pixels: they place it in page units (menuSpot). */
-type Measure = { menu: number; page: number; gap: number; margin: number };
+type Measure = { menu: number; page: number; gap: number; margin: number; visibleTop: number; visibleBottom: number };
+
+/**
+ * The part of a page on screen below the sticky toolbar, in CSS pixels from the page's top: where the menu can open
+ * without the page being scrolled to it.
+ */
+function visiblePart(page: HTMLElement): { visibleTop: number; visibleBottom: number } {
+  const box = page.getBoundingClientRect();
+  const vv = window.visualViewport;
+  const screenTop = vv?.offsetTop ?? 0;
+  const screenBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  const toolbar = document.querySelector(".reader-toolbar")?.getBoundingClientRect().bottom ?? 0;
+  return { visibleTop: Math.max(screenTop, toolbar) - box.top, visibleBottom: screenBottom - box.top };
+}
 
 const px = (style: CSSStyleDeclaration, name: string) => parseFloat(style.getPropertyValue(name)) || 0;
 
 /**
  * A tapped highlight's menu: its colour, and Remove. On the page below the highlight's lowest line, or above its
  * highest where there is no room below, so it doesn't cover the highlight; always on the page, and scrolling with it.
- * As it opens it is scrolled clear of the toolbar. A tap on a highlight selects no text, so the iPad's own menu for a
+ * It opens in the part of the page on screen below the toolbar: placed there, never scrolled to, so the page stays
+ * still under a lifting finger. A tap on a highlight selects no text, so the iPad's own menu for a
  * selection never opens beside it. The colours are a radio group: the arrow keys move between them. Escape or a tap
  * anywhere else closes it.
  */
@@ -35,16 +49,13 @@ export function HighlightMenu({ highlight, size, onColour, onRemove, onClose }: 
     close.current = onClose;
   }, [onClose]);
 
-  // the current colour takes the focus, without scrolling the page under a finger that is still lifting; then the
-  // menu is brought clear of the sticky toolbar (its scroll-margin) if it opened under it or off the screen
+  // the current colour takes the focus, without scrolling the page under a finger that is still lifting
   useEffect(() => {
-    const el = menu.current;
-    el?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
-    const timer = setTimeout(() => el?.scrollIntoView({ block: "nearest" }), 0);
-    return () => clearTimeout(timer);
+    menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
   }, [highlight.id]);
 
-  // its size against the page's, measured before it shows and again as the page is zoomed
+  // its size against the page's, and the part of the page on screen, measured before it shows (as each highlight
+  // opens) and again as the page is zoomed
   const [measure, setMeasure] = useState<Measure>();
   useLayoutEffect(() => {
     const el = menu.current;
@@ -52,14 +63,14 @@ export function HighlightMenu({ highlight, size, onColour, onRemove, onClose }: 
     if (!el || !page) return;
     const read = () => {
       const style = getComputedStyle(el);
-      const next = { menu: el.offsetHeight, page: page.clientWidth, gap: px(style, "--highlight-menu-gap"), margin: px(style, "--s2") };
-      setMeasure((m) => (m && m.menu === next.menu && m.page === next.page && m.gap === next.gap && m.margin === next.margin ? m : next));
+      const next: Measure = { menu: el.offsetHeight, page: page.clientWidth, gap: px(style, "--highlight-menu-gap"), margin: px(style, "--s2"), ...visiblePart(page) };
+      setMeasure((m) => (m && (Object.keys(next) as (keyof Measure)[]).every((k) => m[k] === next[k]) ? m : next));
     };
     read();
     const ro = new ResizeObserver(read);
     ro.observe(page);
     return () => ro.disconnect();
-  }, []);
+  }, [highlight.id]);
 
   // a tap or click anywhere else closes it; a finger that scrolls or pinches (a cancelled pointer) leaves it open
   useEffect(() => {
@@ -82,7 +93,12 @@ export function HighlightMenu({ highlight, size, onColour, onRemove, onClose }: 
   }, []);
 
   const unit = measure && measure.page > 0 ? size.width / measure.page : 0;
-  const spot = menuSpot(highlight, size, { height: (measure?.menu ?? 0) * unit, gap: (measure?.gap ?? 0) * unit, margin: (measure?.margin ?? 0) * unit });
+  const spot = menuSpot(highlight, size, {
+    height: (measure?.menu ?? 0) * unit,
+    gap: (measure?.gap ?? 0) * unit,
+    margin: (measure?.margin ?? 0) * unit,
+    visible: measure && { top: measure.visibleTop * unit, bottom: measure.visibleBottom * unit },
+  });
   const style = { "--menu-x": `${(100 * spot.x) / size.width}%`, "--menu-top": `${(100 * spot.top) / size.height}%` } as CSSProperties;
 
   // the colours as a radio group: an arrow key picks the next colour and moves the focus to it

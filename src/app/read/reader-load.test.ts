@@ -29,6 +29,12 @@ describe("LOAD_PROBLEMS", () => {
   });
 });
 
+describe("LOAD_PROBLEMS' wording", () => {
+  it("never points at a link 'above': at the iPad's width the toolbar shows arXiv only as an icon", () => {
+    for (const { message } of Object.values(LOAD_PROBLEMS)) expect(message).not.toMatch(/above/);
+  });
+});
+
 describe("loadingText", () => {
   it("speaks of arXiv only when Radar has no copy yet", () => {
     expect(loadingText(true)).not.toMatch(/arXiv/);

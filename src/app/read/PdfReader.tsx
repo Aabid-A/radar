@@ -16,7 +16,8 @@ import { highlightsOfSelection, selectedText, selectionKey } from "./selection-h
 import { selectionAfterChange } from "./text-highlight";
 import { useExport } from "./use-export";
 import { isTypingIn, isUndoKey } from "./keys";
-import { LOAD_PROBLEMS, loadFailure, loadingText, type LoadFailure } from "./reader-load";
+import { loadFailure, loadingText, type LoadFailure } from "./reader-load";
+import { ReaderProblem } from "./ReaderProblem";
 import { useMarks } from "./use-marks";
 
 type Props = {
@@ -204,6 +205,7 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
       {failure && (
         <ReaderProblem
           failure={failure}
+          arxivUrl={arxivUrl}
           onRetry={() => {
             setFailure(undefined);
             setAttempt((n) => n + 1);
@@ -375,11 +377,13 @@ function useNotes(commit: (step: Step) => void, save: (step: Step) => void) {
  * Highlighting text: the selection the text tool makes into highlights, and the highlight whose menu is open. The
  * Pencil and the mouse highlight as they let go (PdfPage); a finger's selection waits for a colour from the toolbar.
  */
-function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) => void, sizeOf: (page: number) => PageSize | undefined) {
+function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step, run?: string) => void, sizeOf: (page: number) => PageSize | undefined) {
   const [selection, setSelection] = useState<TextSelection>("none");
   // the selection last found too long for one highlight, while the reader shortens it
   const tooLong = useRef<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // counts the menu's openings: the recolours of one opening undo as one step, so a run of arrow presses is one
+  const opening = useRef(0);
   const active = tool.kind === "text";
   // away from the text tool, nothing is selected and no highlight's menu is open
   const [wasActive, setWasActive] = useState(active);
@@ -429,6 +433,7 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
 
   const open = useCallback((h: TextHighlight) => {
     document.getSelection()?.removeAllRanges();
+    opening.current++;
     setOpenId(h.id);
   }, []);
 
@@ -445,7 +450,7 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
 
   const recolour = useCallback(
     (c: HighlightColour) => {
-      if (opened && opened.colour !== c) commit({ added: [{ ...opened, colour: c }], removed: [opened] });
+      if (opened && opened.colour !== c) commit({ added: [{ ...opened, colour: c }], removed: [opened] }, `recolour ${opened.id} ${opening.current}`);
     },
     [commit, opened],
   );
@@ -460,21 +465,4 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
   }, [commit, opened]);
 
   return { selection, highlightSelection, onSelected, open, opened, close, recolour, remove };
-}
-
-/** Why the PDF isn't here, and what to do. The toolbar's "arXiv PDF" stays as the way to the original. */
-function ReaderProblem({ failure, onRetry }: { failure: LoadFailure; onRetry: () => void }) {
-  const { message, retry } = LOAD_PROBLEMS[failure];
-  return (
-    <div className="reader-problem" role="alert">
-      <p>{message}</p>
-      {retry && (
-        <div className="reader-problem-actions">
-          <button type="button" className="button" onClick={onRetry}>
-            Try again
-          </button>
-        </div>
-      )}
-    </div>
-  );
 }

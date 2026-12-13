@@ -161,6 +161,19 @@ describe("menuSpot", () => {
     expect(spot.top + menu.height).toBeLessThanOrEqual(letter.height - menu.margin);
   });
 
+  it("opens below rather than under the toolbar, where the page's top is scrolled up behind it", () => {
+    // no room below on the page, and the screen shows the page from 700 down: above would sit under the toolbar
+    const low = h([[72, 730, 236, 10], [72, 742, 100, 10]]);
+    const spot = menuSpot(low, letter, { ...menu, visible: { top: 700, bottom: 792 } });
+    expect(spot.top).toBeGreaterThanOrEqual(700);
+    expect(spot.top + menu.height).toBeLessThanOrEqual(letter.height - menu.margin);
+  });
+
+  it("opens above when below would be off the foot of the screen", () => {
+    const mid = h([[72, 400, 236, 10]]);
+    expect(menuSpot(mid, letter, { ...menu, visible: { top: 100, bottom: 430 } })).toEqual({ side: "above", x: 190, top: 355 });
+  });
+
   it("opens below a highlight near the top of the page, never above the page's edge", () => {
     const top = h([[72, 12, 236, 10]]);
     expect(menuSpot(top, letter, menu)).toEqual({ side: "below", x: 190, top: 27 });
