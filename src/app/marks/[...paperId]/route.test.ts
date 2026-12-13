@@ -51,6 +51,15 @@ describe("/marks", () => {
     expect(await list()).toEqual([]);
   });
 
+  it("saves a typed note at its spot, at the longest text it takes, and refuses one past it or empty", async () => {
+    const note = { id: "n1", page: 3, kind: "note", x: 72.25, y: 540.5, text: "é".repeat(4000) };
+    expect((await post({ add: [note], remove: [] })).status).toBe(204);
+    expect(await list()).toEqual([note]);
+    expect((await post({ add: [{ ...note, id: "n2", text: "é".repeat(4001) }], remove: [] })).status).toBe(422);
+    expect((await post({ add: [{ ...note, id: "n3", text: "  \n " }], remove: [] })).status).toBe(422);
+    expect(await list()).toEqual([note]);
+  });
+
   it("refuses a foreign Origin, a body that isn't JSON, and a bad mark", async () => {
     expect((await post({ add: [stroke], remove: [] }, { ...host, origin: "https://evil.example" })).status).toBe(403);
     const form = await POST(new Request("http://127.0.0.1:3001/marks/2412.01234", { method: "POST", headers: host, body: new URLSearchParams({ a: "b" }) }), params("2412.01234"));

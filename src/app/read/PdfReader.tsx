@@ -2,10 +2,14 @@
 
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Mark, PageSize } from "@/pdf/marks";
+import { flushSync } from "react-dom";
+import { newMarkId, type Mark, type Note, type PageSize } from "@/pdf/marks";
+import { NOTE_TEXT_ID, NoteEditor } from "./NoteEditor";
+import { closed, deleted, newNote, openNote, typed, type NoteOutcome, type NoteSession } from "./note-session";
 import { PdfPage, type Tool } from "./PdfPage";
 import { nextZoom, stepDensity } from "./render-scale";
 import { ReaderToolbar } from "./ReaderToolbar";
+import type { Step } from "./marks-by-page";
 import { useMarks } from "./use-marks";
 
 type Props = {
@@ -72,8 +76,10 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
   const [zoom, setZoom] = useState(1);
   const [columnWidth, setColumnWidth] = useState(0);
   const column = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const density = useDensity();
-  const { pages, commit, undo, canUndo, state } = useMarks(marksUrl, stored);
+  const { pages, commit, save, undo, canUndo, state } = useMarks(marksUrl, stored);
+  const notes = useNotes(commit, save);
 
   useEffect(() => {
     let task: PDFDocumentLoadingTask | undefined;
@@ -125,12 +131,24 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
     return () => ro.disconnect();
   }, []);
 
+  // the sticky toolbar's height, which an open note's editor keeps clear of as it scrolls into view
+  useEffect(() => {
+    const el = body.current;
+    const bar = el?.querySelector(".reader-toolbar");
+    if (!el || !bar) return;
+    const ro = new ResizeObserver(() => el.style.setProperty("--reader-toolbar-height", `${bar.getBoundingClientRect().height}px`));
+    ro.observe(bar);
+    return () => ro.disconnect();
+  }, []);
+
   // A Pencil on iPad Safari would also scroll the page. Its touches say "stylus": stopping them keeps the page still
   // while the pointer events still draw. A finger's touches are left alone, so it scrolls and pinches as usual.
   useEffect(() => {
     const el = column.current;
     if (!el) return;
     const stopStylus = (e: TouchEvent) => {
+      // a note's marker and its editor take the Pencil's tap as a finger's (and the text box its handwriting)
+      if ((e.target as Element | null)?.closest?.(".note-marker, .note-editor")) return;
       if ([...e.changedTouches].some((t) => (t as Touch & { touchType?: string }).touchType === "stylus")) e.preventDefault();
     };
     el.addEventListener("touchstart", stopStylus, { passive: false });
@@ -141,9 +159,10 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
     };
   }, []);
 
-  // Cmd-Z or Ctrl-Z undoes the last mark
+  // Cmd-Z or Ctrl-Z undoes the last mark; in a note's text it undoes typing, as in any text box
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as Element | null)?.closest?.("textarea, input")) return;
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
         e.preventDefault();
         undo();
@@ -157,7 +176,7 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
   const pageWidth = Math.round(Math.min(columnWidth, PAGE_MAX_WIDTH) * zoom);
 
   return (
-    <div className="reader-body">
+    <div ref={body} className="reader-body">
       <ReaderToolbar
         tool={tool}
         onTool={setTool}
@@ -201,7 +220,22 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
                 marks={pages.get(i + 1) ?? NO_MARKS}
                 tool={tool}
                 onCommit={commit}
-              />
+                onPlaceNote={notes.place}
+                onOpenNote={notes.open}
+                openNote={notes.session?.note.page === i + 1 ? notes.session.note : undefined}
+              >
+                {notes.session?.note.page === i + 1 && (
+                  <NoteEditor
+                    note={notes.session.note}
+                    isNew={!notes.session.original}
+                    size={size}
+                    saveState={state}
+                    onType={notes.type}
+                    onClose={notes.close}
+                    onDelete={notes.remove}
+                  />
+                )}
+              </PdfPage>
             ))}
           </div>
         )}
@@ -211,6 +245,114 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
 }
 
 const NO_MARKS: readonly Mark[] = [];
+
+/**
+ * The note open in the editor, if any: placing a new one, opening one, typing, closing and deleting (note-session.ts
+ * says what each saves and undoes). Opening focuses the text box inside the tap itself, as the iPad opens its
+ * keyboard only then.
+ */
+function useNotes(commit: (step: Step) => void, save: (step: Step) => void) {
+  const [session, setSession] = useState<NoteSession | null>(null);
+  const current = useRef<NoteSession | null>(null);
+  // A tap that closed a note doesn't also place one. Set when a tap closes the editor, cleared as the next tap begins.
+  const closedByTap = useRef(false);
+
+  const set = useCallback((next: NoteSession | null) => {
+    current.current = next;
+    flushSync(() => setSession(next));
+  }, []);
+
+  const run = useCallback(
+    ({ undoable, quiet }: NoteOutcome) => {
+      if (quiet) save(quiet);
+      if (undoable) commit(undoable);
+    },
+    [commit, save],
+  );
+
+  // Focused without scrolling: a finger's tap is followed by mouse events at the same spot, and a page scrolled under
+  // it would take them on something else and lose the focus. The editor is brought into view once the tap is over.
+  // After a note closes from the keyboard or with Delete: its marker if it is still there, otherwise the Note tool,
+  // from where the next note is a tap away.
+  // Looked for once the page has updated, so a marker on its way out isn't chosen.
+  const focusAfter = (id: string) =>
+    setTimeout(() => {
+      const target = document.querySelector(`[data-note-id="${id}"]`) ?? document.querySelector('[data-tool-button="note"]');
+      (target as HTMLElement | null)?.focus();
+    }, 0);
+
+  const focusText = () => {
+    const box = document.getElementById(NOTE_TEXT_ID) as HTMLTextAreaElement | null;
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(box.value.length, box.value.length);
+    setTimeout(() => box.closest(".note-editor")?.scrollIntoView({ block: "nearest" }), 0);
+  };
+
+  const close = useCallback(
+    (refocus: boolean) => {
+      const s = current.current;
+      if (!s) return;
+      if (!refocus) closedByTap.current = true;
+      set(null);
+      run(closed(s));
+      if (refocus) focusAfter(s.note.id);
+    },
+    [run, set],
+  );
+
+  useEffect(() => {
+    const onDown = () => void (closedByTap.current = false);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, []);
+
+  const place = useCallback(
+    (page: number, [x, y]: [number, number]) => {
+      if (closedByTap.current || current.current) return;
+      set(newNote({ id: newMarkId(), page, kind: "note", x, y, text: "" }));
+      focusText();
+    },
+    [set],
+  );
+
+  const open = useCallback(
+    (note: Note) => {
+      const was = current.current;
+      // already open: a finger's tap that placed a note also clicks the marker that appears under it
+      if (was?.note.id === note.id) return;
+      if (was) {
+        set(null);
+        run(closed(was));
+      }
+      set(openNote(note));
+      focusText();
+    },
+    [run, set],
+  );
+
+  const type = useCallback(
+    (text: string) => {
+      const s = current.current;
+      if (!s) return;
+      const next = typed(s, text);
+      set(next.session);
+      run(next.outcome);
+    },
+    [run, set],
+  );
+
+  // the Delete button goes with the editor: focus moves on rather than falling back to the start of the page
+  const remove = useCallback(() => {
+    const s = current.current;
+    if (!s) return;
+    set(null);
+    run(deleted(s));
+    focusAfter(s.note.id);
+  }, [run, set]);
+
+  return { session, place, open, type, close, remove };
+}
 
 /** Why the PDF isn't here, and what to do. The toolbar's "arXiv PDF" stays as the way to the original. */
 function ReaderProblem({ failure, onRetry }: { failure: Failure; onRetry: () => void }) {
