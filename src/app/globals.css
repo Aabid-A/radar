@@ -2039,6 +2039,12 @@ html:has(.panel[open]) {
   color: var(--muted);
 }
 
+/* On Today, the day of a paper filling in from an earlier day */
+.row-day {
+  font-size: var(--text-small);
+  color: var(--ink-soft);
+}
+
 .row-title {
   font-size: var(--text-title);
   letter-spacing: var(--tracking-title);

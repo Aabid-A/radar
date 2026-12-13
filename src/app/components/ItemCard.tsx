@@ -103,7 +103,7 @@ export function ItemCard({ item, given, hidden, isNew = false }: { item: RankedI
 /**
  * The light row Today and Explore use: rank, industry, the published date, the title, the judge's one-line reason, a small radar
  * chart with the overall score, which opens the large one (ADR 0009), and Save and Not for me. `industry` and `score` come from
- * rowFacts (app/today-view.ts).
+ * rowFacts (app/today-view.ts). `judgedDay` names the earlier day a paper on Today fills in from ("yesterday", "Thursday").
  * A paper marked Not for me just now (`hidden`) keeps its slot: rank, title and Undo.
  */
 export function ItemRow({
@@ -112,12 +112,14 @@ export function ItemRow({
   hidden = false,
   industry,
   score,
+  judgedDay,
 }: {
   item: RankedItem;
   saved: boolean;
   hidden?: boolean;
   industry: string;
   score: number;
+  judgedDay?: string;
 }) {
   const { paper, judged } = item;
   const title = <Link href={paperPath(paper.id)}>{paper.title}</Link>;
@@ -139,6 +141,7 @@ export function ItemRow({
               <time className="row-date" dateTime={paper.publishedAt}>
                 {formatPublished(paper.publishedAt)}
               </time>
+              {judgedDay && <span className="row-day">Judged {judgedDay}</span>}
             </p>
             <h2 className="row-title">{title}</h2>
           </div>
