@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { idFromSegments, paperPath } from "./path";
+import { idFromSegments, marksPath, paperPath, pdfPath, readPath } from "./path";
 
 describe("paperPath", () => {
   it("addresses a paper's page by its arXiv id, keeping an old-style id's slash", () => {
     expect(paperPath("2412.01234")).toBe("/paper/2412.01234");
     expect(paperPath("cs/0501001")).toBe("/paper/cs/0501001");
+  });
+
+  it("addresses the reader, the PDF and the marks the same way", () => {
+    expect(readPath("cs/0501001")).toBe("/read/cs/0501001");
+    expect(pdfPath("2412.01234")).toBe("/pdf/2412.01234");
+    expect(marksPath("2412.01234")).toBe("/marks/2412.01234");
   });
 });
 

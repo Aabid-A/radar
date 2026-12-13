@@ -258,4 +258,22 @@ export const MIGRATIONS: Migration[] = [
       embedded_at TEXT NOT NULL
     )`,
   },
+  {
+    id: 26,
+    // Marks on a paper's PDF (src/pdf/marks.ts), per owner as in visits, kept per paper and page in page
+    // coordinates. `data` holds the rest of the mark as JSON, by kind. See ADR 0012.
+    sql: [
+      `CREATE TABLE marks (
+        owner TEXT NOT NULL,
+        paper_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        page INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        data TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (owner, paper_id, id)
+      )`,
+      "CREATE INDEX marks_by_page ON marks (owner, paper_id, page)",
+    ],
+  },
 ];

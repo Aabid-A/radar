@@ -16,7 +16,7 @@ import { pdfLink } from "@/sources/arxiv/parse";
 import { openStoreFromEnv } from "@/store";
 import { MAX_NOTE_LENGTH, type Item, type Judged } from "@/store/types";
 import { NoteBox } from "../NoteBox";
-import { idFromSegments } from "../path";
+import { idFromSegments, readPath } from "../path";
 
 export const dynamic = "force-dynamic";
 
@@ -112,9 +112,16 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
             <NotForMeForm paperId={paper.id} className="pill-quiet" />
           </>
         )}
-        <a className="button" href={pdfLink(paper)} target="_blank" rel="noopener noreferrer">
-          Open PDF<span className="visually-hidden"> (opens in a new tab)</span>
-        </a>
+        {/* in personal mode the PDF opens in Radar's reader, to mark up; the hosted site links to arXiv */}
+        {isPersonal() ? (
+          <a className="button" href={readPath(paper.id)}>
+            Open PDF
+          </a>
+        ) : (
+          <a className="button" href={pdfLink(paper)} target="_blank" rel="noopener noreferrer">
+            Open PDF<span className="visually-hidden"> (opens in a new tab)</span>
+          </a>
+        )}
       </div>
 
       {/* A note saves the paper, which would quietly undo Not for me; Undo comes first. */}
@@ -155,6 +162,14 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
             <dt>arXiv</dt>
             <dd>
               <a href={paper.absUrl}>{paper.id}</a>
+              {isPersonal() && (
+                <>
+                  {" · "}
+                  <a href={pdfLink(paper)} target="_blank" rel="noopener noreferrer">
+                    PDF on arXiv<span className="visually-hidden"> (opens in a new tab)</span>
+                  </a>
+                </>
+              )}
             </dd>
           </div>
         </dl>

@@ -20,6 +20,8 @@
  *   corner roundness      --radius-pill (buttons)
  *   feel of motion        --ease, --duration-ui, --duration-enter, --duration-shimmer
  *   page width            --measure
+ *   the PDF reader        --paper (pages stay white in both themes), --mark-* (pen and
+ *                         highlighter colours, on white), --highlight-opacity, --reader-*
  * Colours are light-dark(light, dark) pairs. Dark is the default for every
  * reader; the light value only shows when the settings control picks Light.
  * tokens.test.ts checks the contrast of the dark text pairs.
@@ -64,6 +66,16 @@
   --mix-commercial: light-dark(#5c5b57, #b5b4ad);
   --mix-ease: light-dark(#9a9992, #75746e);
   --mix-barriers: light-dark(#c9c8c1, #4a4945);
+
+  /* the PDF reader: pages and marks stay paper-coloured whatever the theme */
+  --paper: #ffffff;
+  --mark-ink: #1c1c22;
+  --mark-red: #d32f2f;
+  --mark-blue: #1e5fc4;
+  --mark-yellow: #ffd84a;
+  --mark-green: #6fdc86;
+  --mark-pink: #ff8cc6;
+  --highlight-opacity: 0.45;
 
   /* fonts */
   /* fonts: next/font (layout.tsx) sets --font-space-grotesk, --font-inter and
@@ -132,6 +144,11 @@
   --split-height: 0.625rem;
   --share-min: 5rem;
   --tick-width: 1px;
+  --reader-icon: 1.25rem;
+  --reader-icon-stroke: 1.75;
+  --reader-swatch: 1.125rem;
+  --reader-swatch-ring: 2px;
+  --reader-page-ratio: 612 / 792;
 
   /* lines and radii */
   --border-width: 1px;
