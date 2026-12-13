@@ -21,7 +21,8 @@
  *   feel of motion        --ease, --duration-ui, --duration-enter, --duration-shimmer
  *   page width            --measure
  *   the PDF reader        --paper (pages stay white in both themes), --mark-* (pen and
- *                         highlighter colours, on white), --highlight-opacity, --reader-*
+ *                         highlighter colours, on white), --highlight-opacity, --note-* (a note's
+ *                         marker on the white page, and its editor), --reader-*
  * Colours are light-dark(light, dark) pairs. Dark is the default for every
  * reader; the light value only shows when the settings control picks Light.
  * tokens.test.ts checks the contrast of the dark text pairs.
@@ -76,6 +77,10 @@
   --mark-green: #6fdc86;
   --mark-pink: #ff8cc6;
   --highlight-opacity: 0.45;
+  /* a note's marker: the amber, edged and lettered in ink so it reads on white */
+  --note-marker: #f0b44c;
+  --note-marker-edge: #8a5a12;
+  --note-marker-ink: #1c1c22;
 
   /* fonts */
   /* fonts: next/font (layout.tsx) sets --font-space-grotesk, --font-inter and
@@ -149,6 +154,13 @@
   --reader-swatch: 1.125rem;
   --reader-swatch-ring: 2px;
   --reader-page-ratio: 612 / 792;
+  --note-marker-size: 1.625rem;
+  --note-marker-icon: 1.125rem;
+  --note-marker-grow: 1.08;
+  --note-editor-max: 40vh;
+  --note-editor-width: 22rem;
+  /* the editor sits this far from the note's spot: half a tap target, so it clears the marker's button */
+  --note-editor-gap: calc(var(--tap-target) / 2 + var(--s1));
 
   /* lines and radii */
   --border-width: 1px;

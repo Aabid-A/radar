@@ -2500,6 +2500,226 @@ body:has(main.reader) .site-footer-personal {
   fill: var(--mark-pink);
 }
 
+/* the notes tool's hint, where a stroke's colours would be */
+.reader-hint {
+  margin: 0;
+  padding: 0 var(--s2);
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
+/* narrower, the hint would push the toolbar onto a second line: the tool's name and the empty note say enough */
+@media (max-width: 960px) {
+  .reader-hint {
+    display: none;
+  }
+}
+
+.reader-marks[data-tool="note"] {
+  cursor: copy;
+}
+
+/* ---- notes pinned to a page: markers over the page, and the open note's editor ---- */
+.reader-notes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/*
+ * A full tap target, centred on the note's spot (kept inside the page at its edges), around a small tab: the tab
+ * hides little of the text, the button is easy to hit with a finger.
+ */
+.note-marker {
+  position: absolute;
+  left: clamp(calc(var(--tap-target) / 2), var(--note-x), calc(100% - var(--tap-target) / 2));
+  top: clamp(calc(var(--tap-target) / 2), var(--note-y), calc(100% - var(--tap-target) / 2));
+  display: grid;
+  place-items: center;
+  width: var(--tap-target);
+  height: var(--tap-target);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.note-marker-tab {
+  display: grid;
+  place-items: center;
+  width: var(--note-marker-size);
+  height: var(--note-marker-size);
+  border: var(--border-width) solid var(--note-marker-edge);
+  border-radius: var(--radius-control) var(--radius-control) var(--radius-control) 0;
+  background: var(--note-marker);
+  color: var(--note-marker-ink);
+  transition: transform var(--duration-ui) var(--ease), box-shadow var(--duration-ui) var(--ease);
+}
+
+.note-marker-tab svg {
+  width: var(--note-marker-icon);
+  height: var(--note-marker-icon);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--reader-icon-stroke);
+  stroke-linecap: round;
+}
+
+.note-marker:hover .note-marker-tab {
+  transform: scale(var(--note-marker-grow));
+}
+
+/* open: ringed in ink, as the white page can't show the amber focus ring */
+.note-marker[aria-expanded="true"] .note-marker-tab {
+  box-shadow: 0 0 0 var(--reader-swatch-ring) var(--paper), 0 0 0 calc(2 * var(--reader-swatch-ring)) var(--note-marker-ink);
+}
+
+.note-marker:focus-visible {
+  outline: none;
+}
+
+.note-marker:focus-visible .note-marker-tab {
+  box-shadow: 0 0 0 var(--reader-swatch-ring) var(--paper), 0 0 0 calc(2 * var(--reader-swatch-ring)) var(--note-marker-ink);
+}
+
+/*
+ * The open note's editor: on the page beside its marker, below it in the upper part of a page and above it lower
+ * down, kept inside the page sideways. It scrolls with the page, so the iPad scrolls it clear of its keyboard.
+ */
+.note-editor {
+  --note-editor-left: clamp(var(--s2), calc(var(--note-x) - var(--note-editor-width) / 2), calc(100% - var(--note-editor-width) - var(--s2)));
+  position: absolute;
+  z-index: 1;
+  left: var(--note-editor-left);
+  display: grid;
+  gap: var(--s2);
+  width: min(var(--note-editor-width), calc(100% - 2 * var(--s2)));
+  padding: var(--s3);
+  border: var(--border-width) solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 var(--s2) var(--s6) var(--backdrop);
+  animation: note-editor-in var(--duration-enter) var(--ease);
+  /* scrolled into view clear of the sticky toolbar */
+  scroll-margin: calc(var(--tap-target) + var(--s4)) 0 var(--s4);
+}
+
+.note-editor[data-side="below"] {
+  top: calc(var(--note-y) + var(--note-editor-gap));
+}
+
+.note-editor[data-side="above"] {
+  bottom: calc(100% - var(--note-y) + var(--note-editor-gap));
+}
+
+@keyframes note-editor-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--s1)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-editor {
+    animation: none;
+  }
+
+  .note-marker-tab {
+    transition: none;
+  }
+}
+
+.note-editor-label {
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* body-size text: iPad Safari zooms the page into a text box with smaller text */
+.note-editor-text {
+  min-height: calc(4 * var(--leading-body) * var(--text-body));
+  max-height: var(--note-editor-max);
+  padding: var(--s2) var(--s3);
+  border: var(--border-width) solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  resize: vertical;
+}
+
+.note-editor-text::placeholder {
+  color: var(--muted);
+}
+
+.note-editor-text:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 0;
+}
+
+.note-editor-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.note-editor-status {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--muted);
+}
+
+.note-editor-status[data-state="retrying"],
+.note-editor-status[data-state="refused"] {
+  color: var(--accent);
+}
+
+.note-editor-actions {
+  display: flex;
+  gap: var(--s2);
+  margin-left: auto;
+}
+
+.note-editor-button {
+  min-height: var(--tap-target);
+  padding: 0 var(--s4);
+  border: var(--border-width) solid var(--line-control);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+  transition: background-color var(--duration-ui) var(--ease), border-color var(--duration-ui) var(--ease);
+}
+
+.note-editor-button:hover {
+  border-color: var(--ink);
+}
+
+.note-editor-button:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+
+.note-editor-done,
+.note-editor-done:hover {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
 .reader-loading,
 .reader-problem {
   max-width: var(--measure-reading);

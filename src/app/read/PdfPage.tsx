@@ -1,14 +1,14 @@
 "use client";
 
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { newMarkId, toPagePoint, touchesStroke, type Mark, type MarkColour, type PageSize, type StrokeKind, type StrokePoint } from "@/pdf/marks";
+import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { isNote, isStroke, newMarkId, toPagePoint, touchesStroke, type Mark, type MarkColour, type Note, type PageSize, type Stroke, type StrokeKind, type StrokePoint } from "@/pdf/marks";
 import { wholeStrokes, type Step } from "./marks-by-page";
 import { detailArea, MAX_CANVAS_PIXELS, needsDetail, renderScale } from "./render-scale";
 import { strokeOutline } from "./stroke-outline";
 
-/** What a pointer does on the page: draw with one of the strokes, or erase whole marks. */
-export type Tool = { kind: StrokeKind; colour: MarkColour } | { kind: "eraser" };
+/** What a pointer does on the page: draw with one of the strokes, erase whole strokes, or pin a note to a spot. */
+export type Tool = { kind: StrokeKind; colour: MarkColour } | { kind: "eraser" } | { kind: "note" };
 
 /** Stroke widths at full pressure, in page units (a letter page is 612 wide). */
 export const STROKE_SIZE: Record<StrokeKind, number> = { pen: 2.6, highlighter: 14 };
@@ -28,6 +28,8 @@ function addPoint(points: StrokePoint[], p: StrokePoint) {
 const DETAIL_SETTLE_MS = 150;
 /** The eraser's reach, in CSS pixels on screen, whatever the zoom. */
 const ERASER_RADIUS_PX = 10;
+/** How far a tap may wander, in CSS pixels, and still place a note. */
+const TAP_SLOP_PX = 8;
 
 type Props = {
   doc: PDFDocumentProxy;
@@ -40,13 +42,20 @@ type Props = {
   marks: readonly Mark[];
   tool: Tool;
   onCommit: (step: Step) => void;
+  /** A tap or click with the notes tool, at a spot in page coordinates. */
+  onPlaceNote: (page: number, at: [number, number]) => void;
+  onOpenNote: (note: Note) => void;
+  /** The note open in the editor, when it is on this page: shown as it is being typed, even before it is saved. */
+  openNote?: Note;
+  /** The note editor, when the open note is on this page. */
+  children?: ReactNode;
   /** False while the page is shown at a guessed size: it takes no marks until its real size is known. */
   sizeKnown: boolean;
 };
 
-/** Outlines are worked out once per mark: marks never change, a changed one is a new object. */
-const outlines = new WeakMap<Mark, string>();
-const outlineOf = (m: Mark) => {
+/** Outlines are worked out once per stroke: marks never change, a changed one is a new object. */
+const outlines = new WeakMap<Stroke, string>();
+const outlineOf = (m: Stroke) => {
   let d = outlines.get(m);
   if (d === undefined) outlines.set(m, (d = strokeOutline(m.kind, m.size, m.points)));
   return d;
@@ -58,7 +67,7 @@ const outlineOf = (m: Mark) => {
  * The canvas is drawn only while the page is near the screen, and let go when it scrolls far away. Zoomed in far, the
  * part on screen gets a second, sharp canvas of its own.
  */
-export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, density, marks, tool, onCommit, sizeKnown }: Props) {
+export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, density, marks, tool, onCommit, onPlaceNote, onOpenNote, openNote, children, sizeKnown }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const live = useRef<SVGPathElement>(null);
   const [near, setNear] = useState(false);
@@ -67,7 +76,15 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
   useEffect(() => {
     const el = holder.current;
     if (!el) return;
-    const io = new IntersectionObserver(([e]) => setNear(!!e?.isIntersecting), { rootMargin: "150% 0px" });
+    const io = new IntersectionObserver(
+      ([e]) => {
+        const isNear = !!e?.isIntersecting;
+        setNear(isNear);
+        // the canvas is let go when the page is far away (below)
+        if (!isNear) setRendered(false);
+      },
+      { rootMargin: "150% 0px" },
+    );
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -77,7 +94,6 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     if (!el) return;
     if (!near) {
       el.querySelector("canvas.reader-canvas")?.remove();
-      setRendered(false);
       return;
     }
     let task: RenderTask | undefined;
@@ -175,7 +191,10 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
   }, [doc, number, size, cssWidth, density, detailed, view]);
 
   // the stroke being drawn: points kept outside React, the path updated once a frame
-  const drawing = useRef<{ pointerId: number; points: StrokePoint[]; erased: Mark[]; frame: number } | null>(null);
+  const drawing = useRef<{ pointerId: number; points: StrokePoint[]; erased: Stroke[]; frame: number } | null>(null);
+
+  // a tap with the notes tool: where it went down. A finger that scrolls or pinches is cancelled, so never places one.
+  const noteTap = useRef<{ pointerId: number; x: number; y: number } | null>(null);
 
   const pointOf = (e: { clientX: number; clientY: number }, svg: SVGSVGElement) => toPagePoint({ x: e.clientX, y: e.clientY }, svg.getBoundingClientRect(), size);
 
@@ -183,7 +202,7 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     const d = drawing.current;
     if (!d) return;
     const radius = (ERASER_RADIUS_PX * size.width) / svg.getBoundingClientRect().width;
-    const touched = marks.filter((m) => !d.erased.includes(m) && touchesStroke(m, at, radius));
+    const touched = marks.filter(isStroke).filter((m) => !d.erased.includes(m) && touchesStroke(m, at, radius));
     // a long stroke is stored in pieces: touching one erases the whole stroke
     for (const m of wholeStrokes(marks, touched)) {
       if (d.erased.includes(m)) continue;
@@ -193,6 +212,12 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
   }
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
+    if (tool.kind === "note") {
+      // A finger, the Pencil or the mouse places a note: placing isn't drawing, and a tap doesn't stop a scroll.
+      // (The Pencil's touches are stopped in PdfReader, so it gives no click: the tap is read from the pointer.)
+      if ((e.pointerType !== "mouse" || e.button === 0) && sizeKnown) noteTap.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+      return;
+    }
     // a finger scrolls and zooms; only a pen or the main mouse button marks
     if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0) || drawing.current || !sizeKnown) return;
     e.preventDefault();
@@ -225,6 +250,12 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
   }
 
   function onPointerEnd(e: ReactPointerEvent<SVGSVGElement>, keep: boolean) {
+    const tap = noteTap.current;
+    if (tap?.pointerId === e.pointerId) {
+      noteTap.current = null;
+      if (keep && tool.kind === "note" && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= TAP_SLOP_PX) onPlaceNote(number, pointOf(e, e.currentTarget));
+      return;
+    }
     const d = drawing.current;
     if (!d || d.pointerId !== e.pointerId) return;
     drawing.current = null;
@@ -234,15 +265,17 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     if (!keep) return;
     if (tool.kind === "eraser") {
       onCommit({ added: [], removed: d.erased });
-    } else if (d.points.length > 0) {
+    } else if (tool.kind !== "note" && d.points.length > 0) {
       const mark: Mark = { id: newMarkId(), page: number, kind: tool.kind, colour: tool.colour, size: STROKE_SIZE[tool.kind], points: d.points };
       onCommit({ added: [mark], removed: [] });
     }
   }
 
-  const highlights = marks.filter((m) => m.kind === "highlighter");
-  const ink = marks.filter((m) => m.kind === "pen");
-  const liveKind = tool.kind === "eraser" ? undefined : tool;
+  const strokes = marks.filter(isStroke);
+  const highlights = strokes.filter((m) => m.kind === "highlighter");
+  const ink = strokes.filter((m) => m.kind === "pen");
+  const notes = [...marks.filter(isNote).filter((n) => n.id !== openNote?.id), ...(openNote ? [openNote] : [])];
+  const liveKind = tool.kind === "eraser" || tool.kind === "note" ? undefined : tool;
   return (
     <div
       ref={holder}
@@ -256,11 +289,13 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
         data-tool={sizeKnown ? tool.kind : undefined}
         viewBox={`0 0 ${size.width} ${size.height}`}
         role="img"
-        aria-label={`Page ${number}${marks.length > 0 ? `, ${marks.length} ${marks.length === 1 ? "mark" : "marks"}` : ""}`}
+        aria-label={pageLabel(number, strokes.length, notes.length)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(e) => onPointerEnd(e, true)}
         onPointerCancel={(e) => onPointerEnd(e, false)}
+        // with the notes tool, the press that places a note mustn't take the focus from its text box
+        onMouseDown={(e) => tool.kind === "note" && e.preventDefault()}
       >
         {/* highlights under the ink, as a marker sits under handwriting */}
         <g className="reader-highlights">
@@ -275,6 +310,53 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
         </g>
         <path ref={live} className={liveKind ? `mark-${liveKind.colour} reader-live-${liveKind.kind}` : undefined} />
       </svg>
+      {notes.length > 0 && (
+        <div className="reader-notes">
+          {notes.map((n) => (
+            <NoteMarker key={n.id} note={n} size={size} open={n.id === openNote?.id} onOpen={onOpenNote} />
+          ))}
+        </div>
+      )}
+      {children}
     </div>
   );
 });
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function pageLabel(page: number, strokes: number, notes: number): string {
+  const parts = [strokes > 0 && plural(strokes, "mark"), notes > 0 && plural(notes, "note")].filter(Boolean);
+  return [`Page ${page}`, ...parts].join(", ");
+}
+
+/** How much of a note's text its marker names, for a screen reader and the mouse's tooltip. */
+const MARKER_PREVIEW = 80;
+
+/**
+ * A note's marker: a small tab on the page, centred on the note's spot, the same size on screen at any zoom. Its
+ * button is a full tap target around it, so a finger, the Pencil or the mouse opens it.
+ */
+function NoteMarker({ note, size, open, onOpen }: { note: Note; size: PageSize; open: boolean; onOpen: (note: Note) => void }) {
+  const text = note.text.trim().replace(/\s+/g, " ");
+  const preview = text.length > MARKER_PREVIEW ? `${text.slice(0, MARKER_PREVIEW - 1)}…` : text;
+  return (
+    <button
+      type="button"
+      className="note-marker"
+      data-note-id={note.id}
+      aria-expanded={open}
+      aria-label={preview ? `Note: ${preview}` : "New note"}
+      title={preview || undefined}
+      style={{ "--note-x": `${(note.x / size.width) * 100}%`, "--note-y": `${(note.y / size.height) * 100}%` } as CSSProperties}
+      onClick={() => onOpen(note)}
+      // the click opens the note and focuses its text: the press mustn't take the focus (and the iPad's keyboard) away
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <span className="note-marker-tab" aria-hidden="true">
+        <svg viewBox="0 0 16 16" focusable="false">
+          <path d="M4 5.5h8M4 8h8M4 10.5h5" />
+        </svg>
+      </span>
+    </button>
+  );
+}

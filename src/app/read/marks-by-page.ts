@@ -1,4 +1,4 @@
-import { roundPoint, type Mark, type MarksChange } from "@/pdf/marks";
+import { isStroke, roundPoint, type Mark, type MarksChange, type Stroke } from "@/pdf/marks";
 
 /** The marks grouped by page. Unchanged pages keep their array, so only the pages that changed draw again. */
 export type MarksByPage = ReadonlyMap<number, readonly Mark[]>;
@@ -61,9 +61,9 @@ export const STROKE_PIECE_POINTS = 2000;
  * A long stroke as pieces the server takes, each starting where the one before ended, so they draw as one line. The
  * first keeps the stroke's id; the others add "-001", "-002"..., which sort after it.
  */
-export function strokePieces(mark: Mark, max = STROKE_PIECE_POINTS): Mark[] {
+export function strokePieces(mark: Stroke, max = STROKE_PIECE_POINTS): Stroke[] {
   if (mark.points.length <= max) return [mark];
-  const pieces: Mark[] = [];
+  const pieces: Stroke[] = [];
   for (let start = 0, k = 0; start < mark.points.length - 1; start += max - 1, k++) {
     pieces.push({ ...mark, id: k === 0 ? mark.id : `${mark.id}-${String(k).padStart(3, "0")}`, points: mark.points.slice(start, start + max) });
   }
@@ -72,10 +72,10 @@ export function strokePieces(mark: Mark, max = STROKE_PIECE_POINTS): Mark[] {
 
 /**
  * A step as it is saved: points rounded as the server keeps them, and every long stroke in pieces, so all of it is
- * saved; undo then takes back every piece.
+ * saved; undo then takes back every piece. Notes go as they are.
  */
 export const storableStep = (step: Step): Step => ({
-  added: step.added.flatMap((m) => strokePieces({ ...m, points: m.points.map(roundPoint) })),
+  added: step.added.flatMap((m): Mark[] => (isStroke(m) ? strokePieces({ ...m, points: m.points.map(roundPoint) }) : [m])),
   removed: step.removed,
 });
 
@@ -83,7 +83,7 @@ export const storableStep = (step: Step): Step => ({
 const strokeIdOf = (id: string): string => id.replace(/-\d{3}$/, "");
 
 /** The marks to erase when the eraser touches `touched`: every piece of each stroke touched, from `marks` on the page. */
-export function wholeStrokes(marks: readonly Mark[], touched: readonly Mark[]): Mark[] {
+export function wholeStrokes(marks: readonly Mark[], touched: readonly Stroke[]): Stroke[] {
   const strokes = new Set(touched.map((m) => strokeIdOf(m.id)));
-  return marks.filter((m) => strokes.has(strokeIdOf(m.id)));
+  return marks.filter(isStroke).filter((m) => strokes.has(strokeIdOf(m.id)));
 }

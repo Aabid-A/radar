@@ -1,6 +1,6 @@
 /**
- * A mark: one thing the reader put on a page of a paper's PDF. Today a pen or highlighter stroke; typed notes (#144)
- * and highlighted text (#145) become further kinds. Kept per paper and page, in page coordinates: PDF points from
+ * A mark: one thing the reader put on a page of a paper's PDF: a pen or highlighter stroke, or a typed note pinned to
+ * a spot (#144). Highlighted text (#145) becomes a further kind. Kept per paper and page, in page coordinates: PDF points from
  * the page's top-left corner at scale 1, so a mark lines up with the text at any zoom or screen size (ADR 0012).
  *
  * Pure: the reader in the browser and the store on the server share it.
@@ -31,10 +31,28 @@ export type Stroke = {
   points: StrokePoint[];
 };
 
-export type Mark = Stroke;
+/** A typed note pinned to a spot on a page. */
+export type Note = {
+  id: string;
+  page: number;
+  kind: "note";
+  /** The spot the note is pinned to, in page coordinates. */
+  x: number;
+  y: number;
+  text: string;
+};
 
-/** Limits on what the server keeps, far above a real stroke. */
-export const MARK_LIMITS = { points: 4000, page: 5000, coordinate: 20_000, size: 60, idLength: 64, perSave: 500 } as const;
+export type Mark = Stroke | Note;
+
+export const isNote = (m: Mark): m is Note => m.kind === "note";
+export const isStroke = (m: Mark): m is Stroke => m.kind !== "note";
+
+/**
+ * Limits on what the server keeps, far above a real stroke or note. A note's text is counted in UTF-16 code units, as
+ * a textarea's maxLength counts it. At the limit its JSON is at most 24 KB (every unit escaped as \uXXXX), so a note
+ * always fits in a keepalive save (KEEPALIVE_BYTES in src/app/read/marks-saver.ts).
+ */
+export const MARK_LIMITS = { points: 4000, page: 5000, coordinate: 20_000, size: 60, idLength: 64, perSave: 500, noteText: 4000 } as const;
 
 const ID = /^[A-Za-z0-9_-]+$/;
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -45,6 +63,7 @@ export function parseMark(raw: unknown): Mark | undefined {
   const r = raw as Record<string, unknown>;
   if (typeof r.id !== "string" || r.id.length > MARK_LIMITS.idLength || !ID.test(r.id)) return undefined;
   if (!Number.isInteger(r.page) || (r.page as number) < 1 || (r.page as number) > MARK_LIMITS.page) return undefined;
+  if (r.kind === "note") return parseNote(r.id, r.page as number, r);
   if (!(STROKE_KINDS as readonly unknown[]).includes(r.kind)) return undefined;
   const kind = r.kind as StrokeKind;
   if (!(MARK_COLOURS[kind] as readonly unknown[]).includes(r.colour)) return undefined;
@@ -58,6 +77,12 @@ export function parseMark(raw: unknown): Mark | undefined {
     points.push(roundPoint([x!, y!, pressure!]));
   }
   return { id: r.id, page: r.page as number, kind, colour: r.colour as MarkColour, size: round(r.size, 2), points };
+}
+
+function parseNote(id: string, page: number, r: Record<string, unknown>): Note | undefined {
+  if (!finite(r.x) || !finite(r.y) || Math.abs(r.x) > MARK_LIMITS.coordinate || Math.abs(r.y) > MARK_LIMITS.coordinate) return undefined;
+  if (typeof r.text !== "string" || r.text.length > MARK_LIMITS.noteText || r.text.trim() === "") return undefined;
+  return { id, page, kind: "note", x: round(r.x, 2), y: round(r.y, 2), text: r.text };
 }
 
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
@@ -124,8 +149,12 @@ export class PendingMarks {
   }
 }
 
-/** The size of a change as JSON, in bytes (it is all ASCII). */
-export const changeBytes = (change: MarksChange): number => JSON.stringify(change).length;
+const utf8 = new TextEncoder();
+/** The size of a value as JSON, in bytes: a note's text may hold any character. */
+const jsonBytes = (value: unknown): number => utf8.encode(JSON.stringify(value)).length;
+
+/** The size of a change as JSON, in bytes. */
+export const changeBytes = (change: MarksChange): number => jsonBytes(change);
 
 /**
  * Splits a change into changes of at most `items` marks and ids and, where one mark allows it, at most `bytes` of JSON.
@@ -149,8 +178,8 @@ export function splitChange(change: MarksChange, limits: { items: number; bytes:
     size += bytes;
     count++;
   };
-  for (const id of change.remove) put(JSON.stringify(id).length + 1, (p) => p.remove.push(id));
-  for (const mark of change.add) put(JSON.stringify(mark).length + 1, (p) => p.add.push(mark));
+  for (const id of change.remove) put(jsonBytes(id) + 1, (p) => p.remove.push(id));
+  for (const mark of change.add) put(jsonBytes(mark) + 1, (p) => p.add.push(mark));
   if (count > 0) parts.push(part);
   return parts;
 }

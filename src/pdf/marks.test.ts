@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { changeBytes, newMarkId, parseMark, parseMarksChange, splitChange, PendingMarks, toPagePoint, touchesStroke, type Mark } from "./marks";
+import { changeBytes, newMarkId, parseMark, parseMarksChange, splitChange, PendingMarks, toPagePoint, touchesStroke, MARK_LIMITS, type Mark, type Stroke } from "./marks";
 
-const stroke = (over: Partial<Mark> = {}): Mark => ({ id: "s1", page: 1, kind: "pen", colour: "ink", size: 2, points: [[10, 10, 0.5], [50, 10, 0.6]], ...over });
+const stroke = (over: Partial<Stroke> = {}): Stroke => ({ id: "s1", page: 1, kind: "pen", colour: "ink", size: 2, points: [[10, 10, 0.5], [50, 10, 0.6]], ...over });
 
 describe("parseMark", () => {
   it("keeps a valid stroke, rounding its numbers and clamping pressure", () => {
@@ -22,6 +22,31 @@ describe("parseMark", () => {
   ])("refuses %s", (_name, over) => expect(parseMark({ ...stroke(), ...over })).toBeUndefined());
 
   it("refuses something that isn't an object", () => expect(parseMark("stroke")).toBeUndefined());
+});
+
+describe("parseMark for a note", () => {
+  const note = { id: "n1", page: 2, kind: "note", x: 100.123, y: 200.987, text: "See fig. 4" };
+
+  it("keeps a valid note, rounding its spot", () => {
+    expect(parseMark(note)).toEqual({ ...note, x: 100.12, y: 200.99 });
+  });
+
+  it("keeps text at the limit, in any script", () => {
+    expect(parseMark({ ...note, text: "字".repeat(MARK_LIMITS.noteText) })).toBeDefined();
+  });
+
+  it.each([
+    ["no text", { text: "" }],
+    ["text of only spaces", { text: " \n\t" }],
+    ["text past the limit", { text: "a".repeat(MARK_LIMITS.noteText + 1) }],
+    ["text that isn't a string", { text: 42 }],
+    ["no spot", { x: undefined }],
+    ["a spot far off the page", { y: -1e9 }],
+  ])("refuses %s", (_name, over) => expect(parseMark({ ...note, ...over })).toBeUndefined());
+
+  it("doesn't carry a stroke's fields onto a note", () => {
+    expect(parseMark({ ...note, colour: "red", points: [] })).toEqual({ ...note, x: 100.12, y: 200.99 });
+  });
 });
 
 describe("parseMarksChange", () => {
@@ -95,6 +120,15 @@ describe("newMarkId", () => {
     const b = newMarkId(1_700_000_000_001);
     expect(a < b).toBe(true);
     expect(parseMark(stroke({ id: a }))).toBeDefined();
+  });
+});
+
+describe("changeBytes", () => {
+  it("counts bytes, not characters, so a note in any script stays within a byte limit", () => {
+    const ascii = { add: [], remove: ["a"] };
+    expect(changeBytes(ascii)).toBe(JSON.stringify(ascii).length);
+    const note: Mark = { id: "n", page: 1, kind: "note", x: 0, y: 0, text: "字字" };
+    expect(changeBytes({ add: [note], remove: [] })).toBe(JSON.stringify({ add: [note], remove: [] }).length + 4);
   });
 });
 

@@ -44,6 +44,9 @@ export function useMarks(saveUrl: string, stored: readonly Mark[]) {
     [apply],
   );
 
+  /** Shows and saves a step with no undo of its own: a note's text as it is typed (see note-session.ts). */
+  const save = useCallback((step: Step) => apply(storableStep(step)), [apply]);
+
   const undoLast = useCallback(() => {
     const step = undo.current.pop();
     setCanUndo(undo.current.length > 0);
@@ -72,5 +75,5 @@ export function useMarks(saveUrl: string, stored: readonly Mark[]) {
     };
   }, [saver]);
 
-  return { pages, commit, undo: undoLast, canUndo, state };
+  return { pages, commit, save, undo: undoLast, canUndo, state };
 }

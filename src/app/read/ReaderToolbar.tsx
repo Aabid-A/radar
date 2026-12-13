@@ -23,10 +23,11 @@ type Props = {
 
 const COLOUR_NAMES: Record<MarkColour, string> = { ink: "Black", red: "Red", blue: "Blue", yellow: "Yellow", green: "Green", pink: "Pink" };
 
-/** The tools, in toolbar order. A new kind of mark (a typed note, #144) adds an entry here. */
+/** The tools, in toolbar order. A new kind of mark adds an entry here. */
 const TOOLS: { kind: Tool["kind"]; label: string; icon: ReactNode }[] = [
   { kind: "pen", label: "Pen", icon: <path d="M4 20l1.5-5L16 4.5a2.1 2.1 0 013 3L8.5 18 4 20zM14 6.5l3 3" /> },
   { kind: "highlighter", label: "Highlighter", icon: <path d="M9 15l-3 3H3l3-3m3 0l-3-3 8-8 6 6-8 8-3-3zm-6 6h18" /> },
+  { kind: "note", label: "Note", icon: <path d="M5 4h14a1 1 0 011 1v10l-5 5H5a1 1 0 01-1-1V5a1 1 0 011-1zM15 20v-4a1 1 0 011-1h4M8 9h8M8 12.5h5" /> },
   { kind: "eraser", label: "Eraser", icon: <path d="M8 20h12M5.5 15.5l9-9a2 2 0 012.8 0l2.2 2.2a2 2 0 010 2.8L12 19H8.5l-3-3a2 2 0 010-.5zM10 11l5 5" /> },
 ];
 
@@ -52,9 +53,9 @@ function Icon({ children }: { children: ReactNode }) {
 export const ReaderToolbar = memo(function ReaderToolbar({ tool, onTool, onUndo, canUndo, zoom, onZoom, saveState, arxivUrl, paperUrl, disabled, showTools }: Props) {
   // the colour each stroke starts with, kept when the reader switches tools and back
   const lastColour = useRef<Record<StrokeKind, MarkColour>>({ pen: "ink", highlighter: "yellow" });
-  const pick = (kind: Tool["kind"]) => onTool(kind === "eraser" ? { kind } : { kind, colour: lastColour.current[kind] });
+  const pick = (kind: Tool["kind"]) => onTool(kind === "eraser" || kind === "note" ? { kind } : { kind, colour: lastColour.current[kind] });
   const pickColour = (colour: MarkColour) => {
-    if (tool.kind === "eraser") return;
+    if (tool.kind === "eraser" || tool.kind === "note") return;
     lastColour.current[tool.kind] = colour;
     onTool({ kind: tool.kind, colour });
   };
@@ -87,7 +88,9 @@ export const ReaderToolbar = memo(function ReaderToolbar({ tool, onTool, onUndo,
             ))}
           </div>
 
-          {tool.kind !== "eraser" && (
+          {tool.kind === "note" && <p className="reader-hint">Tap the page to pin a note</p>}
+
+          {(tool.kind === "pen" || tool.kind === "highlighter") && (
             <div className="reader-group" role="radiogroup" aria-label={`${tool.kind === "pen" ? "Pen" : "Highlighter"} colour`}>
               {MARK_COLOURS[tool.kind].map((c) => (
                 <button

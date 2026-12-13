@@ -311,6 +311,17 @@ describe("marks", () => {
     expect(await store.listMarks(owner, "p2")).toEqual([stroke("a", 1)]);
   });
 
+  it("keeps a note's spot and text beside the strokes, and replaces it when edited", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    const note = { id: "n", page: 1, kind: "note" as const, x: 300.5, y: 120.25, text: "Check eq. 3 against\nthe appendix 👀" };
+    await store.saveMarks(owner, "p1", { add: [stroke("a", 1), note], remove: [] });
+    expect(await store.listMarks(owner, "p1")).toEqual([stroke("a", 1), note]);
+    await store.saveMarks(owner, "p1", { add: [{ ...note, text: "Edited" }], remove: [] });
+    expect(await store.listMarks(owner, "p1")).toEqual([stroke("a", 1), { ...note, text: "Edited" }]);
+  });
+
   it("skips a stored row that is no longer a valid mark", async () => {
     const { openSqlite } = await import("./sqlite");
     const db = openSqlite(":memory:");

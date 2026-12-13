@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseMarksChange, type Mark, type MarksChange } from "@/pdf/marks";
+import { MARK_LIMITS, parseMarksChange, type Mark, type MarksChange, type Stroke } from "@/pdf/marks";
 import { storableStep, STROKE_PIECE_POINTS } from "./marks-by-page";
 import { KEEPALIVE_BYTES, MarksSaver, type SaveState } from "./marks-saver";
 
-const m = (id: string): Mark => ({ id, page: 1, kind: "pen", colour: "ink", size: 2, points: [[0, 0, 0.5]] });
+const m = (id: string): Stroke => ({ id, page: 1, kind: "pen", colour: "ink", size: 2, points: [[0, 0, 0.5]] });
 
 function saver(answers: (number | "offline")[]) {
   const sent: MarksChange[] = [];
@@ -133,18 +133,46 @@ describe("MarksSaver and a long stroke as the page closes", () => {
     const sent: { keepalive: boolean; points: number; bytes: number }[] = [];
     const s = new MarksSaver({
       send: async (change, keepalive) => {
-        sent.push({ keepalive, points: change.add.reduce((n, mk) => n + mk.points.length, 0), bytes: JSON.stringify(change).length });
+        sent.push({ keepalive, points: change.add.reduce((n, mk) => n + (mk.kind === "note" ? 0 : mk.points.length), 0), bytes: JSON.stringify(change).length });
         return { ok: true, status: 204 };
       },
       onState: () => {},
     });
     // as a Pencil gives them: page coordinates with every decimal a division leaves
-    const drawn: Mark = { ...m("0mxlusr9u-6rizxflm"), size: 2.6, points: Array.from({ length: 4001 }, (_, i) => [1234.5678901234 + i / 3, 987.6543210987 + i / 7, 0.123456789] as [number, number, number]) };
+    const drawn: Stroke = { ...m("0mxlusr9u-6rizxflm"), size: 2.6, points: Array.from({ length: 4001 }, (_, i) => [1234.5678901234 + i / 3, 987.6543210987 + i / 7, 0.123456789] as [number, number, number]) };
     s.record(storableStep({ added: [drawn], removed: [] }));
     s.leave();
     await vi.advanceTimersByTimeAsync(0);
     const full = sent.find((x) => x.points >= STROKE_PIECE_POINTS);
     expect(full?.keepalive).toBe(true);
     expect(full!.bytes).toBeLessThanOrEqual(KEEPALIVE_BYTES);
+  });
+});
+
+describe("MarksSaver and notes at the longest text", () => {
+  // the worst case for size: every character escaped in JSON (\u0001 is 6 bytes) or 3 bytes of UTF-8
+  const note = (id: string, char: string): Mark => ({ id, page: 1, kind: "note", x: 612, y: 792, text: char.repeat(MARK_LIMITS.noteText) });
+
+  it("sends each note with keepalive as the page closes, and the server takes every one", async () => {
+    const sent: { keepalive: boolean; change: MarksChange; bytes: number }[] = [];
+    const s = new MarksSaver({
+      send: async (change, keepalive) => {
+        sent.push({ keepalive, change, bytes: new TextEncoder().encode(JSON.stringify(change)).length });
+        return { ok: true, status: 204 };
+      },
+      onState: () => {},
+    });
+    const notes = [note("n1", "\u0001"), note("n2", "字"), note("n3", "a")];
+    s.record({ added: notes, removed: [] });
+    s.leave();
+    await vi.advanceTimersByTimeAsync(0);
+    for (const x of sent) {
+      expect(x.bytes).toBeLessThanOrEqual(KEEPALIVE_BYTES);
+      expect(parseMarksChange(x.change)).toBeDefined();
+    }
+    expect(sent.flatMap((x) => x.change.add)).toEqual(notes);
+    // the escaped note (24 KB), the CJK one (12 KB) and the plain one (4 KB) all fit the 60 KB a closing page sends
+    expect(sent.every((x) => x.keepalive)).toBe(true);
+    expect(s.busy).toBe(false);
   });
 });
