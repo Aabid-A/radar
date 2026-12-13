@@ -8,3 +8,13 @@ export function cutText(text: string, max: number): string {
   if (/[\uD800-\uDBFF]/.test(text[cut - 1] ?? "")) cut--;
   return `${text.slice(0, cut).trimEnd()}…`;
 }
+
+/**
+ * Text kept to at most `max` UTF-16 units, the way the server counts (MARK_LIMITS), with no ellipsis: what a text box
+ * takes. Never ends on half of a character that takes two units.
+ */
+export function fitText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = /[\uD800-\uDBFF]/.test(text[max - 1] ?? "") ? max - 1 : max;
+  return text.slice(0, cut);
+}

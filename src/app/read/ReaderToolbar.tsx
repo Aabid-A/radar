@@ -42,20 +42,41 @@ const TOOLS: { kind: Tool["kind"]; label: string; icon: ReactNode }[] = [
   { kind: "eraser", label: "Eraser", icon: <path d="M8 20h12M5.5 15.5l9-9a2 2 0 012.8 0l2.2 2.2a2 2 0 010 2.8L12 19H8.5l-3-3a2 2 0 010-.5zM10 11l5 5" /> },
 ];
 
-/** Short, so the toolbar keeps to one row; the rest is said to a screen reader and in the mouse's tooltip. */
-const SAVE_TEXT: Record<SaveState, { short: string; more?: string }> = {
+/**
+ * What the status says: `short` on a wide screen; `narrow`, where given, at the iPad's width and below, so it stays on
+ * one line beside the tools; `more` (with `short`) said to a screen reader and in the mouse's tooltip.
+ */
+type Status = { short: string; narrow?: string; more?: string };
+
+/** The most characters a status shows at the iPad's width: what fits on one line beside the text tool's colours at 820. */
+export const NARROW_STATUS_CHARS = 10;
+
+const SAVE_TEXT: Record<SaveState, Status> = {
   saved: { short: "Saved" },
   saving: { short: "Saving" },
-  retrying: { short: "Not saved yet", more: "marks save once the laptop can be reached" },
-  refused: { short: "Some not saved", more: "the laptop refused some marks" },
+  retrying: { short: "Not saved yet", narrow: "Not saved", more: "marks save once the laptop can be reached" },
+  refused: { short: "Some not saved", narrow: "Refused", more: "the laptop refused some marks" },
 };
 
-/** An export under way or failed, said where the save status is: it takes its place until the export is done. */
-const EXPORT_TEXT: Record<Exclude<ExportState, "idle">, { short: string; more?: string }> = {
-  exporting: { short: "Exporting" },
-  unsaved: { short: "Not exported", more: "some marks haven't reached the laptop yet, try again in a moment" },
-  failed: { short: "Export failed", more: "the laptop couldn't be reached or couldn't make the file" },
+/**
+ * An export that failed, said where the save status is: it takes its place for a while. An export under way shows on
+ * the Export button itself, and the save status stays.
+ */
+const EXPORT_TEXT: Record<Exclude<ExportState, "idle" | "exporting">, Status> = {
+  unsaved: { short: "Not exported", narrow: "No export", more: "some marks haven't reached the laptop yet, try again in a moment" },
+  locked: { short: "PDF locked", more: "this PDF is encrypted, so marks can't be written into it; your marks are kept in Radar" },
+  unreadable: {
+    short: "PDF can't be read",
+    narrow: "Unreadable",
+    more: "the laptop couldn't read this PDF to write the marks into it; your marks are kept in Radar",
+  },
+  failed: { short: "Export failed", narrow: "No export", more: "the laptop couldn't be reached or couldn't make the file" },
 };
+
+/** The status the toolbar shows: an export's failure while it is said, otherwise whether the marks are saved. */
+export function statusText(saveState: SaveState, exportState: ExportState): Status {
+  return exportState === "idle" || exportState === "exporting" ? SAVE_TEXT[saveState] : EXPORT_TEXT[exportState];
+}
 
 /** What the text tool asks for next. Short, so it fits beside the colours where there is room; always said aloud. */
 const TEXT_HINT: Record<TextSelection, string> = {
@@ -113,7 +134,9 @@ export const ReaderToolbar = memo(function ReaderToolbar({
       onTool({ kind: tool.kind, colour });
     }
   };
-  const status = exportState === "idle" ? SAVE_TEXT[saveState] : EXPORT_TEXT[exportState];
+  const exporting = exportState === "exporting";
+  const exportFailed = exportState === "idle" || exporting ? undefined : exportState;
+  const status = statusText(saveState, exportState);
   const colourKind: StrokeKind | undefined = tool.kind === "pen" ? "pen" : tool.kind === "highlighter" || tool.kind === "text" ? "highlighter" : undefined;
   return (
     <div className="reader-toolbar" role="toolbar" aria-label="Reader tools">
@@ -217,8 +240,14 @@ export const ReaderToolbar = memo(function ReaderToolbar({
             </button>
           </div>
 
-          <p className="reader-save" data-state={exportState === "idle" ? saveState : `export-${exportState}`} role="status" title={status.more}>
-            {status.short}
+          <p className="reader-save" data-state={exportFailed ? `export-${exportFailed}` : saveState} role="status" title={status.more && `${status.short}: ${status.more}`}>
+            {/* the full words, hidden but still said where the narrow ones show */}
+            <span className={status.narrow ? "reader-save-wide" : undefined}>{status.short}</span>
+            {status.narrow && (
+              <span aria-hidden="true" className="reader-save-narrow">
+                {status.narrow}
+              </span>
+            )}
             {status.more && <span className="visually-hidden">: {status.more}</span>}
           </p>
 
@@ -226,14 +255,21 @@ export const ReaderToolbar = memo(function ReaderToolbar({
             type="button"
             className="reader-tool reader-export"
             onClick={onExport}
-            disabled={disabled || exportState === "exporting"}
-            aria-busy={exportState === "exporting"}
-            title="Export PDF with marks"
+            disabled={disabled || exporting}
+            aria-busy={exporting}
+            title={exporting ? "Exporting PDF with marks" : "Export PDF with marks"}
           >
-            <span className="reader-export-label">Export</span>
-            <Icon>
-              <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 15v4a1 1 0 001 1h12a1 1 0 001-1v-4" />
-            </Icon>
+            <span className="reader-export-label">{exporting ? "Exporting" : "Export"}</span>
+            {exporting ? (
+              <svg className="reader-icon reader-export-progress" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="8" className="reader-export-track" />
+                <path d="M12 4a8 8 0 018 8" />
+              </svg>
+            ) : (
+              <Icon>
+                <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 15v4a1 1 0 001 1h12a1 1 0 001-1v-4" />
+              </Icon>
+            )}
             <span className="visually-hidden"> PDF with marks</span>
           </button>
         </>

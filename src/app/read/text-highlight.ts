@@ -104,16 +104,35 @@ export function highlightAt(highlights: readonly TextHighlight[], [x, y]: [numbe
   return highlights.findLast((h) => h.rects.some(([rx, ry, w, h2]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h2));
 }
 
-/** A highlight in the lower part of a page opens its menu above it; higher up, below it. */
-const MENU_BELOW_UNTIL = 0.8;
-
 /**
- * Where a highlight's menu opens, so it never covers the highlight: below its lowest line, or above its highest when
- * the lowest is near the foot of the page. `x` is the middle of that line, `y` its bottom or top edge (page units).
+ * Where a highlight's menu opens, its `top` edge and the middle `x` of the line it hangs from (page units), so it
+ * stays on the page, in the part of it on screen below the toolbar, and doesn't cover the highlight: below the lowest
+ * line where it fits, otherwise above the highest. When neither fits (a highlight over most of what shows), it opens on
+ * the side with more room, kept on the page and below the toolbar. `menu` is the menu's height, its gap from the line
+ * and its margin from the edges, and `visible` the part of the page on screen below the toolbar, all in page units;
+ * the whole page when not given. The menu is placed, never scrolled to, so the page stays still under a finger.
  */
-export function menuSpot(highlight: TextHighlight, page: PageSize): { side: "below" | "above"; x: number; y: number } {
+export function menuSpot(
+  highlight: TextHighlight,
+  page: PageSize,
+  menu: { height: number; gap: number; margin: number; visible?: { top: number; bottom: number } },
+): { side: "below" | "above"; x: number; top: number } {
   const lowest = highlight.rects.reduce((a, b) => (b[1] + b[3] > a[1] + a[3] ? b : a));
   const highest = highlight.rects.reduce((a, b) => (b[1] < a[1] ? b : a));
-  if ((lowest[1] + lowest[3]) / page.height < MENU_BELOW_UNTIL) return { side: "below", x: lowest[0] + lowest[2] / 2, y: lowest[1] + lowest[3] };
-  return { side: "above", x: highest[0] + highest[2] / 2, y: highest[1] };
+  const below = { side: "below" as const, x: lowest[0] + lowest[2] / 2, top: lowest[1] + lowest[3] + menu.gap };
+  const above = { side: "above" as const, x: highest[0] + highest[2] / 2, top: highest[1] - menu.gap - menu.height };
+  const visible = menu.visible ?? { top: 0, bottom: page.height };
+  // the menu's top: on the page, and on screen below the toolbar
+  const onPage = { lo: menu.margin, hi: page.height - menu.margin - menu.height };
+  const lo = Math.max(onPage.lo, visible.top + menu.margin);
+  const hi = Math.min(onPage.hi, visible.bottom - menu.margin - menu.height);
+  const fits = (top: number) => top >= lo && top <= hi;
+  if (fits(below.top)) return below;
+  if (fits(above.top)) return above;
+  const roomBelow = Math.min(page.height, visible.bottom) - below.top;
+  const roomAbove = highest[1] - Math.max(0, visible.top);
+  const spot = roomBelow >= roomAbove ? below : above;
+  // below the toolbar if the page leaves room for that, and on the page always
+  const top = Math.max(onPage.lo, Math.min(onPage.hi, Math.max(lo, Math.min(hi, spot.top))));
+  return { ...spot, top };
 }

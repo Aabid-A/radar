@@ -23,7 +23,7 @@ export const NOTE_HEX = "#f0b44c";
 export const HIGHLIGHT_OPACITY = 0.45;
 
 /** A text highlight's corners, in page units: soft, as a marker's edge, and small enough to keep to the words. */
-export const HIGHLIGHT_CORNER = 1.5;
+const HIGHLIGHT_CORNER = 1.5;
 
 /**
  * How each kind of stroke is drawn. The pen thins and thickens with the Pencil's pressure; the highlighter keeps one

@@ -43,6 +43,11 @@ export class MarksSaver {
   /** The save under way, if one is. */
   private running: Promise<void> | undefined;
   private readonly saveAfterMs: number;
+  /**
+   * A change was refused and the next save to end must say so: a part refused while the page was hidden is then still
+   * said when the reader is back, rather than "saved" covering it.
+   */
+  private dropped = false;
   private readonly retryAfterMs: number;
 
   constructor(private readonly deps: SaverDeps) {
@@ -118,13 +123,18 @@ export class MarksSaver {
     } finally {
       this.sending = false;
     }
-    if (this.pending.size > 0) this.later(this.saveAfterMs);
-    else this.deps.onState(dropped ? "refused" : "saved");
+    this.dropped ||= dropped;
+    if (this.pending.size > 0) return this.later(this.saveAfterMs);
+    const report = this.dropped;
+    this.dropped = false;
+    this.deps.onState(report ? "refused" : "saved");
   }
 
   /**
    * The page is going away: sends what's pending, with keepalive for as much as fits in the browser's 64 KiB.
-   * Whatever fails is kept for when the page returns.
+   * Whatever fails is kept for when the page returns. A part the server refuses is said at once ("refused"): a page
+   * only hidden (another app on the iPad) shows it when the reader is back. A tab closed for good can't hear the
+   * answer, so the laptop logs every refused save (src/app/marks).
    */
   leave(): void {
     clearTimeout(this.timer);
@@ -141,7 +151,10 @@ export class MarksSaver {
       void after
         .then(() => this.sendTracked(part, keepalive))
         .then((status) => {
-          if (!ok(status) && !refused(status)) this.pending.restore(part);
+          if (refused(status)) {
+            this.dropped = true;
+            this.deps.onState("refused");
+          } else if (!ok(status)) this.pending.restore(part);
         });
     }
   }

@@ -25,7 +25,8 @@ import { noteSpot } from "./note-spot";
 import { loadPdfJs } from "./pdfjs";
 import { detailArea, MAX_CANVAS_PIXELS, needsDetail, renderScale } from "./render-scale";
 import { caretAt, snapToWords, TEXT_LAYER_CLASS, type Caret } from "./selection-highlights";
-import { HIGHLIGHT_CORNER, strokeOutline } from "@/pdf/mark-shapes";
+import { strokeOutline } from "@/pdf/mark-shapes";
+import { HighlightOutline, HighlightShape } from "./HighlightShape";
 import { highlightAt } from "./text-highlight";
 
 /**
@@ -350,6 +351,7 @@ export const PdfPage = memo(function PdfPage({
   }
 
   const textHighlights = marks.filter(isTextHighlight);
+  const openHighlight = openHighlightId ? textHighlights.find((h) => h.id === openHighlightId) : undefined;
 
   // With the text tool, the Pencil and the mouse select words by dragging across them (the Pencil's touches are
   // stopped in PdfReader, so it neither scrolls nor starts the system's selection). A finger is left to the system:
@@ -438,11 +440,7 @@ export const PdfPage = memo(function PdfPage({
         {/* highlights under the ink, as a marker sits under handwriting */}
         <g className="reader-highlights">
           {textHighlights.map((m) => (
-            <g key={m.id} data-mark={m.id} className={`mark-${m.colour}`} data-open={m.id === openHighlightId || undefined}>
-              {m.rects.map(([x, y, w, h], i) => (
-                <rect key={i} x={x} y={y} width={w} height={h} rx={HIGHLIGHT_CORNER} />
-              ))}
-            </g>
+            <HighlightShape key={m.id} highlight={m} />
           ))}
           {highlights.map((m) => (
             <path key={m.id} data-mark={m.id} d={outlineOf(m)} className={`mark-${m.colour}`} />
@@ -453,6 +451,7 @@ export const PdfPage = memo(function PdfPage({
             <path key={m.id} data-mark={m.id} d={outlineOf(m)} className={`mark-${m.colour}`} />
           ))}
         </g>
+        {openHighlight && <HighlightOutline highlight={openHighlight} />}
         <path ref={live} className={liveKind ? `mark-${liveKind.colour} reader-live-${liveKind.kind}` : undefined} />
       </svg>
       <div

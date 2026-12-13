@@ -1,4 +1,4 @@
-import { BlendMode, PDFArray, PDFDocument, PDFHexString, PDFName, PDFString, rgb, type PDFPage } from "@cantoo/pdf-lib";
+import { BlendMode, EncryptedPDFError, PDFArray, PDFDocument, PDFHexString, PDFName, PDFString, rgb, type PDFPage } from "@cantoo/pdf-lib";
 import { HIGHLIGHT_OPACITY, MARK_HEX, NOTE_HEX, roundedRectPath, strokeOutline } from "./mark-shapes";
 import { isNote, isStroke, isTextHighlight, type Mark, type MarkColour, type Note } from "./marks";
 
@@ -59,13 +59,26 @@ const NOTE_FILL = channels(NOTE_HEX);
 /** Print, NoZoom and NoRotate: the icon prints and stays upright at one size, as PDF apps draw a note. */
 const NOTE_FLAGS = 4 | 8 | 16;
 
+/** Why a PDF can't take its marks: "locked", it is encrypted; "unreadable", it isn't a PDF pdf-lib can read. */
+export type Unexportable = "locked" | "unreadable";
+
+/** Thrown by exportMarkedPdf when the PDF can't take its marks, with the reason the reader is told. */
+export class UnexportablePdfError extends Error {
+  constructor(
+    readonly reason: Unexportable,
+    options?: ErrorOptions,
+  ) {
+    super(reason === "locked" ? "the PDF is encrypted" : "the PDF couldn't be read", options);
+  }
+}
+
 /**
- * The paper's PDF with `marks` drawn in. Marks on pages the PDF doesn't have are left out. Throws if `pdf` isn't a
- * PDF pdf-lib can read.
+ * The paper's PDF with `marks` drawn in. Marks on pages the PDF doesn't have are left out. Throws an
+ * UnexportablePdfError if `pdf` is encrypted or isn't a PDF pdf-lib can read; a failure while drawing the marks is
+ * thrown as it is.
  */
 export async function exportMarkedPdf(pdf: Uint8Array, marks: readonly Mark[], now: Date = new Date()): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(pdf, { updateMetadata: false });
-  const pages = doc.getPages();
+  const { doc, pages } = await loadPdf(pdf);
   const byPage = new Map<number, Mark[]>();
   for (const m of marks) {
     if (m.page > pages.length) continue;
@@ -78,6 +91,23 @@ export async function exportMarkedPdf(pdf: Uint8Array, marks: readonly Mark[], n
     for (const note of onPage.filter(isNote)) addNote(doc, page, toPdf, note, now);
   }
   return doc.save({ updateFieldAppearances: false });
+}
+
+/**
+ * The PDF and its pages, read to write marks into, or an UnexportablePdfError saying why they can't be. pdf-lib reads
+ * a broken file without complaint and fails only at its pages, so reading them is part of loading.
+ */
+async function loadPdf(pdf: Uint8Array): Promise<{ doc: PDFDocument; pages: PDFPage[] }> {
+  let doc: PDFDocument;
+  let pages: PDFPage[];
+  try {
+    doc = await PDFDocument.load(pdf, { updateMetadata: false });
+    pages = doc.getPages();
+  } catch (e) {
+    throw new UnexportablePdfError(e instanceof EncryptedPDFError ? "locked" : "unreadable", { cause: e });
+  }
+  if (doc.isEncrypted) throw new UnexportablePdfError("locked");
+  return { doc, pages };
 }
 
 /**

@@ -78,7 +78,7 @@
   --mark-pink: #ff8cc6;
   --highlight-opacity: 0.45;
   /* words being selected for a highlight, on the white page: the amber, see-through */
-  --text-selection: rgb(240 180 76 / 0.4);
+  --text-selection: rgb(240 150 30 / 0.5);
   /* a note's marker: the amber, edged and lettered in ink so it reads on white */
   --note-marker: #f0b44c;
   --note-marker-edge: #8a5a12;

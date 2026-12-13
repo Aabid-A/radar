@@ -15,10 +15,15 @@ import type { MarksByPage, Step } from "./marks-by-page";
 import { highlightsOfSelection, selectedText, selectionKey } from "./selection-highlights";
 import { selectionAfterChange } from "./text-highlight";
 import { useExport } from "./use-export";
+import { isTypingIn, isUndoKey } from "./keys";
+import { loadFailure, loadingText, type LoadFailure } from "./reader-load";
+import { ReaderProblem } from "./ReaderProblem";
 import { useMarks } from "./use-marks";
 
 type Props = {
   pdfUrl: string;
+  /** Whether the laptop had its copy of the PDF when the page was made, so the PDF won't come from arXiv. */
+  pdfStored: boolean;
   marksUrl: string;
   marks: readonly Mark[];
   /** The original on arXiv, always one tap away. */
@@ -31,7 +36,6 @@ type Props = {
 
 /** `known`: pages 1 to `known` have their real size; the rest are sized like page 1 until theirs arrives. */
 type Loaded = { doc: PDFDocumentProxy; sizes: PageSize[]; known: number };
-type Failure = "unreachable" | "not-at-source" | "unreadable";
 
 /** The widest a page is drawn at zoom 1, in CSS pixels: a comfortable reading width on a laptop. */
 const PAGE_MAX_WIDTH = 900;
@@ -66,9 +70,9 @@ function useDensity(): number {
  * Radar's PDF reader: the paper's pages, the reader's marks on them, and the toolbar. On the iPad the Pencil draws
  * and a finger scrolls and zooms; on a laptop the mouse or trackpad draws and the wheel scrolls.
  */
-export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl, exportUrl, exportName }: Props) {
+export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl, paperUrl, exportUrl, exportName }: Props) {
   const [loaded, setLoaded] = useState<Loaded>();
-  const [failure, setFailure] = useState<Failure>();
+  const [failure, setFailure] = useState<LoadFailure>();
   const [attempt, setAttempt] = useState(0);
   const [tool, setTool] = useState<Tool>({ kind: "pen", colour: "ink" });
   const [zoom, setZoom] = useState(1);
@@ -89,9 +93,12 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl,
     (async () => {
       const res = await fetch(pdfUrl, { signal: abort.signal }).catch(() => undefined);
       if (gone) return;
-      // 403: Radar refused the request (another site's, or a proxy in the way); arXiv wasn't the problem
-      if (!res?.ok) return setFailure(res?.status === 404 ? "not-at-source" : res?.status === 403 ? "unreadable" : "unreachable");
-      const data = new Uint8Array(await res.arrayBuffer());
+      if (!res?.ok) return setFailure(loadFailure(res, navigator.onLine));
+      // the connection lost part-way through the download is Radar out of reach, not a PDF that can't be read
+      const body = await res.arrayBuffer().catch(() => undefined);
+      if (gone) return;
+      if (!body) return setFailure(loadFailure(undefined, navigator.onLine));
+      const data = new Uint8Array(body);
       const lib = await loadPdfJs();
       if (gone) return;
       task = lib.getDocument({ data });
@@ -160,11 +167,11 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl,
     };
   }, []);
 
-  // Cmd-Z or Ctrl-Z undoes the last mark; in a note's text it undoes typing, as in any text box
+  // Cmd-Z or Ctrl-Z undoes the last mark; in a note's text or the header's search box it undoes typing, as in any text box
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as Element | null)?.closest?.("textarea, input")) return;
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+      if (isTypingIn(e.target as Element | null)) return;
+      if (isUndoKey(e)) {
         e.preventDefault();
         undo();
       }
@@ -198,6 +205,7 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl,
       {failure && (
         <ReaderProblem
           failure={failure}
+          arxivUrl={arxivUrl}
           onRetry={() => {
             setFailure(undefined);
             setAttempt((n) => n + 1);
@@ -208,7 +216,7 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl,
       <div ref={column} className="reader-column" hidden={!!failure}>
         {failure ? null : !loaded || pageWidth === 0 ? (
           <div className="reader-loading" aria-busy="true">
-            <p>Getting the PDF. The first time, Radar fetches it from arXiv and keeps a copy, which takes a few seconds.</p>
+            <p>{loadingText(pdfStored)}</p>
             <div className="reader-page-skeleton" />
           </div>
         ) : (
@@ -369,11 +377,13 @@ function useNotes(commit: (step: Step) => void, save: (step: Step) => void) {
  * Highlighting text: the selection the text tool makes into highlights, and the highlight whose menu is open. The
  * Pencil and the mouse highlight as they let go (PdfPage); a finger's selection waits for a colour from the toolbar.
  */
-function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) => void, sizeOf: (page: number) => PageSize | undefined) {
+function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step, run?: string) => void, sizeOf: (page: number) => PageSize | undefined) {
   const [selection, setSelection] = useState<TextSelection>("none");
   // the selection last found too long for one highlight, while the reader shortens it
   const tooLong = useRef<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // counts the menu's openings: the recolours of one opening undo as one step, so a run of arrow presses is one
+  const opening = useRef(0);
   const active = tool.kind === "text";
   // away from the text tool, nothing is selected and no highlight's menu is open
   const [wasActive, setWasActive] = useState(active);
@@ -423,6 +433,7 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
 
   const open = useCallback((h: TextHighlight) => {
     document.getSelection()?.removeAllRanges();
+    opening.current++;
     setOpenId(h.id);
   }, []);
 
@@ -439,7 +450,7 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
 
   const recolour = useCallback(
     (c: HighlightColour) => {
-      if (opened && opened.colour !== c) commit({ added: [{ ...opened, colour: c }], removed: [opened] });
+      if (opened && opened.colour !== c) commit({ added: [{ ...opened, colour: c }], removed: [opened] }, `recolour ${opened.id} ${opening.current}`);
     },
     [commit, opened],
   );
@@ -454,25 +465,4 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
   }, [commit, opened]);
 
   return { selection, highlightSelection, onSelected, open, opened, close, recolour, remove };
-}
-
-/** Why the PDF isn't here, and what to do. The toolbar's "arXiv PDF" stays as the way to the original. */
-function ReaderProblem({ failure, onRetry }: { failure: Failure; onRetry: () => void }) {
-  const message = {
-    unreachable: "arXiv couldn't be reached, so Radar has no copy of this PDF yet. Try again in a moment, or open the arXiv PDF above.",
-    "not-at-source": "arXiv has no PDF for this paper. Its page on arXiv may link another version.",
-    unreadable: "This PDF couldn't be shown here. The arXiv PDF above opens the original.",
-  }[failure];
-  return (
-    <div className="reader-problem" role="alert">
-      <p>{message}</p>
-      {failure === "unreachable" && (
-        <div className="reader-problem-actions">
-          <button type="button" className="button" onClick={onRetry}>
-            Try again
-          </button>
-        </div>
-      )}
-    </div>
-  );
 }

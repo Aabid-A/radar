@@ -7,13 +7,14 @@ const utf8Length = (s: string) => new TextEncoder().encode(s).length;
 
 /**
  * "<title> (marked up).pdf". Characters that some system refuses in a file name (`/ \ : * ? " < > |` and control
- * characters) become spaces, runs of space become one, and a long title is cut at a word where it can be. A title
+ * characters) become spaces, a per cent sign becomes " percent" (some apps read "%" as the start of an escape), runs of space become one, and a long title is cut at a word where it can be. A title
  * left empty falls back to `fallback` (the paper's id, its slash made safe).
  */
 export function exportFileName(title: string, fallback: string): string {
   const clean = (s: string) =>
     s
       .normalize("NFC")
+      .replace(/\s*%/g, " percent")
       .replace(/[\u0000-\u001f\u007f-\u009f/\\:*?"<>|]/g, " ")
       .replace(/\s+/g, " ")
       .replace(/^[\s.]+|[\s.]+$/g, "");
@@ -39,7 +40,7 @@ export function attachmentHeader(name: string): string {
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\x20-\x7e]/g, "_")
-    .replace(/["\\]/g, "_");
+    .replace(/[%"\\]/g, "_");
   const utf8 = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`;
 }

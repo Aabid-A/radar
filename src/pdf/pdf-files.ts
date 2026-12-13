@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Paper } from "@/sources/arxiv/types";
 
@@ -67,6 +67,16 @@ export function createPdfFiles(deps: PdfFileDeps) {
   }
 
   return {
+    /** Whether the laptop already keeps a copy, so an open won't wait for arXiv. */
+    async has(paper: Pick<Paper, "id">): Promise<boolean> {
+      const name = pdfFileName(paper.id);
+      if (!name) return false;
+      return access(join(deps.dir, name)).then(
+        () => true,
+        () => false,
+      );
+    },
+
     /** The paper's PDF. Undefined for an id that isn't arXiv's. */
     async get(paper: PaperRef): Promise<PdfResult | undefined> {
       const paperId = paper.id;

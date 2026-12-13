@@ -58,6 +58,16 @@ describe("createPdfFiles", () => {
     expect(await createPdfFiles({ dir, fetchPdf: async () => undefined }).get(paper("2401.01234"))).toEqual({ missing: "not-at-source" });
   });
 
+  it("says whether a copy is kept, without fetching one", async () => {
+    const fetchPdf = vi.fn(async () => PDF);
+    const files = createPdfFiles({ dir, fetchPdf });
+    expect(await files.has(paper("2401.01234"))).toBe(false);
+    await files.get(paper("2401.01234"));
+    expect(await files.has(paper("2401.01234"))).toBe(true);
+    expect(await files.has(paper("../secret"))).toBe(false);
+    expect(fetchPdf).toHaveBeenCalledTimes(1);
+  });
+
   it("fetches nothing for an id that isn't arXiv's", async () => {
     const fetchPdf = vi.fn(async () => PDF);
     expect(await createPdfFiles({ dir, fetchPdf }).get(paper("../secret"))).toBeUndefined();

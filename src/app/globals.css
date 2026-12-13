@@ -2419,6 +2419,7 @@ body:has(main.reader) .site-footer-personal {
 
 .reader-save {
   margin: 0 0 0 auto;
+  white-space: nowrap;
   font-family: var(--font-label);
   font-size: var(--text-label);
   letter-spacing: var(--tracking-label);
@@ -2433,23 +2434,42 @@ body:has(main.reader) .site-footer-personal {
   color: var(--accent);
 }
 
+/* a status's short words, for the iPad's width and below (ReaderToolbar) */
+.reader-save-narrow {
+  display: none;
+}
+
 .reader-back {
   margin-left: calc(-1 * var(--s2));
 }
 
-/* while the marked-up PDF is made: the arrow fades in and out (the status beside it says "Exporting") */
-.reader-export[aria-busy="true"] .reader-icon {
-  animation: export-pulse var(--duration-shimmer) ease-in-out infinite;
+/* while the marked-up PDF is made, the button itself shows it: "Exporting" and a turning arc in the accent */
+.reader-export[aria-busy="true"],
+.reader-export[aria-busy="true"]:disabled {
+  border-color: var(--line-control);
+  color: var(--ink);
+  opacity: 1;
+  cursor: progress;
 }
 
-@keyframes export-pulse {
-  50% {
-    opacity: var(--opacity-muted);
+.reader-export-progress {
+  color: var(--accent);
+  animation: export-turn var(--duration-shimmer) linear infinite;
+}
+
+.reader-export-track {
+  stroke: var(--line-control);
+}
+
+@keyframes export-turn {
+  to {
+    transform: rotate(1turn);
   }
 }
 
+/* no turning: the arc and the word say it */
 @media (prefers-reduced-motion: reduce) {
-  .reader-export[aria-busy="true"] .reader-icon {
+  .reader-export-progress {
     animation: none;
   }
 }
@@ -2627,10 +2647,12 @@ body:has(main.reader) .site-footer-personal {
   background: transparent;
 }
 
-/* the open highlight's menu points at it: its lines edged in ink */
-.reader-highlights [data-open] rect {
+/* the open highlight's menu points at it: one outline round the whole highlight, in ink */
+.reader-highlight-outline {
+  fill: none;
   stroke: var(--mark-ink);
-  stroke-width: 0.75;
+  stroke-width: 0.9;
+  stroke-linejoin: round;
 }
 
 /* a highlight's way in from the keyboard, seen only with the focus: a ring round its first line */
@@ -2655,9 +2677,9 @@ body:has(main.reader) .site-footer-personal {
 }
 
 /*
- * A tapped highlight's menu: its colours and Remove, below its lowest line (above its highest, near the foot of the
- * page; menuSpot in text-highlight.ts), so it never covers the highlight. Kept inside the page sideways; it scrolls
- * with the page.
+ * A tapped highlight's menu: its colours and Remove, below its lowest line (above its highest where there is no room
+ * below; menuSpot in text-highlight.ts), so it doesn't cover the highlight. Kept inside the page both ways, and in
+ * the part of it on screen below the sticky toolbar; it scrolls with the page.
  */
 .highlight-menu {
   position: absolute;
@@ -2677,12 +2699,9 @@ body:has(main.reader) .site-footer-personal {
   scroll-margin: calc(var(--reader-toolbar-height, var(--tap-target)) + var(--s4)) 0 var(--s4);
 }
 
-.highlight-menu[data-side="below"] {
-  top: calc(var(--menu-y) + var(--highlight-menu-gap));
-}
-
-.highlight-menu[data-side="above"] {
-  bottom: calc(100% - var(--menu-y) + var(--highlight-menu-gap));
+/* placed by menuSpot (text-highlight.ts), on the page, from its height measured before it is first drawn */
+.highlight-menu {
+  top: var(--menu-top);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3040,8 +3059,16 @@ body:has(main.reader) .site-footer-personal {
   outline-offset: var(--focus-width);
 }
 
-/* below a wide laptop: Export as its icon, so the longest status still fits on the toolbar's row */
+/*
+ * below a wide laptop: Export as its icon, and a long status in its short words (its full words kept for a screen
+ * reader), so the status stays on one line and the toolbar on one row
+ */
 @media (max-width: 1100px) {
+  .reader-save-narrow {
+    display: inline;
+  }
+
+  .reader-save-wide,
   .reader-export-label {
     position: absolute;
     width: var(--border-width);
@@ -3053,19 +3080,12 @@ body:has(main.reader) .site-footer-personal {
 }
 
 /*
- * iPad width and below: tighter tools, the way back and the arXiv link as their icons (their names stay for a screen
- * reader), and a long status on two short lines, so the toolbar keeps to one row with a stroke's colours, Export and
- * the longest status.
+ * iPad width and below: tighter tools, and the way back and the arXiv link as their icons (their names stay for a
+ * screen reader), so the toolbar keeps to one row with a stroke's colours, Export and the longest status.
  */
 @media (max-width: 900px) {
   .reader-toolbar {
     gap: var(--s1);
-  }
-
-  .reader-save {
-    max-width: 6.5em;
-    line-height: 1.25;
-    text-align: end;
   }
 
   .reader-arxiv-label,

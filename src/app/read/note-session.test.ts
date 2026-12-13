@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Note } from "@/pdf/marks";
+import { MARK_LIMITS, parseMark, type Note } from "@/pdf/marks";
 import { applyStep, groupByPage, reverse, type MarksByPage, type Step } from "./marks-by-page";
 import { closed, deleted, newNote, openNote, typed, type NoteOutcome, type NoteSession } from "./note-session";
 
@@ -21,6 +21,18 @@ const run = (pages: MarksByPage, ...steps: (Step | undefined)[]) => steps.reduce
 const texts = (pages: MarksByPage) => (pages.get(1) ?? []).map((m) => (m.kind === "note" ? m.text : m.id));
 
 describe("a note's session", () => {
+  it("keeps typed text within what the server takes, as iPad Safari's maxLength counts an emoji as one", () => {
+    // 3,999 letters and a pasted emoji (two UTF-16 units): one unit past the server's limit
+    const pasted = `${"a".repeat(MARK_LIMITS.noteText - 1)}😀😀`;
+    const { session, outcome } = typed(newNote(note("")), pasted);
+    expect(session.note.text.length).toBeLessThanOrEqual(MARK_LIMITS.noteText);
+    // never half an emoji
+    expect(session.note.text).toBe("a".repeat(MARK_LIMITS.noteText - 1));
+    expect(parseMark(outcome.quiet!.added[0])).toEqual(outcome.quiet!.added[0]);
+    // emoji up to the limit stay whole
+    expect(typed(newNote(note("")), "😀".repeat(2500)).session.note.text).toBe("😀".repeat(MARK_LIMITS.noteText / 2));
+  });
+
   it("places a new note as one undo step, however many keys were typed", () => {
     const { session, quiet } = typeAll(newNote(note("")), ["S", "Se", "See"]);
     // each key saves the text so far, so a tab closed mid-note keeps it

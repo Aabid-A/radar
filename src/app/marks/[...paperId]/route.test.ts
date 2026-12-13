@@ -68,6 +68,15 @@ describe("/marks", () => {
     expect(await list()).toEqual([]);
   });
 
+  it("logs a refused save on the laptop, with the paper but not the marks, so a tab closed meanwhile loses it with a word", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await post({ add: [{ ...stroke, kind: "laser", text: "private words" }], remove: [] })).status).toBe(422);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toMatch(/2412\.01234.*422/);
+    expect(warn.mock.calls[0]![0]).not.toMatch(/private words/);
+    warn.mockRestore();
+  });
+
   it("keeps no marks for a paper Radar doesn't have", async () => {
     expect((await post({ add: [stroke], remove: [] }, host, "2499.99999")).status).toBe(404);
   });

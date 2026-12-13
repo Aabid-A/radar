@@ -100,11 +100,26 @@ describe("GET /export", () => {
     expect((await get("2412.01234")).status).toBe(404);
   });
 
-  it("answers 500 when the copy isn't a PDF it can read", async () => {
+  it("says the copy can't be read, plainly, when it isn't a PDF it can read", async () => {
     arxiv.fetchPdf = async () => new TextEncoder().encode("%PDF-1.7 broken");
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect((await get("2412.01234")).status).toBe(500);
+    const res = await get("2412.01234");
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ reason: "unreadable" });
     expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("says the PDF is locked when it is encrypted", async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage([200, 300]);
+    doc.encrypt({ userPassword: "secret", ownerPassword: "owner" });
+    const locked = await doc.save();
+    arxiv.fetchPdf = async () => locked;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const res = await get("2412.01234");
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ reason: "locked" });
     warn.mockRestore();
   });
 

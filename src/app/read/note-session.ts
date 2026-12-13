@@ -1,4 +1,5 @@
-import type { Note } from "@/pdf/marks";
+import { MARK_LIMITS, type Note } from "@/pdf/marks";
+import { fitText } from "./cut-text";
 import type { Step } from "./marks-by-page";
 
 /**
@@ -21,8 +22,11 @@ export const newNote = (note: Note): NoteSession => ({ original: null, note, sen
 /**
  * The reader typed: the note shows the new text, and saves it without an undo step, so typing undoes as one step
  * when the note closes. Blank text isn't saved (the server keeps no empty notes); the last text that was stays.
+ * Text past the server's limit is cut here: iPad Safari's maxLength counts an emoji as one character where the
+ * server counts two units, so a paste could otherwise make a note that never saves.
  */
-export function typed(session: NoteSession, text: string): { session: NoteSession; outcome: NoteOutcome } {
+export function typed(session: NoteSession, typedText: string): { session: NoteSession; outcome: NoteOutcome } {
+  const text = fitText(typedText, MARK_LIMITS.noteText);
   const note = { ...session.note, text };
   if (blank(text)) return { session: { ...session, note }, outcome: {} };
   return { session: { ...session, note, sent: note }, outcome: { quiet: { added: [note], removed: [] } } };
