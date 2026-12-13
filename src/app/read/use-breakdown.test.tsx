@@ -23,7 +23,10 @@ vi.mock("react", async (actual) => {
 const { useBreakdown } = await import("./use-breakdown");
 const { ASK_AGAIN_MS } = await import("./learn");
 
-const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ status: "making" }));
+/** Long enough for every retry the hook could make, however it backs off. */
+const AN_HOUR = 60 * 60 * 1000;
+
+const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => Response.json({ status: "making" }));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -76,5 +79,27 @@ describe("the Learn panel's breakdown", () => {
     useBreakdown("/breakdown/2612.00001");
     await vi.advanceTimersByTimeAsync(ASK_AGAIN_MS);
     expect(methods()).toEqual(["POST /breakdown/2612.00001", "POST /breakdown/2612.00001"]);
+  });
+
+  it("doesn't ask again after Radar turns the request away", async () => {
+    effects.mounted = true;
+    fetchMock.mockResolvedValue(new Response(null, { status: 403 }));
+    useBreakdown("/breakdown/2612.00001");
+    await vi.advanceTimersByTimeAsync(AN_HOUR);
+    expect(methods()).toEqual(["POST /breakdown/2612.00001"]);
+  });
+
+  it("waits longer after each server error, and stops after a few", async () => {
+    effects.mounted = true;
+    fetchMock.mockResolvedValue(new Response(null, { status: 500 }));
+    useBreakdown("/breakdown/2612.00001");
+    await vi.advanceTimersByTimeAsync(0);
+    const at: number[] = [];
+    for (let t = 0; t < AN_HOUR; t += 1000) {
+      const before = fetchMock.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(1000);
+      if (fetchMock.mock.calls.length > before) at.push(t + 1000);
+    }
+    expect(at).toEqual([ASK_AGAIN_MS, 3 * ASK_AGAIN_MS, 7 * ASK_AGAIN_MS, 15 * ASK_AGAIN_MS]);
   });
 });

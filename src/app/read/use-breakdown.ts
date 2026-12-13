@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ASK_AGAIN_MS, asksAgain, breakdownState, type BreakdownState } from "./learn";
+import { breakdownState, nextAsk, type BreakdownState } from "./learn";
 
 /**
  * The paper's breakdown for the Learn panel. Once the reader is open in the browser it POSTs to `url`, which starts the
  * breakdown if the paper has none (ADR 0014): an effect, so rendering, or a link prefetching the page, never starts one.
- * Then it asks again with a GET every few seconds while the breakdown is being made (or Radar can't be reached), only
- * while the tab is in sight. A hidden tab stops asking; coming back asks at once.
+ * Then it asks again with a GET every few seconds while the breakdown is being made. After an error, or Radar out of
+ * reach, it waits longer each time and stops after a few tries (nextAsk); a refusal isn't asked again. Only while the
+ * tab is in sight: a hidden tab stops asking, and coming back asks at once unless it had stopped.
  */
 export function useBreakdown(url: string): BreakdownState {
   const [state, setState] = useState<BreakdownState>({ status: "asking" });
@@ -15,7 +16,8 @@ export function useBreakdown(url: string): BreakdownState {
   useEffect(() => {
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let last: BreakdownState = { status: "asking" };
+    let wait: number | undefined;
+    let problems = 0;
     let asking = false;
     let started = false;
 
@@ -28,20 +30,22 @@ export function useBreakdown(url: string): BreakdownState {
         // the first ask starts the breakdown if there is none; asking again only reads how it stands
         const res = await fetch(url, started ? { cache: "no-store" } : { method: "POST", cache: "no-store" });
         started = true;
-        next = breakdownState(res.ok, res.ok ? await res.json() : undefined);
+        next = breakdownState(res.status, res.ok ? await res.json().catch(() => undefined) : undefined);
       } catch {
         next = { status: "unreachable" };
       }
       asking = false;
       if (gone) return;
-      last = next;
+      problems = next.status === "error" || next.status === "unreachable" ? problems + 1 : 0;
+      wait = nextAsk(next, problems);
+      if (wait === undefined && (next.status === "error" || next.status === "unreachable")) next = { ...next, stopped: true };
       setState(next);
-      if (asksAgain(next) && document.visibilityState === "visible") timer = setTimeout(() => void ask(), ASK_AGAIN_MS);
+      if (wait !== undefined && document.visibilityState === "visible") timer = setTimeout(() => void ask(), wait);
     };
 
     const onVisible = () => {
       if (document.visibilityState !== "visible") return clearTimeout(timer);
-      if (asksAgain(last)) void ask();
+      if (wait !== undefined) void ask();
     };
 
     void ask();

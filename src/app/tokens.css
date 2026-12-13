@@ -178,6 +178,11 @@
   --glow-blur: 14px;
   --glow-blur-rest: 5px;
   --glow-rest: 0.95;
+  /* the glow's edge, in page units (a PDF point), so it scales with the page */
+  --glow-edge-width: 1.25;
+  /* the waiting skeleton's shorter lines, as a share of the panel's width */
+  --learn-skeleton-mid: 85%;
+  --learn-skeleton-short: 60%;
   /* the editor sits this far from the note's spot: half a tap target, so it clears the marker's button */
   --note-editor-gap: calc(var(--tap-target) / 2 + var(--s1));
 

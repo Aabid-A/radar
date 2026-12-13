@@ -27,6 +27,7 @@ import { caretAt, snapToWords, TEXT_LAYER_CLASS, type Caret } from "./selection-
 import { roundedRectPath, strokeOutline } from "@/pdf/mark-shapes";
 import { passageRects } from "./find-passage";
 import { highlightOutline } from "./highlight-outline";
+import { prefersStill } from "./motion";
 import { HighlightOutline, HighlightShape } from "./HighlightShape";
 import { highlightAt } from "./text-highlight";
 import { ERASER_RADIUS_PX, hoverPreview, STROKE_SIZE, type Tool } from "./tool";
@@ -76,6 +77,8 @@ type Props = {
   openHighlightId?: string;
   /** The passage the Learn panel points at, when it is on this page: glowed once the page's text is laid out. */
   glow?: { quote: string; key: number };
+  /** Told the glow's key once its passage is found and lit on this page. */
+  onLit?: (key: number) => void;
 };
 
 /**
@@ -116,6 +119,7 @@ export const PdfPage = memo(function PdfPage({
   onOpenHighlight,
   openHighlightId,
   glow,
+  onLit,
 }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const textLayer = useRef<HTMLDivElement>(null);
@@ -270,6 +274,10 @@ export const PdfPage = memo(function PdfPage({
   }, [doc, number, textReady]);
 
   const lit = useGlow(glow, laidOut, size, holder, textLayer);
+  const litKey = lit?.key;
+  useEffect(() => {
+    if (litKey !== undefined) onLit?.(litKey);
+  }, [litKey, onLit]);
 
   // the stroke being drawn: points kept outside React, the path updated once a frame
   const drawing = useRef<{ pointerId: number; points: StrokePoint[]; erased: Stroke[]; frame: number } | null>(null);
@@ -561,8 +569,7 @@ function useGlow(
 function PassageGlow({ rects, size }: { rects: PageRect[]; size: PageSize }) {
   const anchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    anchor.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: still ? "instant" : "smooth" });
+    anchor.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: prefersStill() ? "instant" : "smooth" });
   }, []);
   const top = Math.min(...rects.map((r) => r[1]));
   const bottom = Math.max(...rects.map((r) => r[1] + r[3]));

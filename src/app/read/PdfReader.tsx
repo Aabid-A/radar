@@ -23,7 +23,8 @@ import { ReaderProblem } from "./ReaderProblem";
 import { useMarks } from "./use-marks";
 import type { Place } from "@/learn/types";
 import { LearnPanel } from "./LearnPanel";
-import { pointAt, type Pointer } from "./learn";
+import { glowAt, type GlowTarget } from "./learn";
+import { prefersStill } from "./motion";
 import { useBreakdown } from "./use-breakdown";
 
 type Props = {
@@ -97,7 +98,9 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
   const text = useTextHighlights(tool, pages, commit, sizeOf);
   const breakdown = useBreakdown(breakdownUrl);
   const [learnOpen, setLearnOpen] = useState(false);
-  const [pointer, setPointer] = useState<Pointer>();
+  const [glow, setGlow] = useState<GlowTarget>();
+  // the key of the last glow found and lit on its page: the panel says "glowing" only for that one
+  const [litKey, setLitKey] = useState<number>();
 
   useEffect(() => {
     let task: PDFDocumentLoadingTask | undefined;
@@ -208,19 +211,19 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
     if (startPage && startPage > 1 && startPage <= pageCount) showPage(startPage, false);
   }, [laidOut, startPage, pageCount]);
 
-  // a step or term in the Learn panel: its page brought into view, and its passage glowed once the page's text is there
+  // a step or term in the Learn panel: its page brought into view, and its passage glowed once the page's text is there.
+  // A page beyond the PDF still takes a new key, so an earlier glow isn't taken for this one.
   const onGo = useCallback(
     (place: Place) => {
-      if (place.page < 1 || place.page > pageCount) return;
-      setPointer((last) => pointAt(place, last));
-      showPage(place.page, true);
+      setGlow((last) => glowAt(place, last));
+      if (place.page >= 1 && place.page <= pageCount) showPage(place.page, true);
     },
     [pageCount],
   );
 
   const onLearn = useCallback(() => {
     setLearnOpen((open) => !open);
-    setPointer(undefined);
+    setGlow(undefined);
   }, []);
 
   return (
@@ -283,7 +286,8 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
                   onSelected={text.onSelected}
                   onOpenHighlight={text.open}
                   openHighlightId={text.opened?.page === i + 1 ? text.opened.id : undefined}
-                  glow={pointer?.page === i + 1 ? pointer : undefined}
+                  glow={glow?.page === i + 1 ? glow : undefined}
+                  onLit={setLitKey}
                 >
                   {text.opened?.page === i + 1 && (
                     <HighlightMenu highlight={text.opened} size={size} onColour={text.recolour} onRemove={text.remove} onClose={text.close} />
@@ -304,7 +308,7 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
             </div>
           )}
         </div>
-        {learnOpen && !failure && <LearnPanel state={breakdown} onGo={onGo} onClose={onLearn} />}
+        {learnOpen && !failure && <LearnPanel state={breakdown} onGo={onGo} onClose={onLearn} glowing={glow !== undefined && litKey === glow.key} />}
       </div>
     </div>
   );
@@ -318,8 +322,7 @@ function showPage(page: number, glide: boolean) {
   const el = document.querySelector<HTMLElement>(`.reader-page[data-page="${page}"]`);
   if (!el) return;
   const near = Math.abs(el.getBoundingClientRect().top) < 2 * window.innerHeight;
-  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  el.scrollIntoView({ block: "start", behavior: glide && near && !still ? "smooth" : "instant" });
+  el.scrollIntoView({ block: "start", behavior: glide && near && !prefersStill() ? "smooth" : "instant" });
 }
 
 const NO_MARKS: readonly Mark[] = [];

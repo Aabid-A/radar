@@ -9,6 +9,8 @@ type Props = {
   /** Scroll the PDF to a place and glow its passage. */
   onGo: (place: Place) => void;
   onClose: () => void;
+  /** Whether the passage last gone to is lit on the PDF (found in its page's text). */
+  glowing: boolean;
 };
 
 export const LEARN_PANEL_ID = "learn-panel";
@@ -18,7 +20,7 @@ export const LEARN_PANEL_ID = "learn-panel";
  * through its method one step at a time. Each step and key term that points at a passage jumps the PDF there and
  * glows it. While the breakdown is being made, or if it can't be, the panel says so; the reader works the same.
  */
-export function LearnPanel({ state, onGo, onClose }: Props) {
+export function LearnPanel({ state, onGo, onClose, glowing }: Props) {
   return (
     <aside id={LEARN_PANEL_ID} className="learn-panel" aria-labelledby="learn-title">
       <div className="learn-head">
@@ -30,29 +32,46 @@ export function LearnPanel({ state, onGo, onClose }: Props) {
           <span className="visually-hidden">Close Learn</span>
         </button>
       </div>
-      {state.status === "ready" ? <Ready breakdown={state.breakdown} onGo={onGo} /> : <Waiting state={state} />}
+      {state.status === "ready" ? <Ready breakdown={state.breakdown} onGo={onGo} glowing={glowing} /> : <Waiting state={state} />}
     </aside>
   );
 }
 
-const WAITING: Record<Exclude<BreakdownState["status"], "ready" | "failed">, { title: string; text: string }> = {
-  asking: { title: "Getting the breakdown", text: "One moment." },
-  making: {
-    title: "Making the breakdown",
-    text: "Radar is reading this paper to explain it in plain steps. It takes a minute or two and fills in here by itself. Keep reading meanwhile.",
-  },
-  none: { title: "No breakdown yet", text: "Open the paper again to make one." },
-  unreachable: { title: "Can't reach Radar", text: "The laptop can't be reached right now. The breakdown shows here once it can." },
-};
+/** What the panel says while there is no breakdown to show, in plain words. */
+function waitingWords(state: Exclude<BreakdownState, { status: "ready" }>): { title: string; text: string } {
+  switch (state.status) {
+    case "asking":
+      return { title: "Getting the breakdown", text: "One moment." };
+    case "making":
+      return {
+        title: "Making the breakdown",
+        text: "Radar is reading this paper to explain it in plain steps. It takes a minute or two and fills in here by itself. Keep reading meanwhile.",
+      };
+    case "failed":
+      return { title: "Couldn't make the breakdown", text: state.why };
+    case "none":
+      return { title: "No breakdown yet", text: "Open the paper again to make one." };
+    case "refused":
+      return { title: "Radar won't share the breakdown", text: "Radar turned the request away. Reload the page to ask again." };
+    case "error":
+      return state.stopped
+        ? { title: "Radar ran into a problem", text: "Radar answered with an error several times, so the panel stopped asking. Reload the page to try again." }
+        : { title: "Radar ran into a problem", text: "Radar answered with an error. The panel will ask again in a moment." };
+    case "unreachable":
+      return state.stopped
+        ? { title: "Can't reach Radar", text: "The laptop couldn't be reached after several tries, so the panel stopped asking. Reload the page once it's back." }
+        : { title: "Can't reach Radar", text: "The laptop can't be reached right now. The panel will ask again in a moment." };
+  }
+}
 
 function Waiting({ state }: { state: Exclude<BreakdownState, { status: "ready" }> }) {
-  const { title, text } = state.status === "failed" ? { title: "Couldn't make the breakdown", text: state.why } : WAITING[state.status];
+  const { title, text } = waitingWords(state);
   const busy = state.status === "asking" || state.status === "making";
   return (
     <div className="learn-waiting" data-state={state.status} role="status" aria-busy={busy}>
       <p className="learn-waiting-title">{title}</p>
       <p>{text}</p>
-      {state.status === "failed" && <p className="learn-waiting-more">Everything else in the reader works as usual.</p>}
+      {state.status !== "asking" && state.status !== "making" && <p className="learn-waiting-more">Everything else in the reader works as usual.</p>}
       {busy && (
         <div className="learn-skeleton" aria-hidden="true">
           <span />
@@ -65,7 +84,7 @@ function Waiting({ state }: { state: Exclude<BreakdownState, { status: "ready" }
 }
 
 /** The breakdown as cards, or the walk through its steps while one is under way. */
-function Ready({ breakdown, onGo }: { breakdown: Breakdown; onGo: (place: Place) => void }) {
+function Ready({ breakdown, onGo, glowing }: { breakdown: Breakdown; onGo: (place: Place) => void; glowing: boolean }) {
   const [walk, setWalk] = useState<number | null>(null);
   // the step or term the PDF shows now, marked in the panel so the two read as one
   const [shown, setShown] = useState<string>();
@@ -79,10 +98,45 @@ function Ready({ breakdown, onGo }: { breakdown: Breakdown; onGo: (place: Place)
     if (step) go(`step-${at}`, step.place);
   };
 
-  if (walk !== null && breakdown.steps[walk]) {
-    return <Walk breakdown={breakdown} at={walk} onMove={(move) => walkTo(stepAfter(walk, move, breakdown.steps.length))} onDone={() => setWalk(null)} />;
-  }
+  const walking = walk !== null && breakdown.steps[walk] ? walk : null;
+  return (
+    <>
+      {/* one live region, mounted for as long as the breakdown shows, so each step of the walk is read out */}
+      <p className="visually-hidden" aria-live="polite">
+        {walking === null ? "" : walkAnnouncement(breakdown, walking)}
+      </p>
+      {walking === null ? (
+        <Cards breakdown={breakdown} shown={shown} go={go} walkTo={walkTo} />
+      ) : (
+        <Walk
+          breakdown={breakdown}
+          at={walking}
+          glowing={glowing}
+          onMove={(move) => walkTo(stepAfter(walking, move, breakdown.steps.length))}
+          onDone={() => setWalk(null)}
+        />
+      )}
+    </>
+  );
+}
 
+/** What a screen reader hears at each step of the walk. */
+const walkAnnouncement = (breakdown: Breakdown, at: number): string => {
+  const step = breakdown.steps[at]!;
+  return `Step ${at + 1} of ${breakdown.steps.length}: ${step.title}. ${step.explanation}${step.place ? ` Page ${step.place.page}.` : ""}`;
+};
+
+function Cards({
+  breakdown,
+  shown,
+  go,
+  walkTo,
+}: {
+  breakdown: Breakdown;
+  shown?: string;
+  go: (id: string, place: Place | null) => void;
+  walkTo: (at: number) => void;
+}) {
   return (
     <div className="learn-cards">
       <Card title="The problem">
@@ -92,7 +146,7 @@ function Ready({ breakdown, onGo }: { breakdown: Breakdown; onGo: (place: Place)
         <p>{breakdown.keyIdea}</p>
       </Card>
       <Card title="How it works">
-        <button type="button" className="learn-walk-start" onClick={() => walkTo(0)}>
+        <button type="button" className="button button-primary learn-walk-start" onClick={() => walkTo(0)}>
           Walk me through it
           <svg className="reader-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M5 12h14M13 6l6 6-6 6" />
@@ -194,7 +248,20 @@ function Pointing({
 }
 
 /** One step of the method at a time, with Back and Next; each move shows the step's passage on the PDF. */
-function Walk({ breakdown, at, onMove, onDone }: { breakdown: Breakdown; at: number; onMove: (move: 1 | -1) => void; onDone: () => void }) {
+export function Walk({
+  breakdown,
+  at,
+  glowing,
+  onMove,
+  onDone,
+}: {
+  breakdown: Breakdown;
+  at: number;
+  /** Whether this step's passage is lit on the PDF: only then does the walk say it's glowing. */
+  glowing: boolean;
+  onMove: (move: 1 | -1) => void;
+  onDone: () => void;
+}) {
   const step = breakdown.steps[at]!;
   const count = breakdown.steps.length;
   const last = at === count - 1;
@@ -216,13 +283,13 @@ function Walk({ breakdown, at, onMove, onDone }: { breakdown: Breakdown; at: num
           <li key={i} data-state={i < at ? "done" : i === at ? "now" : undefined} />
         ))}
       </ol>
-      <section className="learn-card learn-walk-step" aria-live="polite" key={at}>
+      <section className="learn-card learn-walk-step" key={at}>
         <h3>{step.title}</h3>
         <p>{step.explanation}</p>
         {step.place ? (
           <p className="learn-walk-place">
             <PlaceNote place={step.place} />
-            <span className="learn-walk-hint">glowing on the PDF</span>
+            {glowing && <span className="learn-walk-hint">glowing on the PDF</span>}
           </p>
         ) : (
           <p className="learn-walk-place">

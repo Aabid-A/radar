@@ -3172,26 +3172,15 @@ body:has(main.reader) .site-footer-personal {
   color: var(--ink-soft);
 }
 
-.learn-walk-start {
+.learn-walk-start.button {
   display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: var(--s2);
   width: 100%;
-  min-height: var(--tap-target);
   margin: 0 0 var(--s3);
-  padding: 0 var(--s4);
-  border: var(--border-width) solid var(--primary);
-  border-radius: var(--radius-pill);
-  background: var(--primary);
-  color: var(--on-primary);
   font: inherit;
   font-weight: var(--weight-strong);
   cursor: pointer;
-}
-
-.learn-walk-start:hover {
-  filter: brightness(1.08);
 }
 
 .learn-walk-start:focus-visible,
@@ -3238,8 +3227,10 @@ button.learn-item {
   transition: background-color var(--duration-ui) var(--ease), border-color var(--duration-ui) var(--ease);
 }
 
+/* keeps its own colour: the site's button:hover would turn its words the colour of the ground */
 button.learn-item:hover {
   background: var(--quiet-hover);
+  color: var(--ink-soft);
 }
 
 /* the step or term the PDF shows now */
@@ -3342,11 +3333,11 @@ button.learn-item:hover .learn-place,
 }
 
 .learn-skeleton span:nth-child(2) {
-  width: 85%;
+  width: var(--learn-skeleton-mid);
 }
 
 .learn-skeleton span:nth-child(3) {
-  width: 60%;
+  width: var(--learn-skeleton-short);
 }
 
 .learn-walk {
@@ -3480,7 +3471,7 @@ button.learn-item:hover .learn-place,
 .reader-glow-edge {
   fill: none;
   stroke: var(--learn-glow);
-  stroke-width: 1.25;
+  stroke-width: var(--glow-edge-width);
   stroke-linejoin: round;
 }
 
@@ -3529,7 +3520,8 @@ button.learn-item:hover .learn-place,
     bottom: 0;
     left: 0;
     z-index: 3;
-    height: var(--learn-sheet-height);
+    height: auto;
+    max-height: var(--learn-sheet-height);
     padding-bottom: calc(var(--s6) + env(safe-area-inset-bottom));
     border-top: var(--border-width) solid var(--line);
     border-left: 0;

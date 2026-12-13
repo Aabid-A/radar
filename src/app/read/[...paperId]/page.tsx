@@ -8,8 +8,7 @@ import type { Mark } from "@/pdf/marks";
 import { PERSONAL_OWNER } from "../../feedback/owner";
 import { exportFileName } from "@/pdf/export-name";
 import { paperPdfs } from "@/pdf/paper-pdfs";
-import { breakdownPath, exportPath, idFromSegments, marksPath, paperPath, pdfPath } from "../../paper/path";
-import { startPage } from "../learn";
+import { breakdownPath, exportPath, idFromSegments, marksPath, pageFromQuery, paperPath, pdfPath } from "../../paper/path";
 import { PdfReader } from "../PdfReader";
 
 export const dynamic = "force-dynamic";
@@ -58,7 +57,7 @@ export default async function ReadPage({ params, searchParams }: PageProps) {
         exportUrl={exportPath(paperId)}
         exportName={exportFileName(item.paper.title, paperId)}
         breakdownUrl={breakdownPath(paperId)}
-        startPage={startPage((await searchParams).page)}
+        startPage={pageFromQuery((await searchParams).page)}
       />
     </main>
   );

@@ -6,6 +6,12 @@ export const paperPath = (paperId: string): string => withId("/paper", paperId);
 /** Where Radar's reader shows a paper's PDF, in personal mode. */
 export const readPath = (paperId: string): string => withId("/read", paperId);
 
+/** The page a reader link's `?page=N` opens at, when N is a page number (1 is the first). */
+export function pageFromQuery(value: string | string[] | undefined): number | undefined {
+  const n = Number(Array.isArray(value) ? value[0] : value);
+  return Number.isInteger(n) && n >= 1 ? n : undefined;
+}
+
 /** The PDF file itself, served from Radar's own copy (arXiv's can't be read from another site). */
 export const pdfPath = (paperId: string): string => withId("/pdf", paperId);
 

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Breakdown } from "@/learn/types";
-import { LearnPanel } from "./LearnPanel";
+import { LearnPanel, Walk } from "./LearnPanel";
 import type { BreakdownState } from "./learn";
 
 const breakdown: Breakdown = {
@@ -18,7 +18,7 @@ const breakdown: Breakdown = {
   questions: [],
 };
 
-const html = (state: BreakdownState) => renderToStaticMarkup(createElement(LearnPanel, { state, onGo: () => {}, onClose: () => {} })).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'");
+const html = (state: BreakdownState) => renderToStaticMarkup(createElement(LearnPanel, { state, onGo: () => {}, onClose: () => {}, glowing: false })).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'");
 
 describe("the Learn panel", () => {
   it("shows the breakdown as cards, in order", () => {
@@ -44,5 +44,30 @@ describe("the Learn panel", () => {
     expect(text).toMatch(/Couldn't make the breakdown/);
     expect(text).toContain("quota is used up for now");
     expect(text).toMatch(/Everything else in the reader works as usual/);
+  });
+
+  it("says in plain words when Radar turns the request away or answers with an error, and when it stops asking", () => {
+    expect(html({ status: "refused" })).toMatch(/turned the request away.*Reload the page/s);
+    expect(html({ status: "error" })).toMatch(/answered with an error.*ask again in a moment/s);
+    expect(html({ status: "error", stopped: true })).toMatch(/stopped asking.*Reload the page/s);
+    for (const status of ["refused", "error"] as const) expect(html({ status })).not.toMatch(/laptop/);
+    expect(html({ status: "unreachable" })).toMatch(/laptop can't be reached/);
+  });
+});
+
+describe("a step of the walk", () => {
+  const walk = (at: number, glowing: boolean) =>
+    renderToStaticMarkup(createElement(Walk, { breakdown, at, glowing, onMove: () => {}, onDone: () => {} })).replace(/<[^>]+>/g, " ");
+
+  it("says its passage is glowing only once it is lit on the PDF", () => {
+    expect(walk(0, true)).toMatch(/Page 2.*glowing on the PDF/s);
+    const unlit = walk(0, false);
+    expect(unlit).toMatch(/Page 2/);
+    expect(unlit).not.toMatch(/glowing/);
+  });
+
+  it("says a step with no passage points at none", () => {
+    expect(walk(1, true)).toMatch(/No passage marked/);
+    expect(walk(1, true)).not.toMatch(/glowing/);
   });
 });
