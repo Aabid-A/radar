@@ -304,6 +304,33 @@ export const MIGRATIONS: Migration[] = [
     )`,
   },
   {
+    id: 30,
+    // Review questions on Today (src/learn/review.ts). `paper_openings` keeps when an owner first opened a paper in
+    // the reader; papers with marks were opened, so they are filled in from their marks. Marks keep only `updated_at`,
+    // so that date is approximate: the earliest mark still kept, which is later than the real opening when the first
+    // mark was edited or erased. Review questions then start a little late, never early. `review_cards` keeps where each
+    // question of a paper's breakdown stands: `question` is its place in the breakdown's list, `step` how many times
+    // in a row it was got, `due` the day (YYYY-MM-DD, the Mac's calendar) it comes back on.
+    sql: [
+      `CREATE TABLE paper_openings (
+        owner TEXT NOT NULL,
+        paper_id TEXT NOT NULL,
+        opened_at TEXT NOT NULL,
+        PRIMARY KEY (owner, paper_id)
+      )`,
+      "INSERT INTO paper_openings (owner, paper_id, opened_at) SELECT owner, paper_id, MIN(updated_at) FROM marks GROUP BY owner, paper_id",
+      `CREATE TABLE review_cards (
+        owner TEXT NOT NULL,
+        paper_id TEXT NOT NULL,
+        question INTEGER NOT NULL,
+        step INTEGER NOT NULL,
+        due TEXT NOT NULL,
+        reviewed_at TEXT NOT NULL,
+        PRIMARY KEY (owner, paper_id, question)
+      )`,
+    ],
+  },
+  {
     id: 31,
     // Papers arXiv has no PDF for, or that aren't arXiv's, found when a breakdown was tried (ADR 0014). Kept so the paper
     // page knows after a restart that no breakdown is coming. 31, not 30: #169 takes 30, and ids needn't be in a row.

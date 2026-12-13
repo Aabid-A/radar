@@ -1927,6 +1927,86 @@ html:has(.panel[open]) {
   color: var(--bg);
 }
 
+/* review questions, above the list: a hairline per question, the answer under a tap */
+.review {
+  margin-top: var(--s7);
+}
+
+.review-list {
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: 0;
+}
+
+.review-list > li {
+  border-top: var(--border-width) solid var(--line);
+}
+
+.review-list > li:last-child {
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.review-item summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s1) var(--s4);
+  min-height: var(--tap-target);
+  padding: var(--s4) 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.review-item summary::-webkit-details-marker {
+  display: none;
+}
+
+.review-item summary:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+
+.review-question {
+  flex: 1 1 20rem;
+  font-size: var(--text-lede);
+  color: var(--ink);
+}
+
+.review-cue {
+  font-size: var(--text-small);
+  color: var(--accent);
+}
+
+.review-item[open] .review-cue {
+  display: none;
+}
+
+.review-answer {
+  padding: 0 0 var(--s5);
+  color: var(--ink-soft);
+}
+
+.review-answer > p:first-child {
+  margin: 0;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+
+.review-ack {
+  margin: var(--s3) 0 0;
+}
+
+/* kept in the page while empty, so screen readers announce the line when it fills */
+.review-ack:empty {
+  margin: 0;
+}
+
 .today-list {
   list-style: none;
   margin: 0;

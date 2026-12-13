@@ -6,7 +6,7 @@ import { parseMark, type Mark } from "@/pdf/marks";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import { PERSONAL_ANON_ID, SAVED_STATUSES, TODAY_VISIT_KEY, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type ScoreScale, type Store, type Visit } from "./types";
+import { PERSONAL_ANON_ID, SAVED_STATUSES, TODAY_VISIT_KEY, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type ReviewCard, type SavedStatus, type ScoreScale, type Store, type Visit } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -432,6 +432,34 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
 
     async hasNoPdf(paperId) {
       return (await db.query("SELECT 1 FROM papers_without_pdf WHERE paper_id = ?", [paperId])).length > 0;
+    },
+
+    async recordOpening(owner, paperId) {
+      await db.run("INSERT INTO paper_openings (owner, paper_id, opened_at) VALUES (?, ?, ?) ON CONFLICT (owner, paper_id) DO NOTHING", [
+        ownerKey(owner),
+        paperId,
+        now().toISOString(),
+      ]);
+    },
+
+    async listOpenings(owner) {
+      const rows = await db.query("SELECT paper_id, opened_at FROM paper_openings WHERE owner = ? ORDER BY opened_at, paper_id", [ownerKey(owner)]);
+      return new Map(rows.map((r) => [String(r.paper_id), String(r.opened_at)]));
+    },
+
+    async listReviewCards(owner) {
+      const rows = await db.query("SELECT paper_id, question, step, due, reviewed_at FROM review_cards WHERE owner = ? ORDER BY paper_id, question", [ownerKey(owner)]);
+      return rows.map(
+        (r): ReviewCard => ({ paperId: String(r.paper_id), question: Number(r.question), step: Number(r.step), due: String(r.due), reviewedAt: String(r.reviewed_at) }),
+      );
+    },
+
+    async saveReviewCard(owner, { paperId, question, step, due, reviewedAt }) {
+      await db.run(
+        `INSERT INTO review_cards (owner, paper_id, question, step, due, reviewed_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (owner, paper_id, question) DO UPDATE SET step = excluded.step, due = excluded.due, reviewed_at = excluded.reviewed_at`,
+        [ownerKey(owner), paperId, question, step, due, reviewedAt],
+      );
     },
 
     async upsertReader(email) {

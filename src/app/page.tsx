@@ -12,6 +12,8 @@ import { loadToday } from "./today-ranking";
 import { countLine, emptyLine, formatDay, hasCount, parseIndustry, rowFacts, todayFilters, type TodayList } from "./today-view";
 import { StatusLineText } from "@/app/components/StatusLineText";
 import { statusLine } from "./updated";
+import { loadDueReviews, type DueReview } from "@/learn/review";
+import { ReviewQuestions } from "./review/ReviewQuestions";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +31,7 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
   let list: TodayList;
   let given: Set<string>;
   let mix: Mix | undefined;
+  let reviews: DueReview[];
   try {
     await store.migrate();
     const owner = await feedbackOwner(store, false);
@@ -37,6 +40,8 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
     const reactions = await loadReactions(store, owner);
     given = reactions.given;
     list = await loadToday(store, owner, reactions, { industry, mix }, now);
+    // personal mode only, so the hosted site runs no extra queries
+    reviews = isPersonal() && owner ? await loadDueReviews(store, owner, now) : [];
   } finally {
     await store.close();
   }
@@ -50,6 +55,8 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
         {list.day && hasCount(list) && <p className="today-count">{countLine(list, list.day, industry)}</p>}
         {status && <StatusLineText status={status} />}
       </header>
+
+      <ReviewQuestions reviews={reviews} />
 
       <form className="today-filters" action="/" method="get">
         <div role="group" aria-label="Industry">
