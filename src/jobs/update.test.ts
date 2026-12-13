@@ -1,21 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { MISSING_CREDENTIAL, ModelSetupError } from "@/judge/model";
+import { NO_EMBEDDING_KEY } from "./embed-papers";
 import { failedResult, failureLine, failureReason, runUpdate, updateOutcome, type UpdateSteps } from "./update";
 
 const ok: UpdateSteps = {
   importPapers: async () => ({ fetched: 40, added: 12, skipped: 28 }),
   judge: async () => ({ judged: 12, skipped: 0, waiting: 0, quotaReached: false }),
+  embed: async () => ({ embedded: 12, failed: 0, waiting: 0, quotaReached: false }),
   enrich: async () => ({ enriched: 9, notFound: 3, retried: 0 }),
   countWaiting: async () => 0,
 };
 
 describe("runUpdate", () => {
-  it("runs import, judge and enrich and reports each", async () => {
+  it("runs import, judge, embed and enrich and reports each", async () => {
     const r = await runUpdate(ok);
     expect(r.ok).toBe(true);
     expect(r.lines).toEqual([
       "Import: 12 new papers (40 fetched, 28 already stored)",
       "Judge: 12 papers judged",
+      "Embed: 12 papers given meaning vectors",
       "Enrich: 9 papers given citations and code, 3 not found yet",
     ]);
   });
@@ -35,10 +38,11 @@ describe("runUpdate", () => {
         throw new Error("arXiv did not answer");
       },
       judge: async () => (order.push("judge"), ok.judge()),
+      embed: async () => (order.push("embed"), ok.embed()),
       enrich: async () => (order.push("enrich"), ok.enrich()),
       countWaiting: ok.countWaiting,
     });
-    expect(order).toEqual(["import", "judge", "enrich"]);
+    expect(order).toEqual(["import", "judge", "embed", "enrich"]);
     expect(r.ok).toBe(false);
     expect(r.lines[0]).toBe("Import: failed (arXiv did not answer). Run `npm run update` again later.");
     expect(r.lines[1]).toBe("Judge: 12 papers judged");
@@ -54,6 +58,19 @@ describe("runUpdate", () => {
       throw new Error("the database closed");
     };
     expect(await runUpdate({ ...ok, judge, countWaiting: closed })).toMatchObject({ ok: false, waiting: 0, failed: { step: "Judge" } });
+  });
+
+  it("ends normally when the embedding quota runs out, and the papers left don't make the run partial", async () => {
+    const r = await runUpdate({ ...ok, embed: async () => ({ embedded: 40, failed: 0, waiting: 362, quotaReached: true }) });
+    expect(r.lines[2]).toBe("Embed: 40 papers given meaning vectors, 362 wait for the next update, the embedding quota is used up for now");
+    expect(r.ok).toBe(true);
+    expect(updateOutcome(r)).toBe("ok");
+  });
+
+  it("says why no vectors were made when there is no Gemini key", async () => {
+    const r = await runUpdate({ ...ok, embed: async () => ({ embedded: 0, failed: 0, waiting: 0, quotaReached: false, skipped: NO_EMBEDDING_KEY }) });
+    expect(r.lines[2]).toBe("Embed: skipped (no GEMINI_API_KEY, and meaning vectors come from Gemini only)");
+    expect(updateOutcome(r)).toBe("ok");
   });
 
   it("names only the first failed step", async () => {

@@ -23,6 +23,20 @@ function toPaper(r: Record<string, unknown>): Paper {
   };
 }
 
+/** A vector as text both databases keep alike: base64 of little-endian 32-bit floats (a quarter the size of JSON). */
+export function packVector(v: readonly number[]): string {
+  const bytes = Buffer.alloc(v.length * 4);
+  v.forEach((x, i) => bytes.writeFloatLE(x, i * 4));
+  return bytes.toString("base64");
+}
+
+export function unpackVector(text: string): Float32Array {
+  const bytes = Buffer.from(text, "base64");
+  const v = new Float32Array(bytes.length / 4);
+  for (let i = 0; i < v.length; i++) v[i] = bytes.readFloatLE(i * 4);
+  return v;
+}
+
 function toReader(r: Record<string, unknown>): Reader {
   return {
     id: String(r.id),
@@ -193,6 +207,37 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
         only.params,
       );
       return Number(row?.n ?? 0);
+    },
+
+    async saveVector(paperId, model, vector) {
+      await db.run("DELETE FROM paper_vectors WHERE paper_id = ?", [paperId]);
+      await db.run("INSERT INTO paper_vectors (paper_id, model, vector, embedded_at) VALUES (?, ?, ?, ?)", [paperId, model, packVector(vector), now().toISOString()]);
+    },
+
+    async listPapersToEmbed(model, limit) {
+      const rows = await db.query(
+        `SELECT p.* FROM papers p JOIN paper_scores s ON s.paper_id = p.id
+         LEFT JOIN paper_vectors v ON v.paper_id = p.id AND v.model = ?
+         WHERE v.paper_id IS NULL ORDER BY p.published_at DESC, p.id LIMIT ?`,
+        [model, limit],
+      );
+      return rows.map(toPaper);
+    },
+
+    async countPapersToEmbed(model) {
+      const [row] = await db.query(
+        `SELECT COUNT(*) AS n FROM papers p JOIN paper_scores s ON s.paper_id = p.id
+         LEFT JOIN paper_vectors v ON v.paper_id = p.id AND v.model = ? WHERE v.paper_id IS NULL`,
+        [model],
+      );
+      return Number(row?.n ?? 0);
+    },
+
+    async listVectors(model, paperIds) {
+      if (paperIds?.length === 0) return new Map();
+      const only = paperIds ? ` AND paper_id IN (${paperIds.map(() => "?").join(", ")})` : "";
+      const rows = await db.query(`SELECT paper_id, vector FROM paper_vectors WHERE model = ?${only}`, [model, ...(paperIds ?? [])]);
+      return new Map(rows.map((r) => [String(r.paper_id), unpackVector(String(r.vector))]));
     },
 
     async listItems(filter = {}) {

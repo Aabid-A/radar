@@ -247,4 +247,15 @@ export const MIGRATIONS: Migration[] = [
     run: mergeAnonymousReaders,
     personalOnly: true,
   },
+  {
+    id: 25,
+    // A judged paper's meaning vector (ADR 0011): one per paper, replaced when the embedding model
+    // changes. `model` names model and size; `vector` is base64 of little-endian 32-bit floats.
+    sql: `CREATE TABLE paper_vectors (
+      paper_id TEXT PRIMARY KEY REFERENCES papers (id),
+      model TEXT NOT NULL,
+      vector TEXT NOT NULL,
+      embedded_at TEXT NOT NULL
+    )`,
+  },
 ];

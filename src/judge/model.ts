@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI } from "@google/genai";
-import { JUDGE_CONFIG } from "@/config/industries";
+import { EMBED_CONFIG, JUDGE_CONFIG } from "@/config/industries";
 import { withTimeLimit } from "@/sources/time-limit";
 
 /**
@@ -105,11 +105,101 @@ export function geminiAdapter(opts: Options = {}): ModelAdapter {
         return res.text;
       };
       try {
-        return await askWithRetries(ask, { maxMs: opts.maxCallMs, sleep, backoff: (_e, attempt) => JUDGE_CONFIG.backoffBaseMs * 2 ** attempt });
+        return await askWithRetries(ask, { maxMs: opts.maxCallMs, sleep, backoff: geminiBackoff });
       } catch (e) {
-        const status = (e as { status?: number }).status;
-        throw new Error(`Gemini call failed${status ? ` (HTTP ${status})` : ""}: ${e instanceof Error ? e.message.slice(0, 300) : "error"}`);
+        throw geminiFailure(e);
       }
+    },
+  };
+}
+
+const geminiBackoff = (_e: unknown, attempt: number) => JUDGE_CONFIG.backoffBaseMs * 2 ** attempt;
+
+/** A Gemini error as one short message with its HTTP status, so `isQuotaError` can spot a spent quota. */
+function geminiFailure(e: unknown): Error {
+  const status = (e as { status?: number }).status;
+  return new Error(`Gemini call failed${status ? ` (HTTP ${status})` : ""}: ${e instanceof Error ? e.message.slice(0, 300) : "error"}`);
+}
+
+/** The text a paper's meaning vector is made from. */
+export type EmbedDocument = { title: string; text: string };
+
+/**
+ * Makes meaning vectors (ADR 0011). Embedding is Gemini only, whatever RADAR_MODEL_PROVIDER says:
+ * Claude has no embedding API. Tests mock it.
+ */
+export type EmbeddingAdapter = {
+  /**
+   * Names the space the vectors live in, model and size (for example "gemini-embedding-2@768").
+   * Stored with each vector; vectors with different labels are never compared.
+   */
+  model: string;
+  /** One vector of unit length per document, in the same order. */
+  embedDocuments(docs: EmbedDocument[]): Promise<number[][]>;
+};
+
+/** The embedding adapter, or undefined when there is no GEMINI_API_KEY to make vectors with. */
+export function embeddingAdapter(env: Record<string, string | undefined> = process.env): EmbeddingAdapter | undefined {
+  return env.GEMINI_API_KEY ? geminiEmbedder({ apiKey: env.GEMINI_API_KEY }) : undefined;
+}
+
+type EmbedOptions = {
+  apiKey?: string;
+  model?: string;
+  dimensions?: number;
+  sleep?: (ms: number) => Promise<void>;
+  /** A stand-in for the SDK's client, for tests. */
+  client?: Pick<GoogleGenAI, "models">;
+};
+
+/** Scales a vector to length 1, so comparing two is a dot product. */
+export function unitLength(v: number[]): number[] {
+  const length = Math.hypot(...v);
+  if (!(length > 0)) throw new Error("Gemini returned an empty vector");
+  return v.map((x) => x / length);
+}
+
+/**
+ * Gemini embedding adapter. The key comes from GEMINI_API_KEY and is never logged or put in errors.
+ * Each document goes in its own entry of one call, so each gets its own vector; Gemini 2's own
+ * prefix (`title: ... | text: ...`) marks them as documents to search, not queries.
+ */
+export function geminiEmbedder(opts: EmbedOptions = {}): EmbeddingAdapter {
+  const model = opts.model || EMBED_CONFIG.model;
+  const dimensions = opts.dimensions ?? EMBED_CONFIG.dimensions;
+  const sleep = opts.sleep ?? pause;
+  let client = opts.client;
+  if (!client) {
+    const apiKey = opts.apiKey ?? process.env.GEMINI_API_KEY;
+    if (!apiKey) throw new Error("GEMINI_API_KEY is not set");
+    client = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
+  }
+  const ai = client;
+  let last = 0;
+  return {
+    model: `${model}@${dimensions}`,
+    async embedDocuments(docs) {
+      if (docs.length === 0) return [];
+      const wait = last + EMBED_CONFIG.minRequestIntervalMs - Date.now();
+      if (wait > 0) await sleep(wait);
+      last = Date.now();
+      const contents = docs.map((d) => ({ role: "user", parts: [{ text: `title: ${d.title.trim() || "none"} | text: ${d.text}` }] }));
+      let res: Awaited<ReturnType<GoogleGenAI["models"]["embedContent"]>>;
+      try {
+        res = await askWithRetries(
+          (abortSignal) => ai.models.embedContent({ model, contents, config: { outputDimensionality: dimensions, abortSignal } }),
+          { sleep, backoff: geminiBackoff },
+        );
+      } catch (e) {
+        throw geminiFailure(e);
+      }
+      // The reply is checked like any model output: one vector per document, of the asked size, all numbers.
+      const vectors = (res.embeddings ?? []).map((e) => e.values ?? []);
+      if (vectors.length !== docs.length) throw new Error(`Gemini returned ${vectors.length} vectors for ${docs.length} papers`);
+      for (const v of vectors) {
+        if (v.length !== dimensions || !v.every(Number.isFinite)) throw new Error(`Gemini returned a vector that isn't ${dimensions} numbers`);
+      }
+      return vectors.map(unitLength);
     },
   };
 }

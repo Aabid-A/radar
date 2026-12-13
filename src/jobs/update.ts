@@ -1,5 +1,6 @@
 import { ModelSetupError } from "@/judge/model";
 import type { RunOutcome } from "@/local/update-runs";
+import type { EmbedSummary } from "./embed-papers";
 import type { EnrichSummary } from "./enrich-papers";
 import type { ImportSummary } from "./import-arxiv";
 import type { JudgeSummary } from "./judge-papers";
@@ -7,6 +8,8 @@ import type { JudgeSummary } from "./judge-papers";
 export type UpdateSteps = {
   importPapers: () => Promise<ImportSummary>;
   judge: () => Promise<JudgeSummary>;
+  /** Give judged papers their meaning vectors. Papers left without one don't make the run partial. */
+  embed: () => Promise<EmbedSummary>;
   enrich: () => Promise<EnrichSummary>;
   /** Papers still unjudged, for a run whose judge step failed and so gave no summary. */
   countWaiting: () => Promise<number>;
@@ -58,7 +61,7 @@ export function failureLine(name: string, e: unknown): string {
 }
 
 /**
- * One update of a laptop Radar: import new papers, then judge and enrich them. A step that
+ * One update of a laptop Radar: import new papers, then judge, embed and enrich them. A step that
  * fails is reported and the rest still run (judging and enriching only need what's stored);
  * whatever wasn't done is picked up by the next update.
  */
@@ -86,6 +89,13 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   });
   // If even the count fails, the judge step's failure already says what went wrong.
   waiting ??= await steps.countWaiting().catch(() => 0);
+  await step("Embed", steps.embed, (r) =>
+    r.skipped
+      ? `skipped (${r.skipped})`
+      : [`${r.embedded} papers given meaning vectors`, r.failed ? `${r.failed} failed` : "", r.waiting ? `${r.waiting} wait for the next update` : "", r.quotaReached ? "the embedding quota is used up for now" : ""]
+          .filter(Boolean)
+          .join(", "),
+  );
   await step("Enrich", steps.enrich, (r) => `${r.enriched} papers given citations and code${r.notFound ? `, ${r.notFound} not found yet` : ""}`);
   return failed ? { ok, lines, waiting, failed } : { ok, lines, waiting };
 }
