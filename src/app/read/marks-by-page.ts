@@ -1,4 +1,4 @@
-import { MARK_LIMITS, type Mark, type MarksChange } from "@/pdf/marks";
+import { roundPoint, type Mark, type MarksChange } from "@/pdf/marks";
 
 /** The marks grouped by page. Unchanged pages keep their array, so only the pages that changed draw again. */
 export type MarksByPage = ReadonlyMap<number, readonly Mark[]>;
@@ -50,8 +50,12 @@ export function storedWithUnsaved(stored: readonly Mark[], unsaved: readonly Mar
   return pages;
 }
 
-/** The most points kept in one stored stroke: half the server's limit, so a piece is never refused. */
-export const STROKE_PIECE_POINTS = MARK_LIMITS.points / 2;
+/**
+ * The most points kept in one stored piece of a stroke. A rounded point is at most 28 bytes of JSON
+ * ("[-12345.67,-12345.67,0.123],"), so a full piece is under 57 KB: within the server's limit (MARK_LIMITS.points)
+ * and within the 60 KB a page sends with keepalive as it closes (KEEPALIVE_BYTES in marks-saver.ts).
+ */
+export const STROKE_PIECE_POINTS = 2000;
 
 /**
  * A long stroke as pieces the server takes, each starting where the one before ended, so they draw as one line. The
@@ -66,5 +70,20 @@ export function strokePieces(mark: Mark, max = STROKE_PIECE_POINTS): Mark[] {
   return pieces;
 }
 
-/** A step with every long stroke in pieces, so all of it is saved; undo then takes back every piece. */
-export const storableStep = (step: Step): Step => ({ added: step.added.flatMap((m) => strokePieces(m)), removed: step.removed });
+/**
+ * A step as it is saved: points rounded as the server keeps them, and every long stroke in pieces, so all of it is
+ * saved; undo then takes back every piece.
+ */
+export const storableStep = (step: Step): Step => ({
+  added: step.added.flatMap((m) => strokePieces({ ...m, points: m.points.map(roundPoint) })),
+  removed: step.removed,
+});
+
+/** The stroke a mark belongs to: a piece's id is its stroke's id plus "-001", "-002"... (strokePieces). */
+const strokeIdOf = (id: string): string => id.replace(/-\d{3}$/, "");
+
+/** The marks to erase when the eraser touches `touched`: every piece of each stroke touched, from `marks` on the page. */
+export function wholeStrokes(marks: readonly Mark[], touched: readonly Mark[]): Mark[] {
+  const strokes = new Set(touched.map((m) => strokeIdOf(m.id)));
+  return marks.filter((m) => strokes.has(strokeIdOf(m.id)));
+}

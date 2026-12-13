@@ -3,7 +3,7 @@
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { newMarkId, toPagePoint, touchesStroke, type Mark, type MarkColour, type PageSize, type StrokeKind, type StrokePoint } from "@/pdf/marks";
-import type { Step } from "./marks-by-page";
+import { wholeStrokes, type Step } from "./marks-by-page";
 import { detailArea, MAX_CANVAS_PIXELS, needsDetail, renderScale } from "./render-scale";
 import { strokeOutline } from "./stroke-outline";
 
@@ -183,8 +183,10 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     const d = drawing.current;
     if (!d) return;
     const radius = (ERASER_RADIUS_PX * size.width) / svg.getBoundingClientRect().width;
-    for (const m of marks) {
-      if (d.erased.includes(m) || !touchesStroke(m, at, radius)) continue;
+    const touched = marks.filter((m) => !d.erased.includes(m) && touchesStroke(m, at, radius));
+    // a long stroke is stored in pieces: touching one erases the whole stroke
+    for (const m of wholeStrokes(marks, touched)) {
+      if (d.erased.includes(m)) continue;
       d.erased.push(m);
       svg.querySelector(`[data-mark="${m.id}"]`)?.setAttribute("visibility", "hidden");
     }

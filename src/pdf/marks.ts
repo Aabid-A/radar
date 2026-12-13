@@ -55,12 +55,15 @@ export function parseMark(raw: unknown): Mark | undefined {
     if (!Array.isArray(p) || p.length !== 3 || !p.every(finite)) return undefined;
     const [x, y, pressure] = p as number[];
     if (Math.abs(x!) > MARK_LIMITS.coordinate || Math.abs(y!) > MARK_LIMITS.coordinate) return undefined;
-    points.push([round(x!, 2), round(y!, 2), round(Math.min(1, Math.max(0, pressure!)), 3)]);
+    points.push(roundPoint([x!, y!, pressure!]));
   }
   return { id: r.id, page: r.page as number, kind, colour: r.colour as MarkColour, size: round(r.size, 2), points };
 }
 
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
+
+/** A point as it is stored: x and y to a hundredth of a page unit, pressure clamped to 0-1 in thousandths. */
+export const roundPoint = ([x, y, pressure]: StrokePoint): StrokePoint => [round(x, 2), round(y, 2), round(Math.min(1, Math.max(0, pressure)), 3)];
 
 /** A change to a paper's marks: marks to add (or replace, by id) and ids to remove. */
 export type MarksChange = { add: Mark[]; remove: string[] };

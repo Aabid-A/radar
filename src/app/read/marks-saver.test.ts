@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseMarksChange, type Mark, type MarksChange } from "@/pdf/marks";
-import { MarksSaver, type SaveState } from "./marks-saver";
+import { storableStep, STROKE_PIECE_POINTS } from "./marks-by-page";
+import { KEEPALIVE_BYTES, MarksSaver, type SaveState } from "./marks-saver";
 
 const m = (id: string): Mark => ({ id, page: 1, kind: "pen", colour: "ink", size: 2, points: [[0, 0, 0.5]] });
 
@@ -124,5 +125,26 @@ describe("MarksSaver and the order of saves", () => {
     void s.flush();
     await vi.advanceTimersByTimeAsync(20_000);
     expect(server.has("a")).toBe(false);
+  });
+});
+
+describe("MarksSaver and a long stroke as the page closes", () => {
+  it("sends a full piece with long decimals with keepalive", async () => {
+    const sent: { keepalive: boolean; points: number; bytes: number }[] = [];
+    const s = new MarksSaver({
+      send: async (change, keepalive) => {
+        sent.push({ keepalive, points: change.add.reduce((n, mk) => n + mk.points.length, 0), bytes: JSON.stringify(change).length });
+        return { ok: true, status: 204 };
+      },
+      onState: () => {},
+    });
+    // as a Pencil gives them: page coordinates with every decimal a division leaves
+    const drawn: Mark = { ...m("0mxlusr9u-6rizxflm"), size: 2.6, points: Array.from({ length: 4001 }, (_, i) => [1234.5678901234 + i / 3, 987.6543210987 + i / 7, 0.123456789] as [number, number, number]) };
+    s.record(storableStep({ added: [drawn], removed: [] }));
+    s.leave();
+    await vi.advanceTimersByTimeAsync(0);
+    const full = sent.find((x) => x.points >= STROKE_PIECE_POINTS);
+    expect(full?.keepalive).toBe(true);
+    expect(full!.bytes).toBeLessThanOrEqual(KEEPALIVE_BYTES);
   });
 });

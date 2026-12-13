@@ -2280,8 +2280,17 @@ body:has(main.reader) .site-footer-personal {
   align-items: center;
   gap: var(--s1) var(--s3);
   padding: var(--s1) var(--reader-edge);
-  border-bottom: var(--border-width) solid var(--line);
   background: var(--bg);
+}
+
+/* its line spans the site's container, as the footer's does: the gutter in from the edge where the page is wider */
+.reader-toolbar::after {
+  content: "";
+  position: absolute;
+  right: calc(var(--reader-edge) - var(--s4));
+  bottom: 0;
+  left: calc(var(--reader-edge) - var(--s4));
+  border-bottom: var(--border-width) solid var(--line);
 }
 
 .reader-group {
