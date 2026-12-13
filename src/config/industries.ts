@@ -109,6 +109,8 @@ export const LEARN_CONFIG = {
   maxCandidates: 25,
   /** Longest a page waits for OpenAlex, retries included, before it says there is no reading path right now. The update has no such limit. */
   maxOpenAlexWaitMs: 10_000,
+  /** Longest a page waits for one model call, retries included. The gap kept between calls doesn't count. Judging has no such limit. */
+  maxModelWaitMs: 20_000,
   /** Items listed on /learn: the newest papers that have citation data. */
   indexSize: 30,
 } as const;
