@@ -4,7 +4,7 @@ import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.m
 import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { newMarkId, toPagePoint, touchesStroke, type Mark, type MarkColour, type PageSize, type StrokeKind, type StrokePoint } from "@/pdf/marks";
 import type { Step } from "./marks-by-page";
-import { renderScale } from "./render-scale";
+import { detailArea, MAX_CANVAS_PIXELS, needsDetail, renderScale } from "./render-scale";
 import { strokeOutline } from "./stroke-outline";
 
 /** What a pointer does on the page: draw with one of the strokes, or erase whole marks. */
@@ -12,6 +12,8 @@ export type Tool = { kind: StrokeKind; colour: MarkColour } | { kind: "eraser" }
 
 /** Stroke widths at full pressure, in page units (a letter page is 612 wide). */
 export const STROKE_SIZE: Record<StrokeKind, number> = { pen: 2.6, highlighter: 14 };
+/** How long scrolling or a pinch must rest before the sharp part of a zoomed page is drawn again. */
+const DETAIL_SETTLE_MS = 150;
 /** The eraser's reach, in CSS pixels on screen, whatever the zoom. */
 const ERASER_RADIUS_PX = 10;
 
@@ -39,7 +41,8 @@ const outlineOf = (m: Mark) => {
 /**
  * One page of the PDF: the page drawn on a canvas at the screen's own resolution, and the marks on top as SVG in page
  * coordinates, so they stay on the text at any zoom. A Pencil or a mouse draws; a finger is left to scroll and zoom.
- * The canvas is drawn only while the page is near the screen, and let go when it scrolls far away.
+ * The canvas is drawn only while the page is near the screen, and let go when it scrolls far away. Zoomed in far, the
+ * part on screen gets a second, sharp canvas of its own.
  */
 export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, density, marks, tool, onCommit }: Props) {
   const holder = useRef<HTMLDivElement>(null);
@@ -59,7 +62,7 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     const el = holder.current;
     if (!el) return;
     if (!near) {
-      el.querySelector("canvas")?.remove();
+      el.querySelector("canvas.reader-canvas")?.remove();
       setRendered(false);
       return;
     }
@@ -80,7 +83,7 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
         return; // cancelled by a newer render
       }
       if (cancelled) return;
-      el.querySelector("canvas")?.remove();
+      el.querySelector("canvas.reader-canvas")?.remove();
       el.prepend(canvas);
       setRendered(true);
     });
@@ -89,6 +92,73 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
       task?.cancel();
     };
   }, [doc, number, size, cssWidth, density, near]);
+
+  // Zoomed in past what one canvas holds, the whole-page canvas is soft. The part of the page on screen is then
+  // drawn again at full sharpness on a second canvas, once scrolling or a pinch settles.
+  const detailed = near && needsDetail(size, cssWidth, density);
+  const [view, setView] = useState(0);
+  useEffect(() => {
+    if (!detailed) return;
+    const column = holder.current?.closest(".reader-column");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const settle = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setView((n) => n + 1), DETAIL_SETTLE_MS);
+    };
+    window.addEventListener("scroll", settle, { passive: true });
+    column?.addEventListener("scroll", settle, { passive: true });
+    window.visualViewport?.addEventListener("scroll", settle);
+    window.visualViewport?.addEventListener("resize", settle);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("scroll", settle);
+      column?.removeEventListener("scroll", settle);
+      window.visualViewport?.removeEventListener("scroll", settle);
+      window.visualViewport?.removeEventListener("resize", settle);
+    };
+  }, [detailed]);
+
+  useEffect(() => {
+    const el = holder.current;
+    if (!el) return;
+    const drop = () => el.querySelector("canvas.reader-detail")?.remove();
+    if (!detailed) return drop();
+    // what can be seen: the visual viewport (pinch zoom included), within the reading column's sideways scroll
+    const vv = window.visualViewport;
+    const screen = vv ? { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height } : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+    const col = el.closest(".reader-column")?.getBoundingClientRect();
+    const left = Math.max(screen.left, col?.left ?? -Infinity);
+    const right = Math.min(screen.left + screen.width, col?.right ?? Infinity);
+    const box = el.getBoundingClientRect();
+    const area = detailArea({ left: box.left, top: box.top, width: box.width, height: box.height }, { left, top: screen.top, width: right - left, height: screen.height }, density);
+    if (!area) return drop();
+    let task: RenderTask | undefined;
+    let cancelled = false;
+    void doc.getPage(number).then(async (page) => {
+      if (cancelled) return;
+      // full sharpness, unless even the visible part alone would be over the cap
+      const sharp = Math.min(density, Math.sqrt(MAX_CANVAS_PIXELS / (area.width * area.height)));
+      const viewport = page.getViewport({ scale: (cssWidth / size.width) * sharp });
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.ceil(area.width * sharp);
+      canvas.height = Math.ceil(area.height * sharp);
+      canvas.className = "reader-detail";
+      Object.assign(canvas.style, { left: `${area.left}px`, top: `${area.top}px`, width: `${area.width}px`, height: `${area.height}px` });
+      task = page.render({ canvas, viewport, transform: [1, 0, 0, 1, -area.left * sharp, -area.top * sharp] });
+      try {
+        await task.promise;
+      } catch {
+        return; // cancelled by a newer render
+      }
+      if (cancelled) return;
+      drop();
+      el.insertBefore(canvas, el.querySelector("svg"));
+    });
+    return () => {
+      cancelled = true;
+      task?.cancel();
+    };
+  }, [doc, number, size, cssWidth, density, detailed, view]);
 
   // the stroke being drawn: points kept outside React, the path updated once a frame
   const drawing = useRef<{ pointerId: number; points: StrokePoint[]; erased: Mark[]; frame: number } | null>(null);

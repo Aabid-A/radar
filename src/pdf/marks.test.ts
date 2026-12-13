@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newMarkId, parseMark, parseMarksChange, PendingMarks, toPagePoint, touchesStroke, type Mark } from "./marks";
+import { changeBytes, newMarkId, parseMark, parseMarksChange, splitChange, PendingMarks, toPagePoint, touchesStroke, type Mark } from "./marks";
 
 const stroke = (over: Partial<Mark> = {}): Mark => ({ id: "s1", page: 1, kind: "pen", colour: "ink", size: 2, points: [[10, 10, 0.5], [50, 10, 0.6]], ...over });
 
@@ -96,4 +96,27 @@ describe("newMarkId", () => {
     expect(a < b).toBe(true);
     expect(parseMark(stroke({ id: a }))).toBeDefined();
   });
+});
+
+describe("splitChange", () => {
+  const big = (id: string) => stroke({ id, points: Array.from({ length: 300 }, (_, i) => [i, i, 0.5] as [number, number, number]) });
+
+  it("keeps each part within the item and byte limits, losing and repeating nothing", () => {
+    const change = { add: Array.from({ length: 30 }, (_, i) => big(`a${i}`)), remove: Array.from({ length: 700 }, (_, i) => `r${i}`) };
+    const parts = splitChange(change, { items: 200, bytes: 20_000 });
+    for (const p of parts) {
+      expect(p.add.length + p.remove.length).toBeLessThanOrEqual(200);
+      expect(changeBytes(p)).toBeLessThanOrEqual(20_000);
+      expect(parseMarksChange(p)).toBeDefined();
+    }
+    expect(parts.flatMap((p) => p.remove)).toEqual(change.remove);
+    expect(parts.flatMap((p) => p.add)).toEqual(change.add);
+  });
+
+  it("gives a mark bigger than the byte limit a part of its own", () => {
+    const parts = splitChange({ add: [big("a"), stroke({ id: "b" })], remove: [] }, { items: 200, bytes: 1000 });
+    expect(parts.map((p) => p.add.map((m) => m.id))).toEqual([["a"], ["b"]]);
+  });
+
+  it("gives no parts for an empty change", () => expect(splitChange({ add: [], remove: [] }, { items: 1, bytes: 1 })).toEqual([]));
 });

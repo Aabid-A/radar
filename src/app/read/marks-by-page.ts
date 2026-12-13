@@ -1,4 +1,4 @@
-import type { Mark } from "@/pdf/marks";
+import type { Mark, MarksChange } from "@/pdf/marks";
 
 /** The marks grouped by page. Unchanged pages keep their array, so only the pages that changed draw again. */
 export type MarksByPage = ReadonlyMap<number, readonly Mark[]>;
@@ -35,3 +35,17 @@ export const reverse = (step: Step): Step => ({ added: step.removed, removed: st
 
 /** Applies a step to the pages. */
 export const applyStep = (pages: MarksByPage, step: Step): MarksByPage => withMarks(withoutMarks(pages, step.removed), step.added);
+
+/**
+ * The marks to show when the server's marks arrive (a refresh brought another device's): the server's, with this
+ * device's changes that haven't been confirmed yet replayed on top, oldest first, so neither side's marks are hidden.
+ */
+export function storedWithUnsaved(stored: readonly Mark[], unsaved: readonly MarksChange[]): MarksByPage {
+  let pages = groupByPage(stored);
+  for (const change of unsaved) {
+    const ids = new Set(change.remove);
+    const removed = [...pages.values()].flat().filter((m) => ids.has(m.id));
+    pages = withMarks(withoutMarks(pages, removed), change.add);
+  }
+  return pages;
+}

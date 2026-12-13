@@ -96,13 +96,19 @@ export class PendingMarks {
     return this.latest.size;
   }
 
-  /** Everything pending, as one change, and forgets it. Put it back with `restore` if the save fails. */
-  take(): MarksChange {
+  /** Everything pending, as one change, keeping it pending. */
+  peek(): MarksChange {
     const change: MarksChange = { add: [], remove: [] };
     for (const [id, mark] of this.latest) {
       if (mark) change.add.push(mark);
       else change.remove.push(id);
     }
+    return change;
+  }
+
+  /** Everything pending, as one change, and forgets it. Put it back with `restore` if the save fails. */
+  take(): MarksChange {
+    const change = this.peek();
     this.latest.clear();
     return change;
   }
@@ -113,6 +119,37 @@ export class PendingMarks {
     this.latest = new Map<string, Mark | null>([...change.add.map((m) => [m.id, m] as const), ...change.remove.map((id) => [id, null] as const)]);
     for (const [id, mark] of newer) this.latest.set(id, mark);
   }
+}
+
+/** The size of a change as JSON, in bytes (it is all ASCII). */
+export const changeBytes = (change: MarksChange): number => JSON.stringify(change).length;
+
+/**
+ * Splits a change into changes of at most `items` marks and ids and, where one mark allows it, at most `bytes` of JSON.
+ * A mark bigger than `bytes` on its own gets a change of its own. Nothing is lost or repeated.
+ */
+export function splitChange(change: MarksChange, limits: { items: number; bytes: number }): MarksChange[] {
+  const empty = (): MarksChange => ({ add: [], remove: [] });
+  const base = changeBytes(empty());
+  const parts: MarksChange[] = [];
+  let part = empty();
+  let size = base;
+  let count = 0;
+  const put = (bytes: number, into: (p: MarksChange) => void) => {
+    if (count > 0 && (count >= limits.items || size + bytes > limits.bytes)) {
+      parts.push(part);
+      part = empty();
+      size = base;
+      count = 0;
+    }
+    into(part);
+    size += bytes;
+    count++;
+  };
+  for (const id of change.remove) put(JSON.stringify(id).length + 1, (p) => p.remove.push(id));
+  for (const mark of change.add) put(JSON.stringify(mark).length + 1, (p) => p.add.push(mark));
+  if (count > 0) parts.push(part);
+  return parts;
 }
 
 /** A page's size in page units: the PDF page at scale 1, rotation applied. */

@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Paper } from "@/sources/arxiv/types";
 
@@ -23,13 +23,13 @@ export type PdfFileDeps = {
   dir: string;
   /** Fetches the PDF from its source: undefined when the source has none, throws when it can't be reached. */
   fetchPdf: (paper: PaperRef) => Promise<Uint8Array | undefined>;
-  /** Told why a fetch failed. Never told anything personal: the error is the source's. */
+  /** Told why a fetch or keeping the copy failed. Never told anything personal: the error is the source's or the disk's. */
   onError?: (paperId: string, error: unknown) => void;
 };
 
 /**
  * Keeps each paper's PDF on disk: the first open fetches it from the source, every later open reads the copy. Two
- * opens at once share one fetch. A failed fetch keeps nothing, so the next open tries again.
+ * opens at once share one fetch. A failed fetch or write keeps nothing, so the next open tries again.
  */
 export function createPdfFiles(deps: PdfFileDeps) {
   const inFlight = new Map<string, Promise<PdfResult>>();
@@ -52,11 +52,17 @@ export function createPdfFiles(deps: PdfFileDeps) {
       return { missing: "unreachable" };
     }
     if (!pdf) return { missing: "not-at-source" };
-    await mkdir(deps.dir, { recursive: true });
     // written beside it and renamed, so a reader never sees half a file
     const partial = `${file}.${process.pid}.part`;
-    await writeFile(partial, pdf);
-    await rename(partial, file);
+    try {
+      await mkdir(deps.dir, { recursive: true });
+      await writeFile(partial, pdf);
+      await rename(partial, file);
+    } catch (e) {
+      // no copy kept (a full disk, say): the reader still gets the PDF, and the next open fetches it again
+      await rm(partial, { force: true }).catch(() => {});
+      deps.onError?.(paper.id, e);
+    }
     return { pdf };
   }
 

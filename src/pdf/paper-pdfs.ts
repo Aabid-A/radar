@@ -10,5 +10,5 @@ export const PDF_DIR = join(DATA_DIR, "pdfs");
 export const paperPdfs = createPdfFiles({
   dir: PDF_DIR,
   fetchPdf: createArxivPdfFetcher(),
-  onError: (paperId, error) => console.warn(`Couldn't fetch the PDF of ${paperId}: ${error instanceof Error ? error.message : String(error)}`),
+  onError: (paperId, error) => console.warn(`Couldn't fetch or keep the PDF of ${paperId}: ${error instanceof Error ? error.message : String(error)}`),
 });

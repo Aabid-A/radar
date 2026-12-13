@@ -25,7 +25,11 @@ another site, so the browser can't load them straight from arXiv.
   #144, highlighted text #145) add rows of their own kind to the same table.
 - **Marks are in page coordinates**: PDF points from the page's top-left corner
   at scale 1. The reader draws them as SVG over the page, scaled with it, so
-  they stay on the text at any zoom and screen size.
+  they stay on the text at any zoom and screen size. These are the coordinates
+  of the page as shown: PDF.js's viewport at scale 1, with the page's own
+  rotation (`/Rotate`) applied and y growing downwards. PDF user space starts
+  at the bottom-left of the unrotated page, so an export (#146) must flip and
+  un-rotate each point, for example with the viewport's `convertToPdfPoint`.
 - **The reader saves changes, not whole pages**: marks added and ids removed,
   applied by id, sent a moment after the last change and retried until they
   arrive. Two devices drawing at once both keep their strokes.

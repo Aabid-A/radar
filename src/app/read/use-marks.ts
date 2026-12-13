@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Mark } from "@/pdf/marks";
 import { trackUnsaved } from "../components/refresh-on-focus";
-import { applyStep, groupByPage, reverse, type MarksByPage, type Step } from "./marks-by-page";
+import { applyStep, groupByPage, reverse, storedWithUnsaved, type MarksByPage, type Step } from "./marks-by-page";
 import { MarksSaver, type SaveState } from "./marks-saver";
 
 /**
  * The reader's marks on one paper: what each page shows, undo, and saving on their own (MarksSaver). Marks saved on
- * another device arrive with the page's refresh when this tab comes back (RefreshOnFocus), unless changes here are
- * still unsaved.
+ * another device arrive with the page's refresh when this tab comes back (RefreshOnFocus), with this device's unsaved
+ * changes kept on top.
  */
 export function useMarks(saveUrl: string, stored: readonly Mark[]) {
   const [pages, setPages] = useState<MarksByPage>(() => groupByPage(stored));
@@ -49,11 +49,11 @@ export function useMarks(saveUrl: string, stored: readonly Mark[]) {
     if (step) apply(reverse(step));
   }, [apply]);
 
-  // marks from another device, brought by a refresh of the page; never over changes not saved yet
+  // marks from another device, brought by a refresh of the page, even one that lands while a save is on its way
   const [seen, setSeen] = useState(stored);
   if (stored !== seen) {
     setSeen(stored);
-    if (!saver.busy) setPages(groupByPage(stored));
+    setPages(storedWithUnsaved(stored, saver.unsaved()));
   }
 
   // no refresh while changes are on their way, and a last save as the page goes away

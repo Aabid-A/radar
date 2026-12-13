@@ -23,6 +23,9 @@ type Failure = "unreachable" | "not-at-source" | "unreadable";
 /** The widest a page is drawn at zoom 1, in CSS pixels: a comfortable reading width on a laptop. */
 const PAGE_MAX_WIDTH = 900;
 
+/** How many pages' sizes are read before the page list is updated with them. */
+const SIZE_BATCH = 25;
+
 /** PDF.js, loaded in the browser only, with its worker; once per page load. */
 let pdfjs: Promise<typeof import("pdfjs-dist/legacy/build/pdf.mjs")> | undefined;
 function loadPdfJs() {
@@ -84,12 +87,29 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
       if (gone) return;
       task = lib.getDocument({ data });
       const doc = await task.promise;
-      const sizes: PageSize[] = [];
-      for (let n = 1; n <= doc.numPages; n++) {
+      // The pages show as soon as the first is ready, every page sized like it; the others' real sizes follow in
+      // batches, so a 300-page PDF doesn't keep the reader waiting. A page whose size matches keeps its object.
+      const sizeOf = async (n: number): Promise<PageSize> => {
         const { width, height } = (await doc.getPage(n)).getViewport({ scale: 1 });
-        sizes.push({ width, height });
+        return { width, height };
+      };
+      const first = await sizeOf(1);
+      let sizes: PageSize[] = Array.from({ length: doc.numPages }, () => first);
+      if (gone) return;
+      setLoaded({ doc, sizes });
+      let changed = false;
+      for (let n = 2; n <= doc.numPages && !gone; n++) {
+        const size = await sizeOf(n);
+        if (size.width !== first.width || size.height !== first.height) {
+          sizes = sizes.slice();
+          sizes[n - 1] = size;
+          changed = true;
+        }
+        if (changed && (n % SIZE_BATCH === 0 || n === doc.numPages)) {
+          if (!gone) setLoaded({ doc, sizes });
+          changed = false;
+        }
       }
-      if (!gone) setLoaded({ doc, sizes });
     })().catch(() => !gone && setFailure("unreadable"));
     return () => {
       gone = true;
@@ -151,6 +171,7 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
         arxivUrl={arxivUrl}
         paperUrl={paperUrl}
         disabled={!loaded}
+        showTools={!failure}
       />
       <div ref={column} className="reader-column">
         {failure ? (

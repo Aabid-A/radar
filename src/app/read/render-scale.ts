@@ -24,3 +24,32 @@ export function nextZoom(zoom: number, direction: 1 | -1): number {
   if (direction === 1) return ZOOM_STEPS.find((z) => z > zoom + 1e-9) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1]!;
   return [...ZOOM_STEPS].reverse().find((z) => z < zoom - 1e-9) ?? ZOOM_STEPS[0];
 }
+
+/** A rectangle in CSS pixels. */
+export type Box = { left: number; top: number; width: number; height: number };
+
+/** Whether the whole-page canvas falls short of one canvas pixel per screen pixel (it hit the cap). */
+export const needsDetail = (page: PageSize, cssWidth: number, density: number, maxPixels = MAX_CANVAS_PIXELS): boolean =>
+  renderScale(page, cssWidth, density, maxPixels) < (cssWidth / page.width) * density - 1e-9;
+
+/**
+ * The part of a page to draw again at full sharpness when zoomed past the cap: where the page and the visible area
+ * overlap, widened by `margin` of the visible size on each side so a short scroll stays sharp, kept under
+ * `maxPixels` at `density`. In CSS pixels from the page's top-left corner; undefined when none of the page shows.
+ */
+export function detailArea(page: Box, visible: Box, density: number, margin = 0.25, maxPixels = MAX_CANVAS_PIXELS): Box | undefined {
+  let mx = visible.width * margin;
+  let my = visible.height * margin;
+  // a smaller margin before ever going below full sharpness
+  const fits = () => (visible.width + 2 * mx) * (visible.height + 2 * my) * density * density <= maxPixels;
+  while (!fits() && (mx > 1 || my > 1)) {
+    mx /= 2;
+    my /= 2;
+  }
+  const left = Math.max(page.left, visible.left - mx);
+  const top = Math.max(page.top, visible.top - my);
+  const right = Math.min(page.left + page.width, visible.left + visible.width + mx);
+  const bottom = Math.min(page.top + page.height, visible.top + visible.height + my);
+  if (right <= left || bottom <= top) return undefined;
+  return { left: Math.floor(left - page.left), top: Math.floor(top - page.top), width: Math.ceil(right - left), height: Math.ceil(bottom - top) };
+}

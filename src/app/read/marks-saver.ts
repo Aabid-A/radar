@@ -1,8 +1,16 @@
-import { PendingMarks, type MarksChange } from "@/pdf/marks";
+import { changeBytes, PendingMarks, splitChange, type MarksChange } from "@/pdf/marks";
 import type { Step } from "./marks-by-page";
 
 /** "retrying": the laptop couldn't be reached; the marks are kept here and sent again. "refused": the server said no. */
 export type SaveState = "saved" | "saving" | "retrying" | "refused";
+
+/** One save request: well under the server's limits (MARK_LIMITS.perSave items, 2 MB). */
+export const SAVE_LIMITS = { items: 200, bytes: 512 * 1024 } as const;
+/**
+ * Browsers refuse keepalive requests over 64 KiB in all, so the last save as a page closes stays under this. What
+ * doesn't fit goes as a plain request, which still finishes when the tab is only hidden (another app on the iPad).
+ */
+export const KEEPALIVE_BYTES = 60 * 1024;
 
 export type SaverDeps = {
   /** Sends a change to the server; `keepalive` as the page goes away. */
@@ -14,13 +22,19 @@ export type SaverDeps = {
   retryAfterMs?: number;
 };
 
+const ok = (status: number) => status >= 200 && status < 300;
+/** A 4xx other than a timeout or a rate limit won't change on a retry. */
+const refused = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 429;
+
 /**
- * Saves the reader's marks on its own: a moment after the last change, retried until it reaches the laptop, and once
- * more as the page goes away. One request at a time; changes made meanwhile go in the next.
+ * Saves the reader's marks on its own: a moment after the last change, in requests small enough for the server,
+ * retried until they reach the laptop, and once more as the page goes away. Knows every change not yet saved, so
+ * marks from another device can be shown without hiding the reader's own.
  */
 export class MarksSaver {
   private pending = new PendingMarks();
   private sending = false;
+  private inFlight = new Set<MarksChange>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly saveAfterMs: number;
   private readonly retryAfterMs: number;
@@ -32,7 +46,12 @@ export class MarksSaver {
 
   /** Whether some change hasn't reached the server yet. */
   get busy(): boolean {
-    return this.sending || this.pending.size > 0;
+    return this.sending || this.inFlight.size > 0 || this.pending.size > 0;
+  }
+
+  /** Every change not yet confirmed by the server, oldest first: sent and waiting, then pending. */
+  unsaved(): MarksChange[] {
+    return [...this.inFlight, this.pending.peek()];
   }
 
   record(step: Step): void {
@@ -44,44 +63,64 @@ export class MarksSaver {
   async flush(): Promise<void> {
     clearTimeout(this.timer);
     if (this.sending || this.pending.size === 0) return;
-    const change = this.pending.take();
+    const parts = splitChange(this.pending.take(), SAVE_LIMITS);
     this.sending = true;
     this.deps.onState("saving");
-    let status = 0;
+    let dropped = false;
     try {
-      status = (await this.deps.send(change, false)).status;
-    } catch {
-      // offline, or the laptop asleep: kept and retried
+      for (let i = 0; i < parts.length; i++) {
+        const status = await this.sendTracked(parts[i]!, false);
+        if (refused(status)) {
+          dropped = true;
+          continue;
+        }
+        if (!ok(status)) {
+          // this part and the ones after it wait for the next try
+          for (const p of parts.slice(i).reverse()) this.pending.restore(p);
+          this.deps.onState("retrying");
+          this.later(this.retryAfterMs);
+          return;
+        }
+      }
     } finally {
       this.sending = false;
     }
-    const ok = status >= 200 && status < 300;
-    // a 4xx other than a timeout or a rate limit won't change on a retry: that change is dropped, not sent forever
-    const refused = status >= 400 && status < 500 && status !== 408 && status !== 429;
-    if (!ok && !refused) {
-      this.pending.restore(change);
-      this.deps.onState("retrying");
-      this.later(this.retryAfterMs);
-    } else if (this.pending.size > 0) {
-      this.later(this.saveAfterMs);
-    } else {
-      this.deps.onState(refused ? "refused" : "saved");
-    }
+    if (this.pending.size > 0) this.later(this.saveAfterMs);
+    else this.deps.onState(dropped ? "refused" : "saved");
   }
 
-  /** The page is going away: send what's pending with keepalive. If that fails, it is kept for when the page returns. */
+  /**
+   * The page is going away: sends what's pending, with keepalive for as much as fits in the browser's 64 KiB.
+   * Whatever fails is kept for when the page returns.
+   */
   leave(): void {
     clearTimeout(this.timer);
     if (this.pending.size === 0) return;
-    const change = this.pending.take();
-    this.deps.send(change, true).then(
-      (res) => void (!res.ok && this.pending.restore(change)),
-      () => this.pending.restore(change),
-    );
+    let budget = KEEPALIVE_BYTES;
+    for (const part of splitChange(this.pending.take(), { items: SAVE_LIMITS.items, bytes: KEEPALIVE_BYTES })) {
+      const bytes = changeBytes(part);
+      const keepalive = bytes <= budget;
+      if (keepalive) budget -= bytes;
+      void this.sendTracked(part, keepalive).then((status) => {
+        if (!ok(status) && !refused(status)) this.pending.restore(part);
+      });
+    }
   }
 
   dispose(): void {
     clearTimeout(this.timer);
+  }
+
+  /** Sends one part, keeping it among the unsaved until the answer. 0 when the request didn't get an answer. */
+  private async sendTracked(part: MarksChange, keepalive: boolean): Promise<number> {
+    this.inFlight.add(part);
+    try {
+      return (await this.deps.send(part, keepalive)).status;
+    } catch {
+      return 0; // offline, or the laptop asleep
+    } finally {
+      this.inFlight.delete(part);
+    }
   }
 
   private later(ms: number): void {
