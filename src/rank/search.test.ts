@@ -77,7 +77,7 @@ describe("search", () => {
     const { results, total } = search(ranked, ok("passkeys"));
     expect(results.map((r) => r.paper.id)).toEqual(["a", "d", "b"]);
     expect(total).toBe(3);
-    expect(search(ranked, ok("passkeys"), 1)).toEqual({ results: [ranked[0]], total: 3 });
+    expect(search(ranked, ok("passkeys"), 1)).toEqual({ results: [ranked[0]], total: 3, close: 0 });
   });
 });
 
@@ -181,6 +181,8 @@ describe("search by meaning", () => {
     const found = searchItems(items, ok("hospital privacy"), {}, none, meaning({ embedded: at(30) }));
     expect(ids(found)).toEqual(["embedded", "new"]);
     expect(found.total).toBe(2);
+    // only the first is close in meaning; the count line mustn't call the word match close
+    expect(found.close).toBe(1);
   });
 
   it("searches only the items it is given, so the industry and time filters still apply", () => {

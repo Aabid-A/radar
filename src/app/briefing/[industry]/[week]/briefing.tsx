@@ -8,10 +8,9 @@ import { saveMix } from "@/app/feedback/actions";
 import { formatMix, MIX_KEY, mixToWeights, nameMix, parseMix, presetPoints, sameMix, type Mix } from "@/rank/mix";
 import { buildMixMap, leaderFor } from "@/rank/mix-map";
 import { rerank, type Weights } from "@/rank/rank";
-import { applyView, DEFAULT_VIEW, MAX_LEVEL, parseStoredView, parseView, serializeView, VIEW_KEY, VIEW_PARAMS, viewParams, type View } from "@/rank/view";
+import { applyView, DEFAULT_VIEW, parseStoredView, parseView, serializeView, VIEW_KEY, VIEW_PARAMS, viewParams, type View } from "@/rank/view";
 import type { RankedItem } from "@/store/types";
-
-const LEVELS = [5, 4, 3, 2, 1];
+import { briefingScale, limitChoices } from "@/app/briefing/format";
 
 const noSubscribe = () => () => {};
 
@@ -84,6 +83,8 @@ export function Briefing({
   const browserMix = useStored(MIX_KEY);
   const storedView = useStored(VIEW_KEY);
   const presets = useMemo(() => presetPoints(defaults), [defaults]);
+  // limits speak the scale of the papers they filter (ADR 0013)
+  const limits = useMemo(() => limitChoices(briefingScale([...official, ...candidates])), [official, candidates]);
   const officialPoint = presets[0]!.mix;
 
   const urlMix = parseMix(params.get("mix"));
@@ -272,9 +273,9 @@ export function Briefing({
             <label>
               Hide papers harder than
               <select value={view.maxDifficulty} onChange={(e) => commitView({ ...view, maxDifficulty: Number(e.target.value) })}>
-                {LEVELS.map((n) => (
-                  <option key={n} value={n}>
-                    {n === MAX_LEVEL ? "No limit" : `${n} of 5`}
+                {limits.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
                   </option>
                 ))}
               </select>
@@ -282,9 +283,9 @@ export function Briefing({
             <label>
               Hide papers with barriers above
               <select value={view.maxBarriers} onChange={(e) => commitView({ ...view, maxBarriers: Number(e.target.value) })}>
-                {LEVELS.map((n) => (
-                  <option key={n} value={n}>
-                    {n === MAX_LEVEL ? "No limit" : `${n} of 5`}
+                {limits.map(({ value, label }) => (
+                  <option key={value} value={value}>
+                    {label}
                   </option>
                 ))}
               </select>

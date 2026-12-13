@@ -193,11 +193,29 @@ describe("search", () => {
     expect(searchHint("words")).toBe("Try fewer or shorter words.");
   });
 
-  it("says in one plain line why a search went by words", () => {
-    expect(wordsBecauseLine("quota")).toBe("Matched by words only: today's Gemini quota for search by meaning is used up.");
-    expect(wordsBecauseLine("failed")).toBe("Matched by words only: search by meaning couldn't reach Gemini just now.");
-    expect(wordsBecauseLine("no-key")).toBe("Matched by words only: search by meaning needs a GEMINI_API_KEY.");
-    expect(wordsBecauseLine("no-vectors")).toBe("Matched by words only: these papers don't have meaning vectors yet.");
+  it("says in one plain line, in reader words, why a search went by words", () => {
+    expect(wordsBecauseLine("limit")).toBe("Matched by words only: Gemini asked Radar to slow down. Try again in a minute.");
+    expect(wordsBecauseLine("slow")).toBe("Matched by words only: search by meaning took too long. Try again.");
+    expect(wordsBecauseLine("failed")).toBe("Matched by words only: search by meaning isn't answering just now. Try again shortly.");
+    expect(wordsBecauseLine("no-key")).toBe("Search by meaning isn't set up on this Radar, so these match your words.");
+    expect(wordsBecauseLine("no-vectors")).toBe("Matched by words only: these papers can't be searched by meaning until the next update.");
+    for (const because of ["limit", "slow", "failed", "no-key", "no-vectors"] as const) {
+      expect(wordsBecauseLine(because)).not.toMatch(/GEMINI_API_KEY|vector|quota|env/i);
+    }
+  });
+
+  it("says no papers, not 0 papers closest first, when a search finds nothing", () => {
+    expect(searchCount(0, "zxqv", ok("zxqv"), "any", undefined, "meaning", 0)).toBe("No papers close to “zxqv” from any time.");
+    expect(searchCount(0, "zxqv", ok("zxqv"), "week", "fintech")).toBe("No papers matching “zxqv” in Fintech this week.");
+  });
+
+  it("doesn't call word matches close in a search by meaning", () => {
+    expect(searchCount(15, "hospital privacy", ok("hospital privacy"), "any", undefined, "meaning", 12)).toBe(
+      "12 papers close to “hospital privacy” from any time, closest first, then 3 matching its words.",
+    );
+    expect(searchCount(1, "hospital privacy", ok("hospital privacy"), "week", undefined, "meaning", 0)).toBe(
+      "1 paper matching “hospital privacy” this week, best match first.",
+    );
   });
 
   it("says when nothing matches or the words are too short", () => {

@@ -3,23 +3,8 @@ import { INDUSTRIES, INDUSTRY_LABELS, type Industry } from "@/config/industries"
 import { isPersonal } from "@/config/mode";
 import { statusLine } from "@/app/updated";
 import { StatusLineText } from "./StatusLineText";
+import { HeaderSearch } from "./HeaderSearch";
 import { NavLink } from "./NavLink";
-
-/**
- * The search box in the header. The hosted site submits to the search page; a laptop Radar searches on Explore,
- * over all time, as search covers every paper.
- */
-function HeaderSearch({ placeholder, explore = false }: { placeholder: string; explore?: boolean }) {
-  return (
-    <form className="site-search" action={explore ? "/explore" : "/search"} role="search">
-      {explore && <input type="hidden" name="since" value="any" />}
-      <label htmlFor="site-search-q" className="visually-hidden">
-        Search papers
-      </label>
-      <input id="site-search-q" type="search" name="q" placeholder={placeholder} />
-    </form>
-  );
-}
 
 /** A laptop Radar's bar (ADR 0007): the name, its three places, and search. No Learn or Search links: both live on Explore and the paper page now. */
 function PersonalHeader() {

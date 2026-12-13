@@ -25,11 +25,20 @@ against 0.91). The owner decided to switch (#147).
   **overall score**, the pad, limits, search ties and Today all go through it.
   Thumbs and the personal boost were stretched by the same 9/4 (0.5 to 1.125,
   6 to 13.5), so a store still all on 1-5 ranks and scores exactly as before.
-- **Readers see the judge's own number and scale.** The **radar chart** draws
-  each point as a share of its paper's scale, so both scales fill the same
-  frame. Its labels say "of 5" or "of 10", and easy to build and low barriers
-  are the scale plus 1 minus the score (11 minus it on 1-10). The hosted dots
-  show five or ten dots.
+- **Readers see the judge's own number and scale.** The **radar chart**'s
+  labels say "of 5" or "of 10", and easy to build and low barriers are the
+  scale plus 1 minus the score (11 minus it on 1-10). The hosted dots show five
+  or ten dots.
+- **The chart draws with ranking's mapping** (#157). Each point sits where its
+  score lands on 1-10, as ranking puts it: a 4 of 5 at 7.75 of 10, a 1 on
+  either scale at a tenth of the way out, the top of either scale on the edge.
+  Drawing a share of the scale instead (4 of 5 where 8 of 10 is) made a 3 of 5
+  and a 6 of 10 look the same while they ranked apart (5.5 against 6). Now two
+  papers drawn the same rank the same.
+- **A stored scale is 5 or 10, nothing else** (#157). A paper with any other
+  value, in a row or a briefing, is skipped and logged, not read as 1-5, which
+  would rank it silently wrong; the rest of the list still shows. A briefing
+  published before scales were recorded has none, and is 5.
 - **Stored papers are judged again**, newest first. `npm run rejudge:papers`
   does one run, and each **update run** does one after judging new papers:
   `JUDGE_CONFIG.maxRejudgePerRun` (200) papers, one model call each. It skips
@@ -54,6 +63,9 @@ against 0.91). The owner decided to switch (#147).
   1-10. They rank fairly against each other, but a 1-5 paper's scores are
   coarser, so ties among old papers stay until they are judged again.
 - The limits on the hosted briefing page stay levels from 1 to 5, as links and
-  saved views carry them. A 1-10 score is compared on the same range.
+  saved views carry them. A 1-10 score is compared on the same range. Their
+  labels speak the briefing's scale (#157): "4 of 5" while every paper in it is
+  on 1-5, else the highest 1-10 score each level keeps ("7 of 10" for level 4,
+  which keeps up to 7.75).
 - Papers outside today's industries aren't judged again. They keep 1-5 scores
   and still rank correctly.

@@ -628,6 +628,9 @@ fieldset {
 .mix-place {
   position: absolute;
   max-width: var(--map-label-max);
+  padding: 0 var(--s1);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
   transform: translate(-50%, -50%);
   font-size: var(--text-label);
   line-height: var(--leading-heading);
@@ -2234,6 +2237,19 @@ body:has(.paper-charted) .site-footer-personal {
 
 .tune-panel > .meta {
   margin: 0;
+}
+
+/* on a wide screen the map and its readout sit side by side, so the panel's width is used */
+@media (min-width: 720px) {
+  .tune-panel .mix {
+    grid-template-columns: minmax(0, var(--map-max)) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--s6);
+  }
+
+  .tune-panel .mix-shares {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .explore-more {

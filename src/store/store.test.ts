@@ -330,6 +330,35 @@ describe("score scales", () => {
     await db.run("INSERT INTO briefings (industry, week, items, candidates, published_at) VALUES ('security', '2026-11-30', ?, '[]', '2026-12-01T00:00:00Z')", [JSON.stringify([frozen])]);
     expect((await store.getBriefing("security", "2026-11-30"))!.items[0]!.judged.scale).toBe(5);
   });
+  it("skips and logs a stored score on any scale other than 5 or 10, rather than reading it as 1-5 or failing the list", async () => {
+    const { db, store } = await open();
+    await store.savePapers([p("a", 1), p("b", 2)]);
+    await store.saveScores("a", onTen);
+    await store.saveScores("b", onTen);
+    await db.run("UPDATE paper_scores SET scale = 7 WHERE paper_id = 'a'");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect((await store.listItems()).map((i) => i.paper.id)).toEqual(["b"]);
+      expect(warn).toHaveBeenCalledWith("Skipped paper a: Unknown score scale 7: scores are stored on 5 or 10");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("skips and logs a briefing paper whose scores name an unknown scale", async () => {
+    const { db, store } = await open();
+    const frozen = (id: string, scale: unknown) => ({ paper: p(id, 1), judged: { ...onFive, scale }, citationCount: null, repos: [], rank: 1, combined: 10 });
+    await db.run("INSERT INTO briefings (industry, week, items, candidates, published_at) VALUES ('security', '2026-11-30', ?, '[]', '2026-12-01T00:00:00Z')", [
+      JSON.stringify([frozen("bad", 100), frozen("good", 5)]),
+    ]);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect((await store.getBriefing("security", "2026-11-30"))!.items.map((i) => i.paper.id)).toEqual(["good"]);
+      expect(warn).toHaveBeenCalledWith("Skipped paper bad: Unknown score scale 100: scores are stored on 5 or 10");
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 describe("meaning vectors", () => {

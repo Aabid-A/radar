@@ -57,7 +57,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
   const search: Query = parseQuery(links.q);
   const store = openStoreFromEnv();
   let state = links;
-  let list: { rows: TodayRow[]; total: number };
+  let list: { rows: TodayRow[]; total: number; close?: number };
   let given: Set<string>;
   let pool: Item[];
   let personal = false;
@@ -79,7 +79,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
       // top list, so ties and scores agree
       by = await searchBy(links.q!, embeddingAdapter(), store, items.map((i) => i.paper.id));
       const found = searchItems(items, search, { feedback, mix: state.mix }, taste, by.by === "meaning" ? by.meaning : undefined);
-      list = { rows: searchRows(found.results, reactions.hidden, state.limit), total: found.total };
+      list = { rows: searchRows(found.results, reactions.hidden, state.limit), total: found.total, close: found.close };
     } else if (search.kind === "short") {
       list = { rows: [], total: 0 };
     } else {
@@ -112,7 +112,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
             exploreCount(list.total, state.since, state.industry, personal)
           ) : (
             <>
-              {search.kind === "ok" ? searchCount(list.total, links.q ?? "", search, state.since, state.industry, mode) : searchEmpty(search, state.since, state.industry)}{" "}
+              {search.kind === "ok" ? searchCount(list.total, links.q ?? "", search, state.since, state.industry, mode, list.close) : searchEmpty(search, state.since, state.industry)}{" "}
               <Link href={exploreHref({ ...links, q: undefined, limit: PAGE_SIZE })}>Clear search</Link>
             </>
           )}
@@ -154,7 +154,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
             ))}
           </div>
         </form>
-        <TuneRanking pool={pool} defaults={RANK_CONFIG.weights} storedMix={state.mix ?? null} firstId={first?.paper.id} first={first?.paper.title} />
+        <TuneRanking pool={pool} defaults={RANK_CONFIG.weights} storedMix={state.mix ?? null} firstId={first?.paper.id} first={first?.paper.title} searching={search.kind !== "empty"} />
       </div>
 
       {list.rows.length > 0 ? (

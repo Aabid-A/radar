@@ -15,6 +15,27 @@ const tick = (t: number): number => (t === 50 ? 2.4 : 1.2);
 const SEAM = 0.05;
 const pct = (v: number): string => `${v}%`;
 
+/** How far (in % of the map) a territory's name keeps from a starting point's mark. */
+const MARK_CLEARANCE = 9;
+
+/**
+ * Where a territory's name sits: at its territory, kept inside the map, and if that covers a starting point's mark,
+ * at the nearest height just above or below a mark that covers none.
+ */
+export function placeAt(t: { x: number; y: number }, marks: readonly Mix[]): { x: number; y: number } {
+  const x = Math.min(80, Math.max(20, t.x));
+  const y = Math.min(90, Math.max(10, t.y));
+  const clear = (at: number) => marks.every((m) => Math.abs(m.x - x) >= MARK_CLEARANCE * 2 || Math.abs(m.y - at) >= MARK_CLEARANCE);
+  const near = marks.filter((m) => Math.abs(m.x - x) < MARK_CLEARANCE * 2).flatMap((m) => [m.y - MARK_CLEARANCE, m.y + MARK_CLEARANCE]);
+  const best = [y, ...near].filter((at) => at >= 10 && at <= 90 && clear(at)).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0];
+  return { x, y: best ?? y };
+}
+
+const placeStyle = (t: { x: number; y: number }, marks: readonly Mix[]) => {
+  const at = placeAt(t, marks);
+  return { left: pct(at.x), top: pct(at.y) };
+};
+
 /**
  * The mix map: the pad is split into territories, one per paper that ranks first there.
  * Drag the point (or use the arrow keys) and all four weights change together; the region
@@ -27,6 +48,7 @@ export function MixPad({
   map,
   leaderId,
   first,
+  places = true,
   onChange,
   onCommit,
 }: {
@@ -39,6 +61,8 @@ export function MixPad({
   leaderId: string | undefined;
   /** The title of the list's first paper, named under the map. */
   first: string | undefined;
+  /** Name each territory's paper; off during a search, whose list the map doesn't show. Regions and tones stay. */
+  places?: boolean;
   onChange: (mix: Mix) => void;
   onCommit: (mix: Mix) => void;
 }) {
@@ -132,12 +156,12 @@ export function MixPad({
             <line className="mix-cross" x1={0} y1={mix.y} x2={100} y2={mix.y} />
             <line className="mix-cross" x1={mix.x} y1={0} x2={mix.x} y2={100} />
           </svg>
-          {map.territories.map((t) => (
+          {(places ? map.territories : []).map((t) => (
             <span
               key={t.id}
               className="mix-place"
               data-here={t.id === leaderId || undefined}
-              style={{ left: pct(Math.min(80, Math.max(20, t.x))), top: pct(Math.min(90, Math.max(10, t.y))) }}
+              style={placeStyle(t, points)}
               aria-hidden="true"
             >
               {t.title}
