@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GOOD_ANSWER } from "@/learn/fixture";
 import type { Breakdown } from "@/learn/types";
 import { openStoreFromEnv } from "@/store";
+import { PERSONAL_OWNER } from "../../feedback/owner";
 import { breakdownMaker } from "../maker";
 import { GET, POST } from "./route";
 
@@ -75,5 +76,23 @@ describe("/breakdown", () => {
     expect((await post("2612.00003")).status).toBe(404);
     expect((await post("2612.00002", { ...host, origin: "https://elsewhere.example" })).status).toBe(403);
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("notes the opening on a POST from the open reader, but not on a GET or from another site", async () => {
+    vi.spyOn(breakdownMaker, "start").mockImplementation(() => {});
+    const openings = async () => {
+      const store = openStoreFromEnv();
+      try {
+        return [...(await store.listOpenings(PERSONAL_OWNER)).keys()];
+      } finally {
+        await store.close();
+      }
+    };
+    await get("2612.00001");
+    await post("2612.00002", { ...host, origin: "https://elsewhere.example" });
+    expect(await openings()).toEqual([]);
+    await post("2612.00001");
+    await post("2612.00003");
+    expect(await openings()).toEqual(["2612.00001"]);
   });
 });

@@ -2,6 +2,7 @@ import { isPersonal } from "@/config/mode";
 import { openStoreFromEnv } from "@/store";
 import type { StoredBreakdown } from "@/learn/types";
 import type { Item } from "@/store/types";
+import { PERSONAL_OWNER } from "../../feedback/owner";
 import { isSameOrigin } from "../../paper/note/same-origin";
 import { idFromSegments } from "../../paper/path";
 import { isOwnSiteGet } from "../../pdf/stored-pdf";
@@ -9,13 +10,16 @@ import { breakdownMaker } from "../maker";
 
 type Params = { params: Promise<{ paperId: string[] }> };
 
-/** The judged paper and its stored breakdown, if it has one. */
-async function load(paperId: string): Promise<{ item?: Item; stored?: StoredBreakdown }> {
+/** The judged paper and its stored breakdown, if it has one. `opened` also notes that the reader opened the paper. */
+async function load(paperId: string, opened = false): Promise<{ item?: Item; stored?: StoredBreakdown }> {
   const store = openStoreFromEnv();
   try {
     await store.migrate();
     const [item] = await store.listItems({ paperId });
-    return item ? { item, stored: await store.getBreakdown(paperId) } : {};
+    if (!item) return {};
+    // the review questions on Today come from papers opened in the reader (src/learn/review.ts)
+    if (opened) await store.recordOpening(PERSONAL_OWNER, paperId);
+    return { item, stored: await store.getBreakdown(paperId) };
   } finally {
     await store.close();
   }
@@ -43,15 +47,16 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
 }
 
 /**
- * Start the paper's breakdown unless it has one or one is being made, and answer as GET does. The reader sends this once
- * it is open in the browser, so a link's prefetch of the reader never starts one. Same-origin only, so another site
+ * Note that the reader opened the paper, start its breakdown unless it has one or one is being made, and answer as GET
+ * does. The reader sends this once it is open in the browser, so a link's prefetch of the reader neither counts as an
+ * opening nor starts a breakdown. Same-origin only, so another site
  * can't spend the quota.
  */
 export async function POST(request: Request, { params }: Params): Promise<Response> {
   if (!isPersonal()) return new Response(null, { status: 404 });
   if (!isSameOrigin(request.headers)) return new Response(null, { status: 403 });
   const paperId = idFromSegments((await params).paperId);
-  const { item, stored } = await load(paperId);
+  const { item, stored } = await load(paperId, true);
   if (!item) return new Response(null, { status: 404 });
   if (!stored) breakdownMaker.start(item.paper);
   return answer(paperId, stored);
