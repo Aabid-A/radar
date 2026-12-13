@@ -1,6 +1,6 @@
 import { isPersonal } from "@/config/mode";
 import { exportFileName, attachmentHeader } from "@/pdf/export-name";
-import { exportMarkedPdf } from "@/pdf/export-pdf";
+import { exportMarkedPdf, UnexportablePdfError } from "@/pdf/export-pdf";
 import type { Mark } from "@/pdf/marks";
 import { openStoreFromEnv } from "@/store";
 import type { Item } from "@/store/types";
@@ -16,7 +16,7 @@ type Params = { params: Promise<{ paperId: string[] }> };
  * kept. Personal mode only.
  *
  * 404: no such paper, or arXiv has no PDF for it. 502: arXiv couldn't be reached. 403: another site's request.
- * 500: the PDF couldn't be read to write the marks into.
+ * 422 with `{ reason }`: the PDF can't take the marks, "locked" (encrypted) or "unreadable". 500: anything else.
  */
 export async function GET(request: Request, { params }: Params): Promise<Response> {
   if (!isPersonal()) return new Response(null, { status: 404 });
@@ -39,7 +39,9 @@ export async function GET(request: Request, { params }: Params): Promise<Respons
   try {
     pdf = await exportMarkedPdf(result.pdf, marks);
   } catch (e) {
-    console.warn(`Couldn't export the PDF of ${paperId}: ${e instanceof Error ? e.message : String(e)}`);
+    const cause = e instanceof Error && e.cause instanceof Error ? `: ${e.cause.message}` : "";
+    console.warn(`Couldn't export the PDF of ${paperId}: ${e instanceof Error ? e.message : String(e)}${cause}`);
+    if (e instanceof UnexportablePdfError) return Response.json({ reason: e.reason }, { status: 422, headers: { "cache-control": "no-store" } });
     return new Response(null, { status: 500 });
   }
   return new Response(pdf as Uint8Array<ArrayBuffer>, {

@@ -105,6 +105,24 @@ describe("MarksSaver", () => {
     expect(sent).toHaveLength(1);
     expect(s.busy).toBe(true);
   });
+
+  it("says so when a part sent as the page went away is refused, and keeps saying it after the next save", async () => {
+    const { s, sent, states } = saver([422, 204]);
+    s.record({ added: [m("a")], removed: [] });
+    s.leave(); // the iPad switches apps: the page is hidden, still alive to hear the answer
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toHaveLength(1);
+    expect(states.at(-1)).toBe("refused");
+    // back on the page, the next stroke saves; the refused one is still not on the laptop
+    s.record({ added: [m("b")], removed: [] });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent).toHaveLength(2);
+    expect(states.at(-1)).toBe("refused");
+    // a later save, with nothing refused since the reader was told, is saved
+    s.record({ added: [m("c")], removed: [] });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(states.at(-1)).toBe("saved");
+  });
 });
 
 describe("MarksSaver with big changes", () => {

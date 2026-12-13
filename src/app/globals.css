@@ -2415,19 +2415,33 @@ body:has(main.reader) .site-footer-personal {
   margin-left: calc(-1 * var(--s2));
 }
 
-/* while the marked-up PDF is made: the arrow fades in and out (the status beside it says "Exporting") */
-.reader-export[aria-busy="true"] .reader-icon {
-  animation: export-pulse var(--duration-shimmer) ease-in-out infinite;
+/* while the marked-up PDF is made, the button itself shows it: "Exporting" and a turning arc in the accent */
+.reader-export[aria-busy="true"],
+.reader-export[aria-busy="true"]:disabled {
+  border-color: var(--line-control);
+  color: var(--ink);
+  opacity: 1;
+  cursor: progress;
 }
 
-@keyframes export-pulse {
-  50% {
-    opacity: var(--opacity-muted);
+.reader-export-progress {
+  color: var(--accent);
+  animation: export-turn var(--duration-shimmer) linear infinite;
+}
+
+.reader-export-track {
+  stroke: var(--line-control);
+}
+
+@keyframes export-turn {
+  to {
+    transform: rotate(1turn);
   }
 }
 
+/* no turning: the arc and the word say it */
 @media (prefers-reduced-motion: reduce) {
-  .reader-export[aria-busy="true"] .reader-icon {
+  .reader-export-progress {
     animation: none;
   }
 }
@@ -2605,10 +2619,12 @@ body:has(main.reader) .site-footer-personal {
   background: transparent;
 }
 
-/* the open highlight's menu points at it: its lines edged in ink */
-.reader-highlights [data-open] rect {
+/* the open highlight's menu points at it: one outline round the whole highlight, in ink */
+.reader-highlight-outline {
+  fill: none;
   stroke: var(--mark-ink);
-  stroke-width: 0.75;
+  stroke-width: 0.9;
+  stroke-linejoin: round;
 }
 
 /* a highlight's way in from the keyboard, seen only with the focus: a ring round its first line */
@@ -2633,9 +2649,9 @@ body:has(main.reader) .site-footer-personal {
 }
 
 /*
- * A tapped highlight's menu: its colours and Remove, below its lowest line (above its highest, near the foot of the
- * page; menuSpot in text-highlight.ts), so it never covers the highlight. Kept inside the page sideways; it scrolls
- * with the page.
+ * A tapped highlight's menu: its colours and Remove, below its lowest line (above its highest where there is no room
+ * below; menuSpot in text-highlight.ts), so it doesn't cover the highlight. Kept inside the page both ways; it scrolls
+ * with the page, and its scroll margin keeps it clear of the sticky toolbar.
  */
 .highlight-menu {
   position: absolute;
@@ -2655,12 +2671,9 @@ body:has(main.reader) .site-footer-personal {
   scroll-margin: calc(var(--reader-toolbar-height, var(--tap-target)) + var(--s4)) 0 var(--s4);
 }
 
-.highlight-menu[data-side="below"] {
-  top: calc(var(--menu-y) + var(--highlight-menu-gap));
-}
-
-.highlight-menu[data-side="above"] {
-  bottom: calc(100% - var(--menu-y) + var(--highlight-menu-gap));
+/* placed by menuSpot (text-highlight.ts), on the page, from its height measured before it is first drawn */
+.highlight-menu {
+  top: var(--menu-top);
 }
 
 @media (prefers-reduced-motion: reduce) {

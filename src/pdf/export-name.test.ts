@@ -36,6 +36,11 @@ describe("exportFileName", () => {
     expect(new TextEncoder().encode(exportFileName("流体".repeat(100), "x")).length).toBeLessThanOrEqual(255);
   });
 
+  it("spells out a per cent sign, which some apps read as the start of an escape", () => {
+    expect(exportFileName("Reaching 90% accuracy with 5%-sparse models", "x")).toBe("Reaching 90 percent accuracy with 5 percent-sparse models (marked up).pdf");
+    expect(attachmentHeader(exportFileName("100%", "x"))).not.toMatch(/filename="[^"]*%/);
+  });
+
   it("falls back to the paper's id when the title leaves nothing", () => {
     expect(exportFileName(" ?? ", "cs/0501001")).toBe("cs 0501001 (marked up).pdf");
   });

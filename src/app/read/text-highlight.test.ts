@@ -140,15 +140,29 @@ describe("highlightAt", () => {
 
 describe("menuSpot", () => {
   const h = (rects: PageRect[]): TextHighlight => ({ id: "h", page: 1, kind: "text-highlight", colour: "yellow", rects, text: "t" });
+  // the menu's size and spacing in page units, as at the iPad's width
+  const menu = { height: 40, gap: 5, margin: 6 };
 
   it("opens below the lowest line, clear of every line", () => {
     // across a column: the right column's lines come first, the left column's lowest line last
     const across = h([[316, 90, 80, 10], [316, 102, 236, 10], [72, 600, 236, 10], [72, 612, 120, 10]]);
-    expect(menuSpot(across, letter)).toEqual({ side: "below", x: 132, y: 622 });
+    expect(menuSpot(across, letter, menu)).toEqual({ side: "below", x: 132, top: 627 });
   });
 
-  it("opens above the highest line when the highlight is near the foot of the page", () => {
-    const low = h([[72, 700, 236, 10], [72, 712, 100, 10]]);
-    expect(menuSpot(low, letter)).toEqual({ side: "above", x: 190, y: 700 });
+  it("opens above the highest line when there is no room below it on the page", () => {
+    const low = h([[72, 730, 236, 10], [72, 742, 100, 10]]);
+    expect(menuSpot(low, letter, menu)).toEqual({ side: "above", x: 190, top: 685 });
+  });
+
+  it("stays on the page when there is room neither below nor above the highlight", () => {
+    const whole = h([[72, 20, 468, 10], [72, 400, 468, 10], [72, 770, 468, 10]]);
+    const spot = menuSpot(whole, letter, menu);
+    expect(spot.top).toBeGreaterThanOrEqual(menu.margin);
+    expect(spot.top + menu.height).toBeLessThanOrEqual(letter.height - menu.margin);
+  });
+
+  it("opens below a highlight near the top of the page, never above the page's edge", () => {
+    const top = h([[72, 12, 236, 10]]);
+    expect(menuSpot(top, letter, menu)).toEqual({ side: "below", x: 190, top: 27 });
   });
 });

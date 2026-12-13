@@ -7,6 +7,7 @@ import type { Item } from "@/store/types";
 import type { Mark } from "@/pdf/marks";
 import { PERSONAL_OWNER } from "../../feedback/owner";
 import { exportFileName } from "@/pdf/export-name";
+import { paperPdfs } from "@/pdf/paper-pdfs";
 import { exportPath, idFromSegments, marksPath, paperPath, pdfPath } from "../../paper/path";
 import { PdfReader } from "../PdfReader";
 
@@ -37,11 +38,13 @@ export default async function ReadPage({ params }: Params) {
   const paperId = idFromSegments((await params).paperId);
   const { item, marks } = await load(paperId);
   if (!item) notFound();
+  const pdfStored = await paperPdfs.has(item.paper);
   return (
     <main className="reader">
       <h1 className="reader-title">{item.paper.title}</h1>
       <PdfReader
         pdfUrl={pdfPath(paperId)}
+        pdfStored={pdfStored}
         marksUrl={marksPath(paperId)}
         marks={marks}
         arxivUrl={pdfLink(item.paper)}

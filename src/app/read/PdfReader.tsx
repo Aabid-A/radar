@@ -15,10 +15,14 @@ import type { MarksByPage, Step } from "./marks-by-page";
 import { highlightsOfSelection, selectedText, selectionKey } from "./selection-highlights";
 import { selectionAfterChange } from "./text-highlight";
 import { useExport } from "./use-export";
+import { isTypingIn, isUndoKey } from "./keys";
+import { LOAD_PROBLEMS, loadFailure, loadingText, type LoadFailure } from "./reader-load";
 import { useMarks } from "./use-marks";
 
 type Props = {
   pdfUrl: string;
+  /** Whether the laptop had its copy of the PDF when the page was made, so the PDF won't come from arXiv. */
+  pdfStored: boolean;
   marksUrl: string;
   marks: readonly Mark[];
   /** The original on arXiv, always one tap away. */
@@ -31,7 +35,6 @@ type Props = {
 
 /** `known`: pages 1 to `known` have their real size; the rest are sized like page 1 until theirs arrives. */
 type Loaded = { doc: PDFDocumentProxy; sizes: PageSize[]; known: number };
-type Failure = "unreachable" | "not-at-source" | "unreadable";
 
 /** The widest a page is drawn at zoom 1, in CSS pixels: a comfortable reading width on a laptop. */
 const PAGE_MAX_WIDTH = 900;
@@ -66,9 +69,9 @@ function useDensity(): number {
  * Radar's PDF reader: the paper's pages, the reader's marks on them, and the toolbar. On the iPad the Pencil draws
  * and a finger scrolls and zooms; on a laptop the mouse or trackpad draws and the wheel scrolls.
  */
-export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl, exportUrl, exportName }: Props) {
+export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl, paperUrl, exportUrl, exportName }: Props) {
   const [loaded, setLoaded] = useState<Loaded>();
-  const [failure, setFailure] = useState<Failure>();
+  const [failure, setFailure] = useState<LoadFailure>();
   const [attempt, setAttempt] = useState(0);
   const [tool, setTool] = useState<Tool>({ kind: "pen", colour: "ink" });
   const [zoom, setZoom] = useState(1);
@@ -89,9 +92,12 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl,
     (async () => {
       const res = await fetch(pdfUrl, { signal: abort.signal }).catch(() => undefined);
       if (gone) return;
-      // 403: Radar refused the request (another site's, or a proxy in the way); arXiv wasn't the problem
-      if (!res?.ok) return setFailure(res?.status === 404 ? "not-at-source" : res?.status === 403 ? "unreadable" : "unreachable");
-      const data = new Uint8Array(await res.arrayBuffer());
+      if (!res?.ok) return setFailure(loadFailure(res, navigator.onLine));
+      // the connection lost part-way through the download is Radar out of reach, not a PDF that can't be read
+      const body = await res.arrayBuffer().catch(() => undefined);
+      if (gone) return;
+      if (!body) return setFailure(loadFailure(undefined, navigator.onLine));
+      const data = new Uint8Array(body);
       const lib = await loadPdfJs();
       if (gone) return;
       task = lib.getDocument({ data });
@@ -160,11 +166,11 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl,
     };
   }, []);
 
-  // Cmd-Z or Ctrl-Z undoes the last mark; in a note's text it undoes typing, as in any text box
+  // Cmd-Z or Ctrl-Z undoes the last mark; in a note's text or the header's search box it undoes typing, as in any text box
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as Element | null)?.closest?.("textarea, input")) return;
-      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+      if (isTypingIn(e.target as Element | null)) return;
+      if (isUndoKey(e)) {
         e.preventDefault();
         undo();
       }
@@ -208,7 +214,7 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl,
       <div ref={column} className="reader-column" hidden={!!failure}>
         {failure ? null : !loaded || pageWidth === 0 ? (
           <div className="reader-loading" aria-busy="true">
-            <p>Getting the PDF. The first time, Radar fetches it from arXiv and keeps a copy, which takes a few seconds.</p>
+            <p>{loadingText(pdfStored)}</p>
             <div className="reader-page-skeleton" />
           </div>
         ) : (
@@ -457,16 +463,12 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
 }
 
 /** Why the PDF isn't here, and what to do. The toolbar's "arXiv PDF" stays as the way to the original. */
-function ReaderProblem({ failure, onRetry }: { failure: Failure; onRetry: () => void }) {
-  const message = {
-    unreachable: "arXiv couldn't be reached, so Radar has no copy of this PDF yet. Try again in a moment, or open the arXiv PDF above.",
-    "not-at-source": "arXiv has no PDF for this paper. Its page on arXiv may link another version.",
-    unreadable: "This PDF couldn't be shown here. The arXiv PDF above opens the original.",
-  }[failure];
+function ReaderProblem({ failure, onRetry }: { failure: LoadFailure; onRetry: () => void }) {
+  const { message, retry } = LOAD_PROBLEMS[failure];
   return (
     <div className="reader-problem" role="alert">
       <p>{message}</p>
-      {failure === "unreachable" && (
+      {retry && (
         <div className="reader-problem-actions">
           <button type="button" className="button" onClick={onRetry}>
             Try again

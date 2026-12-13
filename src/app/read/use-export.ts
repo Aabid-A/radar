@@ -3,10 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
- * "unsaved": some marks hadn't reached the laptop, so the export would have missed them. "failed": the laptop couldn't
- * be reached or couldn't make the file.
+ * "unsaved": some marks hadn't reached the laptop, so the export would have missed them. "locked": the PDF is
+ * encrypted, so no marks can be written into it. "unreadable": the laptop couldn't read the PDF to write them in.
+ * "failed": the laptop couldn't be reached or couldn't make the file.
  */
-export type ExportState = "idle" | "exporting" | "unsaved" | "failed";
+export type ExportState = "idle" | "exporting" | "unsaved" | "locked" | "unreadable" | "failed";
+
+/** What a refused export (src/app/export) says is wrong with the PDF. */
+async function refusal(res: Response): Promise<"locked" | "unreadable" | "failed"> {
+  if (res.status !== 422) return "failed";
+  const body = (await res.json().catch(() => undefined)) as { reason?: unknown } | undefined;
+  return body?.reason === "locked" || body?.reason === "unreadable" ? body.reason : "failed";
+}
 
 /** How long a failed export is said in the toolbar before the save status comes back. */
 const SHOW_FAILURE_MS = 12_000;
@@ -31,14 +39,15 @@ export function useExport(exportUrl: string, fileName: string, settle: () => Pro
     busy.current = true;
     clearTimeout(clear.current);
     setState("exporting");
-    const fail = (why: "unsaved" | "failed") => {
+    const fail = (why: Exclude<ExportState, "idle" | "exporting">) => {
       setState(why);
       clear.current = setTimeout(() => setState("idle"), SHOW_FAILURE_MS);
     };
     try {
       if (!(await settle())) return fail("unsaved");
       const res = await fetch(exportUrl).catch(() => undefined);
-      if (!res?.ok) return fail("failed");
+      if (!res) return fail("failed");
+      if (!res.ok) return fail(await refusal(res));
       download(await res.blob(), fileName);
       setState("idle");
     } catch {

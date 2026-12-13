@@ -50,10 +50,14 @@ const SAVE_TEXT: Record<SaveState, { short: string; more?: string }> = {
   refused: { short: "Some not saved", more: "the laptop refused some marks" },
 };
 
-/** An export under way or failed, said where the save status is: it takes its place until the export is done. */
-const EXPORT_TEXT: Record<Exclude<ExportState, "idle">, { short: string; more?: string }> = {
-  exporting: { short: "Exporting" },
+/**
+ * An export that failed, said where the save status is: it takes its place for a while. An export under way shows on
+ * the Export button itself, and the save status stays.
+ */
+const EXPORT_TEXT: Record<Exclude<ExportState, "idle" | "exporting">, { short: string; more?: string }> = {
   unsaved: { short: "Not exported", more: "some marks haven't reached the laptop yet, try again in a moment" },
+  locked: { short: "PDF locked", more: "this PDF is encrypted, so marks can't be written into it; your marks are kept in Radar" },
+  unreadable: { short: "PDF can't be read", more: "the laptop couldn't read this PDF to write the marks into it; your marks are kept in Radar" },
   failed: { short: "Export failed", more: "the laptop couldn't be reached or couldn't make the file" },
 };
 
@@ -113,7 +117,9 @@ export const ReaderToolbar = memo(function ReaderToolbar({
       onTool({ kind: tool.kind, colour });
     }
   };
-  const status = exportState === "idle" ? SAVE_TEXT[saveState] : EXPORT_TEXT[exportState];
+  const exporting = exportState === "exporting";
+  const exportFailed = exportState === "idle" || exporting ? undefined : exportState;
+  const status = exportFailed ? EXPORT_TEXT[exportFailed] : SAVE_TEXT[saveState];
   const colourKind: StrokeKind | undefined = tool.kind === "pen" ? "pen" : tool.kind === "highlighter" || tool.kind === "text" ? "highlighter" : undefined;
   return (
     <div className="reader-toolbar" role="toolbar" aria-label="Reader tools">
@@ -217,7 +223,7 @@ export const ReaderToolbar = memo(function ReaderToolbar({
             </button>
           </div>
 
-          <p className="reader-save" data-state={exportState === "idle" ? saveState : `export-${exportState}`} role="status" title={status.more}>
+          <p className="reader-save" data-state={exportFailed ? `export-${exportFailed}` : saveState} role="status" title={status.more}>
             {status.short}
             {status.more && <span className="visually-hidden">: {status.more}</span>}
           </p>
@@ -226,14 +232,21 @@ export const ReaderToolbar = memo(function ReaderToolbar({
             type="button"
             className="reader-tool reader-export"
             onClick={onExport}
-            disabled={disabled || exportState === "exporting"}
-            aria-busy={exportState === "exporting"}
-            title="Export PDF with marks"
+            disabled={disabled || exporting}
+            aria-busy={exporting}
+            title={exporting ? "Exporting PDF with marks" : "Export PDF with marks"}
           >
-            <span className="reader-export-label">Export</span>
-            <Icon>
-              <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 15v4a1 1 0 001 1h12a1 1 0 001-1v-4" />
-            </Icon>
+            <span className="reader-export-label">{exporting ? "Exporting" : "Export"}</span>
+            {exporting ? (
+              <svg className="reader-icon reader-export-progress" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="8" className="reader-export-track" />
+                <path d="M12 4a8 8 0 018 8" />
+              </svg>
+            ) : (
+              <Icon>
+                <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 15v4a1 1 0 001 1h12a1 1 0 001-1v-4" />
+              </Icon>
+            )}
             <span className="visually-hidden"> PDF with marks</span>
           </button>
         </>

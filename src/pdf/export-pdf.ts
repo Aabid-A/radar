@@ -1,4 +1,4 @@
-import { BlendMode, PDFArray, PDFDocument, PDFHexString, PDFName, PDFString, rgb, type PDFPage } from "@cantoo/pdf-lib";
+import { BlendMode, EncryptedPDFError, PDFArray, PDFDocument, PDFHexString, PDFName, PDFString, rgb, type PDFPage } from "@cantoo/pdf-lib";
 import { HIGHLIGHT_OPACITY, MARK_HEX, NOTE_HEX, roundedRectPath, strokeOutline } from "./mark-shapes";
 import { isNote, isStroke, isTextHighlight, type Mark, type MarkColour, type Note } from "./marks";
 
@@ -59,12 +59,35 @@ const NOTE_FILL = channels(NOTE_HEX);
 /** Print, NoZoom and NoRotate: the icon prints and stays upright at one size, as PDF apps draw a note. */
 const NOTE_FLAGS = 4 | 8 | 16;
 
+/** Why a PDF can't take its marks: "locked", it is encrypted; "unreadable", it isn't a PDF pdf-lib can read. */
+export type Unexportable = "locked" | "unreadable";
+
+/** Thrown by exportMarkedPdf when the PDF can't take its marks, with the reason the reader is told. */
+export class UnexportablePdfError extends Error {
+  constructor(
+    readonly reason: Unexportable,
+    options?: ErrorOptions,
+  ) {
+    super(reason === "locked" ? "the PDF is encrypted" : "the PDF couldn't be read", options);
+  }
+}
+
 /**
- * The paper's PDF with `marks` drawn in. Marks on pages the PDF doesn't have are left out. Throws if `pdf` isn't a
- * PDF pdf-lib can read.
+ * The paper's PDF with `marks` drawn in. Marks on pages the PDF doesn't have are left out. Throws an
+ * UnexportablePdfError if `pdf` is encrypted or isn't a PDF pdf-lib can read.
  */
 export async function exportMarkedPdf(pdf: Uint8Array, marks: readonly Mark[], now: Date = new Date()): Promise<Uint8Array> {
+  try {
+    return await drawInto(pdf, marks, now);
+  } catch (e) {
+    if (e instanceof UnexportablePdfError) throw e;
+    throw new UnexportablePdfError(e instanceof EncryptedPDFError ? "locked" : "unreadable", { cause: e });
+  }
+}
+
+async function drawInto(pdf: Uint8Array, marks: readonly Mark[], now: Date): Promise<Uint8Array> {
   const doc = await PDFDocument.load(pdf, { updateMetadata: false });
+  if (doc.isEncrypted) throw new UnexportablePdfError("locked");
   const pages = doc.getPages();
   const byPage = new Map<number, Mark[]>();
   for (const m of marks) {
