@@ -1,6 +1,6 @@
 /**
- * A mark: one thing the reader put on a page of a paper's PDF: a pen or highlighter stroke, or a typed note pinned to
- * a spot (#144). Highlighted text (#145) becomes a further kind. Kept per paper and page, in page coordinates: PDF points from
+ * A mark: one thing the reader put on a page of a paper's PDF: a pen or highlighter stroke, a typed note pinned to
+ * a spot (#144), or highlighted text (#145). Kept per paper and page, in page coordinates: PDF points from
  * the page's top-left corner at scale 1, so a mark lines up with the text at any zoom or screen size (ADR 0012).
  *
  * Pure: the reader in the browser and the store on the server share it.
@@ -42,18 +42,57 @@ export type Note = {
   text: string;
 };
 
-export type Mark = Stroke | Note;
+/** A rectangle in page coordinates: its top-left corner, width and height. */
+export type PageRect = [x: number, y: number, width: number, height: number];
+
+/**
+ * Text the reader highlighted: one rectangle per line of the selection (a line split by a column's gap gets one per
+ * side), and the words themselves, so the reader can find what they highlighted and an export can draw it (#146).
+ * Its colours are the highlighter's.
+ */
+export type TextHighlight = {
+  id: string;
+  page: number;
+  kind: "text-highlight";
+  colour: HighlightColour;
+  rects: PageRect[];
+  text: string;
+};
+export type HighlightColour = (typeof MARK_COLOURS)["highlighter"][number];
+
+export type Mark = Stroke | Note | TextHighlight;
 
 export const isNote = (m: Mark): m is Note => m.kind === "note";
+export const isTextHighlight = (m: Mark): m is TextHighlight => m.kind === "text-highlight";
 /** By name, so a further kind of mark is never taken for a stroke. */
 export const isStroke = (m: Mark): m is Stroke => (STROKE_KINDS as readonly string[]).includes(m.kind);
 
 /**
- * Limits on what the server keeps, far above a real stroke or note. A note's text is counted in UTF-16 code units, as
- * a textarea's maxLength counts it. At the limit its JSON is at most 24 KB (every unit escaped as \uXXXX), so a note
- * always fits in a keepalive save (KEEPALIVE_BYTES in src/app/read/marks-saver.ts).
+ * Limits on what the server keeps, far above a real stroke, note or highlight. Text is counted in UTF-16 code units, as
+ * a textarea's maxLength counts it.
+ *
+ * Each mark at its limits still fits in a keepalive save (KEEPALIVE_BYTES, 60 KiB, in src/app/read/marks-saver.ts).
+ * A note's text is at most 24 KB of JSON (every unit escaped as \uXXXX). A highlight's text holds no control
+ * characters or broken pairs (ESCAPED_IN_JSON), so no unit is escaped and each is at most 3 bytes: 8,000 units are at most 24 KB, and 400 rectangles
+ * at most 400 x 40 bytes ("[-19999.99,-19999.99,19999.99,19999.99],"), 16 KB.
  */
-export const MARK_LIMITS = { points: 4000, page: 5000, coordinate: 20_000, size: 60, idLength: 64, perSave: 500, noteText: 4000 } as const;
+export const MARK_LIMITS = {
+  points: 4000,
+  page: 5000,
+  coordinate: 20_000,
+  size: 60,
+  idLength: 64,
+  perSave: 500,
+  noteText: 4000,
+  highlightRects: 400,
+  highlightText: 8000,
+} as const;
+
+/**
+ * What a highlight's text never holds, as JSON would escape each at 6 bytes: control characters, and half of a
+ * character that takes two UTF-16 units (a surrogate without its pair).
+ */
+export const ESCAPED_IN_JSON = /[\u0000-\u001f\u007f-\u009f]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 const ID = /^[A-Za-z0-9_-]+$/;
 const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
@@ -65,6 +104,7 @@ export function parseMark(raw: unknown): Mark | undefined {
   if (typeof r.id !== "string" || r.id.length > MARK_LIMITS.idLength || !ID.test(r.id)) return undefined;
   if (!Number.isInteger(r.page) || (r.page as number) < 1 || (r.page as number) > MARK_LIMITS.page) return undefined;
   if (r.kind === "note") return parseNote(r.id, r.page as number, r);
+  if (r.kind === "text-highlight") return parseTextHighlight(r.id, r.page as number, r);
   if (!(STROKE_KINDS as readonly unknown[]).includes(r.kind)) return undefined;
   const kind = r.kind as StrokeKind;
   if (!(MARK_COLOURS[kind] as readonly unknown[]).includes(r.colour)) return undefined;
@@ -86,10 +126,29 @@ function parseNote(id: string, page: number, r: Record<string, unknown>): Note |
   return { id, page, kind: "note", x: round(r.x, 2), y: round(r.y, 2), text: r.text };
 }
 
+function parseTextHighlight(id: string, page: number, r: Record<string, unknown>): TextHighlight | undefined {
+  if (!(MARK_COLOURS.highlighter as readonly unknown[]).includes(r.colour)) return undefined;
+  if (typeof r.text !== "string" || r.text.length > MARK_LIMITS.highlightText || ESCAPED_IN_JSON.test(r.text)) return undefined;
+  if (!Array.isArray(r.rects) || r.rects.length === 0 || r.rects.length > MARK_LIMITS.highlightRects) return undefined;
+  const rects: PageRect[] = [];
+  for (const rect of r.rects) {
+    if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(finite)) return undefined;
+    const [x, y, width, height] = rect as number[];
+    if (Math.abs(x!) > MARK_LIMITS.coordinate || Math.abs(y!) > MARK_LIMITS.coordinate) return undefined;
+    // at least what rounding keeps, so a stored rectangle is never refused when it is read back
+    if (width! < 0.01 || height! < 0.01 || width! > MARK_LIMITS.coordinate || height! > MARK_LIMITS.coordinate) return undefined;
+    rects.push(roundRect([x!, y!, width!, height!]));
+  }
+  return { id, page, kind: "text-highlight", colour: r.colour as HighlightColour, rects, text: r.text };
+}
+
 const round = (n: number, places: number) => Math.round(n * 10 ** places) / 10 ** places;
 
 /** A point as it is stored: x and y to a hundredth of a page unit, pressure clamped to 0-1 in thousandths. */
 export const roundPoint = ([x, y, pressure]: StrokePoint): StrokePoint => [round(x, 2), round(y, 2), round(Math.min(1, Math.max(0, pressure)), 3)];
+
+/** A rectangle as it is stored: each number to a hundredth of a page unit. */
+export const roundRect = ([x, y, width, height]: PageRect): PageRect => [round(x, 2), round(y, 2), round(width, 2), round(height, 2)];
 
 /** A change to a paper's marks: marks to add (or replace, by id) and ids to remove. */
 export type MarksChange = { add: Mark[]; remove: string[] };

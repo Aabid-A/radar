@@ -322,6 +322,27 @@ describe("marks", () => {
     expect(await store.listMarks(owner, "p1")).toEqual([stroke("a", 1), { ...note, text: "Edited" }]);
   });
 
+  it("keeps a text highlight's lines, colour and words by position on the page, and its new colour when changed", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    const highlight = {
+      id: "h",
+      page: 2,
+      kind: "text-highlight" as const,
+      colour: "yellow" as const,
+      rects: [
+        [210.5, 700.25, 96, 10.4],
+        [316, 92.75, 80.12, 10.4],
+      ] as [number, number, number, number][],
+      text: "the end of one column and the start of the next",
+    };
+    await store.saveMarks(owner, "p1", { add: [stroke("a", 2), highlight], remove: [] });
+    expect(await store.listMarks(owner, "p1")).toEqual([stroke("a", 2), highlight]);
+    await store.saveMarks(owner, "p1", { add: [{ ...highlight, colour: "green" }], remove: [] });
+    expect(await store.listMarks(owner, "p1")).toEqual([stroke("a", 2), { ...highlight, colour: "green" }]);
+  });
+
   it("skips a stored row that is no longer a valid mark", async () => {
     const { openSqlite } = await import("./sqlite");
     const db = openSqlite(":memory:");

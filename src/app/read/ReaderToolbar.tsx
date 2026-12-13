@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useRef, type ReactNode } from "react";
-import { MARK_COLOURS, type MarkColour, type StrokeKind } from "@/pdf/marks";
+import { MARK_COLOURS, type HighlightColour, type MarkColour, type StrokeKind } from "@/pdf/marks";
 import type { Tool } from "./PdfPage";
 import { ZOOM_STEPS } from "./render-scale";
 import type { SaveState } from "./marks-saver";
@@ -19,7 +19,13 @@ type Props = {
   disabled: boolean;
   /** False when the PDF couldn't be loaded: only the ways out stay, back to the paper and to arXiv. */
   showTools: boolean;
+  /** With the text tool: whether words are selected (a finger's long press), or too many lines for one highlight. */
+  textSelection: TextSelection;
+  /** Highlights the selected words in a colour: a colour picked while words are selected. */
+  onHighlightSelection: (colour: HighlightColour) => void;
 };
+
+export type TextSelection = "none" | "selected" | "too-many-lines";
 
 const COLOUR_NAMES: Record<MarkColour, string> = { ink: "Black", red: "Red", blue: "Blue", yellow: "Yellow", green: "Green", pink: "Pink" };
 
@@ -27,6 +33,7 @@ const COLOUR_NAMES: Record<MarkColour, string> = { ink: "Black", red: "Red", blu
 const TOOLS: { kind: Tool["kind"]; label: string; icon: ReactNode }[] = [
   { kind: "pen", label: "Pen", icon: <path d="M4 20l1.5-5L16 4.5a2.1 2.1 0 013 3L8.5 18 4 20zM14 6.5l3 3" /> },
   { kind: "highlighter", label: "Highlighter", icon: <path d="M9 15l-3 3H3l3-3m3 0l-3-3 8-8 6 6-8 8-3-3zm-6 6h18" /> },
+  { kind: "text", label: "Highlight text", icon: <path d="M5 7V5h10v2M10 5v10M7.5 15h5M4 19.5h16" /> },
   { kind: "note", label: "Note", icon: <path d="M5 4h14a1 1 0 011 1v10l-5 5H5a1 1 0 01-1-1V5a1 1 0 011-1zM15 20v-4a1 1 0 011-1h4M8 9h8M8 12.5h5" /> },
   { kind: "eraser", label: "Eraser", icon: <path d="M8 20h12M5.5 15.5l9-9a2 2 0 012.8 0l2.2 2.2a2 2 0 010 2.8L12 19H8.5l-3-3a2 2 0 010-.5zM10 11l5 5" /> },
 ];
@@ -37,6 +44,13 @@ const SAVE_TEXT: Record<SaveState, { short: string; more?: string }> = {
   saving: { short: "Saving" },
   retrying: { short: "Not saved yet", more: "marks save once the laptop can be reached" },
   refused: { short: "Some not saved", more: "the laptop refused some marks" },
+};
+
+/** What the text tool asks for next. Short, so it fits beside the colours where there is room; always said aloud. */
+const TEXT_HINT: Record<TextSelection, string> = {
+  none: "Drag across words to highlight",
+  selected: "Pick a colour to highlight",
+  "too-many-lines": "Too long for one highlight",
 };
 
 function Icon({ children }: { children: ReactNode }) {
@@ -51,15 +65,41 @@ function Icon({ children }: { children: ReactNode }) {
  * The reader's toolbar: back to the paper, the marking tools and their colours, undo, zoom, whether the marks are
  * saved, and the original on arXiv. Sticks to the top of the screen while the pages scroll.
  */
-export const ReaderToolbar = memo(function ReaderToolbar({ tool, onTool, onUndo, canUndo, zoom, onZoom, saveState, arxivUrl, paperUrl, disabled, showTools }: Props) {
-  // the colour each stroke starts with, kept when the reader switches tools and back
-  const lastColour = useRef<Record<StrokeKind, MarkColour>>({ pen: "ink", highlighter: "yellow" });
-  const pick = (kind: Tool["kind"]) => onTool(kind === "eraser" || kind === "note" ? { kind } : { kind, colour: lastColour.current[kind] });
-  const pickColour = (colour: MarkColour) => {
-    if (tool.kind === "eraser" || tool.kind === "note") return;
-    lastColour.current[tool.kind] = colour;
-    onTool({ kind: tool.kind, colour });
+export const ReaderToolbar = memo(function ReaderToolbar({
+  tool,
+  onTool,
+  onUndo,
+  canUndo,
+  zoom,
+  onZoom,
+  saveState,
+  arxivUrl,
+  paperUrl,
+  disabled,
+  showTools,
+  textSelection,
+  onHighlightSelection,
+}: Props) {
+  // the colour each tool starts with, kept when the reader switches tools and back
+  const lastColour = useRef<{ pen: MarkColour; highlighter: MarkColour; text: HighlightColour }>({ pen: "ink", highlighter: "yellow", text: "yellow" });
+  const pick = (kind: Tool["kind"]) => {
+    if (kind === "eraser" || kind === "note") onTool({ kind });
+    else if (kind === "text") onTool({ kind, colour: lastColour.current.text });
+    else onTool({ kind, colour: lastColour.current[kind] });
   };
+  const pickColour = (colour: MarkColour) => {
+    if (tool.kind === "text") {
+      const c = colour as HighlightColour;
+      lastColour.current.text = c;
+      onTool({ kind: "text", colour: c });
+      // a colour picked while words are selected highlights them in it
+      if (textSelection === "selected") onHighlightSelection(c);
+    } else if (tool.kind === "pen" || tool.kind === "highlighter") {
+      lastColour.current[tool.kind] = colour;
+      onTool({ kind: tool.kind, colour });
+    }
+  };
+  const colourKind: StrokeKind | undefined = tool.kind === "pen" ? "pen" : tool.kind === "highlighter" || tool.kind === "text" ? "highlighter" : undefined;
   return (
     <div className="reader-toolbar" role="toolbar" aria-label="Reader tools">
       <a className="reader-tool reader-back" href={paperUrl}>
@@ -97,23 +137,43 @@ export const ReaderToolbar = memo(function ReaderToolbar({ tool, onTool, onUndo,
             </div>
           )}
 
-          {(tool.kind === "pen" || tool.kind === "highlighter") && (
-            <div className="reader-group" role="radiogroup" aria-label={`${tool.kind === "pen" ? "Pen" : "Highlighter"} colour`}>
-              {MARK_COLOURS[tool.kind].map((c) => (
+          {colourKind && tool.kind !== "eraser" && tool.kind !== "note" && (
+            <div
+              className="reader-group reader-colours"
+              role="radiogroup"
+              aria-label={tool.kind === "text" ? "Text highlight colour" : `${tool.kind === "pen" ? "Pen" : "Highlighter"} colour`}
+              data-ready={(tool.kind === "text" && textSelection === "selected") || undefined}
+            >
+              {MARK_COLOURS[colourKind].map((c) => (
                 <button
                   key={c}
                   type="button"
                   role="radio"
                   aria-checked={tool.colour === c}
                   className="reader-tool reader-swatch"
+                  // Taken as the press begins, while the words are still selected: the iPad lets go of a selection
+                  // as a tap elsewhere ends. The mouse's press mustn't clear it either.
+                  onPointerDown={(e) => {
+                    if (tool.kind !== "text" || textSelection !== "selected" || (e.pointerType === "mouse" && e.button !== 0)) return;
+                    e.preventDefault();
+                    pickColour(c);
+                  }}
                   onClick={() => pickColour(c)}
                   disabled={disabled}
-                  title={COLOUR_NAMES[c]}
+                  title={tool.kind === "text" && textSelection === "selected" ? `Highlight in ${COLOUR_NAMES[c].toLowerCase()}` : COLOUR_NAMES[c]}
                 >
                   <span className={`reader-swatch-dot swatch-${c}`} aria-hidden="true" />
                   <span className="visually-hidden">{COLOUR_NAMES[c]}</span>
                 </button>
               ))}
+            </div>
+          )}
+
+          {tool.kind === "text" && (
+            <div className="reader-hint-slot">
+              <p className="reader-hint" data-state={textSelection} role="status">
+                {TEXT_HINT[textSelection]}
+              </p>
             </div>
           )}
 

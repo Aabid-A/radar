@@ -2506,6 +2506,186 @@ body:has(main.reader) .site-footer-personal {
 }
 
 /*
+ * A page's text, for highlighting: PDF.js's text layer (its rules adapted from pdfjs-dist/web/pdf_viewer.css). Each
+ * run of text is an invisible span over the drawn words, placed in page units and scaled with the page through
+ * --total-scale-factor (PdfPage sets it). It takes the pointer only with the text tool; otherwise the marks layer
+ * below does.
+ */
+.reader-text {
+  --scale-round-x: var(--text-layer-round);
+  --scale-round-y: var(--text-layer-round);
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.reader-text[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.reader-text[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.reader-text[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+.reader-text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  transform-origin: 0% 0%;
+}
+
+.reader-text > :not(.markedContent),
+.reader-text .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.reader-text .markedContent {
+  display: contents;
+}
+
+/* With the text tool: a finger scrolls and pinches, and a long press selects words (the system's selection). */
+.reader-page[data-tool="text"] .reader-text {
+  pointer-events: auto;
+  touch-action: pan-x pan-y pinch-zoom;
+  cursor: text;
+}
+
+.reader-page[data-tool="text"] .reader-text :is(span, br) {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.reader-text ::selection {
+  background: var(--text-selection);
+  color: transparent;
+}
+
+.reader-text br::selection {
+  background: transparent;
+}
+
+/* the open highlight's menu points at it: its lines edged in ink */
+.reader-highlights [data-open] rect {
+  stroke: var(--mark-ink);
+  stroke-width: 0.75;
+}
+
+/* a highlight's way in from the keyboard, seen only with the focus: a ring round its first line */
+.reader-highlight-targets {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.highlight-target {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  pointer-events: none;
+}
+
+.highlight-target:focus-visible {
+  outline: var(--focus-width) solid var(--note-marker-ink);
+  outline-offset: var(--focus-width);
+}
+
+/*
+ * A tapped highlight's menu: its colours and Remove, below its lowest line (above its highest, near the foot of the
+ * page; menuSpot in text-highlight.ts), so it never covers the highlight. Kept inside the page sideways; it scrolls
+ * with the page.
+ */
+.highlight-menu {
+  position: absolute;
+  z-index: 1;
+  left: clamp(var(--s2), calc(var(--menu-x) - var(--highlight-menu-width) / 2), calc(100% - var(--highlight-menu-width) - var(--s2)));
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  width: var(--highlight-menu-width);
+  padding: var(--s1);
+  border: var(--border-width) solid var(--line-control);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 var(--s2) var(--s6) var(--backdrop);
+  animation: note-editor-in var(--duration-enter) var(--ease);
+  scroll-margin: calc(var(--reader-toolbar-height, var(--tap-target)) + var(--s4)) 0 var(--s4);
+}
+
+.highlight-menu[data-side="below"] {
+  top: calc(var(--menu-y) + var(--highlight-menu-gap));
+}
+
+.highlight-menu[data-side="above"] {
+  bottom: calc(100% - var(--menu-y) + var(--highlight-menu-gap));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .highlight-menu {
+    animation: none;
+  }
+}
+
+.highlight-menu-colours {
+  display: flex;
+}
+
+.highlight-menu .reader-swatch[aria-checked="true"] .reader-swatch-dot {
+  box-shadow: 0 0 0 var(--reader-swatch-ring) var(--surface), 0 0 0 calc(2 * var(--reader-swatch-ring)) var(--accent);
+}
+
+.highlight-menu-rule {
+  align-self: stretch;
+  margin: var(--s2) var(--s1);
+  border-left: var(--border-width) solid var(--line);
+}
+
+.highlight-menu-remove {
+  flex: 1;
+  padding: 0 var(--s3);
+}
+
+.highlight-menu-remove .reader-icon {
+  flex: none;
+}
+
+/* with words selected, the colours are what to tap next */
+.reader-colours[data-ready] {
+  border-radius: var(--radius-pill);
+  background: var(--quiet-hover);
+  box-shadow: inset 0 0 0 var(--border-width) var(--accent);
+}
+
+.reader-hint[data-state="selected"],
+.reader-hint[data-state="too-many-lines"] {
+  color: var(--accent);
+}
+
+/*
  * The notes tool's hint, where a stroke's colours would be. Its slot takes only the room left on the toolbar's row
  * and is one row high: a hint that doesn't fit wraps below the empty first item, out of sight, and the toolbar never
  * grows a second row for it.

@@ -1,15 +1,38 @@
 "use client";
 
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { isNote, isStroke, newMarkId, toPagePoint, touchesStroke, type Mark, type MarkColour, type Note, type PageSize, type Stroke, type StrokeKind, type StrokePoint } from "@/pdf/marks";
+import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import {
+  isNote,
+  isStroke,
+  isTextHighlight,
+  newMarkId,
+  toPagePoint,
+  touchesStroke,
+  type HighlightColour,
+  type Mark,
+  type MarkColour,
+  type Note,
+  type PageSize,
+  type Stroke,
+  type StrokeKind,
+  type StrokePoint,
+  type TextHighlight,
+} from "@/pdf/marks";
+import { cutText } from "./cut-text";
 import { wholeStrokes, type Step } from "./marks-by-page";
 import { noteSpot } from "./note-spot";
+import { loadPdfJs } from "./pdfjs";
 import { detailArea, MAX_CANVAS_PIXELS, needsDetail, renderScale } from "./render-scale";
+import { caretAt, snapToWords, TEXT_LAYER_CLASS, type Caret } from "./selection-highlights";
 import { strokeOutline } from "./stroke-outline";
+import { highlightAt } from "./text-highlight";
 
-/** What a pointer does on the page: draw with one of the strokes, erase whole strokes, or pin a note to a spot. */
-export type Tool = { kind: StrokeKind; colour: MarkColour } | { kind: "eraser" } | { kind: "note" };
+/**
+ * What a pointer does on the page: draw with one of the strokes, erase whole strokes, pin a note to a spot, or
+ * highlight text: select words, and tap a highlight to change its colour or remove it.
+ */
+export type Tool = { kind: StrokeKind; colour: MarkColour } | { kind: "eraser" } | { kind: "note" } | { kind: "text"; colour: HighlightColour };
 
 /** Stroke widths at full pressure, in page units (a letter page is 612 wide). */
 export const STROKE_SIZE: Record<StrokeKind, number> = { pen: 2.6, highlighter: 14 };
@@ -29,8 +52,10 @@ function addPoint(points: StrokePoint[], p: StrokePoint) {
 const DETAIL_SETTLE_MS = 150;
 /** The eraser's reach, in CSS pixels on screen, whatever the zoom. */
 const ERASER_RADIUS_PX = 10;
-/** How far a tap may wander, in CSS pixels, and still place a note. */
+/** How far a tap may wander, in CSS pixels, and still place a note or open a highlight. */
 const TAP_SLOP_PX = 8;
+/** A highlight's corners, in page units: soft, as a marker's edge, and small enough to keep to the words. */
+const HIGHLIGHT_CORNER = 1.5;
 
 type Props = {
   doc: PDFDocumentProxy;
@@ -52,6 +77,12 @@ type Props = {
   children?: ReactNode;
   /** False while the page is shown at a guessed size: it takes no marks until its real size is known. */
   sizeKnown: boolean;
+  /** With the text tool: the Pencil or the mouse has selected words on this page and let go. */
+  onSelected: () => void;
+  /** A highlight tapped with the text tool, or chosen from the keyboard. */
+  onOpenHighlight: (highlight: TextHighlight) => void;
+  /** The highlight whose menu is open, when it is on this page. */
+  openHighlightId?: string;
 };
 
 /** Outlines are worked out once per stroke: marks never change, a changed one is a new object. */
@@ -68,8 +99,26 @@ const outlineOf = (m: Stroke) => {
  * The canvas is drawn only while the page is near the screen, and let go when it scrolls far away. Zoomed in far, the
  * part on screen gets a second, sharp canvas of its own.
  */
-export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, density, marks, tool, onCommit, onPlaceNote, onOpenNote, openNote, children, sizeKnown }: Props) {
+export const PdfPage = memo(function PdfPage({
+  doc,
+  number,
+  size,
+  cssWidth,
+  density,
+  marks,
+  tool,
+  onCommit,
+  onPlaceNote,
+  onOpenNote,
+  openNote,
+  children,
+  sizeKnown,
+  onSelected,
+  onOpenHighlight,
+  openHighlightId,
+}: Props) {
   const holder = useRef<HTMLDivElement>(null);
+  const textLayer = useRef<HTMLDivElement>(null);
   const live = useRef<SVGPathElement>(null);
   const [near, setNear] = useState(false);
   const [rendered, setRendered] = useState(false);
@@ -191,6 +240,32 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     };
   }, [doc, number, size, cssWidth, density, detailed, view]);
 
+  // The page's text, for selecting: PDF.js lays each run of text over the drawn page, invisible, in page units that
+  // the layer scales with the page (--total-scale-factor below), so a zoom doesn't lay it out again. Laid out once the
+  // page is drawn, so the first page shows as fast as before, and only while the page is near the screen.
+  const textReady = near && rendered;
+  useEffect(() => {
+    const el = textLayer.current;
+    if (!el || !textReady) return;
+    let cancelled = false;
+    let layer: { cancel: () => void } | undefined;
+    void Promise.all([doc.getPage(number), loadPdfJs()])
+      .then(async ([page, lib]) => {
+        if (cancelled) return;
+        const text = new lib.TextLayer({ textContentSource: page.streamTextContent(), container: el, viewport: page.getViewport({ scale: 1 }) });
+        layer = text;
+        await text.render();
+      })
+      .catch(() => {
+        // cancelled, or a page with no readable text: it can still be drawn on
+      });
+    return () => {
+      cancelled = true;
+      layer?.cancel();
+      el.replaceChildren();
+    };
+  }, [doc, number, textReady]);
+
   // the stroke being drawn: points kept outside React, the path updated once a frame
   const drawing = useRef<{ pointerId: number; points: StrokePoint[]; erased: Stroke[]; frame: number } | null>(null);
 
@@ -221,6 +296,8 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
       else if ((e.pointerType !== "mouse" || e.button === 0) && sizeKnown) noteTap.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, others: false };
       return;
     }
+    // with the text tool, the text layer above takes the pointer (onTextPointerDown)
+    if (tool.kind === "text") return;
     // a finger scrolls and zooms; only a pen or the main mouse button marks
     if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0) || drawing.current || !sizeKnown) return;
     e.preventDefault();
@@ -268,23 +345,83 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     if (!keep) return;
     if (tool.kind === "eraser") {
       onCommit({ added: [], removed: d.erased });
-    } else if (tool.kind !== "note" && d.points.length > 0) {
+    } else if ((tool.kind === "pen" || tool.kind === "highlighter") && d.points.length > 0) {
       const mark: Mark = { id: newMarkId(), page: number, kind: tool.kind, colour: tool.colour, size: STROKE_SIZE[tool.kind], points: d.points };
       onCommit({ added: [mark], removed: [] });
     }
+  }
+
+  const textHighlights = marks.filter(isTextHighlight);
+
+  // With the text tool, the Pencil and the mouse select words by dragging across them (the Pencil's touches are
+  // stopped in PdfReader, so it neither scrolls nor starts the system's selection). A finger is left to the system:
+  // it scrolls, and a long press selects. A tap with any of them on a highlight opens its menu.
+  const selecting = useRef<{ pointerId: number; x: number; y: number; touch: boolean; moved: boolean; anchor: Caret | null } | null>(null);
+
+  function onTextPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (tool.kind !== "text" || !sizeKnown || selecting.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const touch = e.pointerType === "touch";
+    if (!touch) {
+      e.preventDefault(); // no selection of the browser's own: this one keeps to the words
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // a pointer the browser no longer tracks
+      }
+      document.getSelection()?.removeAllRanges();
+      // a selection this drag makes is highlighted as it ends: the toolbar doesn't ask for a colour meanwhile
+      e.currentTarget.dataset.selecting = "";
+    }
+    selecting.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, touch, moved: false, anchor: touch ? null : caretAt(e.clientX, e.clientY, e.currentTarget) };
+  }
+
+  function onTextPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    const s = selecting.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    if (Math.hypot(e.clientX - s.x, e.clientY - s.y) > TAP_SLOP_PX) s.moved = true;
+    if (s.touch || !s.moved) return;
+    // between words or off the page, the selection stays where it last reached
+    const focus = caretAt(e.clientX, e.clientY, e.currentTarget);
+    if (!focus) return;
+    s.anchor ??= focus;
+    document.getSelection()?.setBaseAndExtent(s.anchor.node, s.anchor.offset, focus.node, focus.offset);
+  }
+
+  function onTextPointerEnd(e: ReactPointerEvent<HTMLDivElement>, keep: boolean) {
+    const s = selecting.current;
+    if (!s || s.pointerId !== e.pointerId) return;
+    selecting.current = null;
+    if (!keep) {
+      delete e.currentTarget.dataset.selecting;
+      if (!s.touch) document.getSelection()?.removeAllRanges();
+      return;
+    }
+    if (s.moved) {
+      if (!s.touch) snapToWords(e.currentTarget);
+      delete e.currentTarget.dataset.selecting;
+      if (!s.touch) onSelected();
+      return;
+    }
+    delete e.currentTarget.dataset.selecting;
+    // a tap: a finger's long press that selected words is no tap
+    if (s.touch && !document.getSelection()?.isCollapsed) return;
+    const box = e.currentTarget.getBoundingClientRect();
+    const hit = highlightAt(textHighlights, toPagePoint({ x: e.clientX, y: e.clientY }, box, size));
+    if (hit) onOpenHighlight(hit);
   }
 
   const strokes = marks.filter(isStroke);
   const highlights = strokes.filter((m) => m.kind === "highlighter");
   const ink = strokes.filter((m) => m.kind === "pen");
   const notes = [...marks.filter(isNote).filter((n) => n.id !== openNote?.id), ...(openNote ? [openNote] : [])];
-  const liveKind = tool.kind === "eraser" || tool.kind === "note" ? undefined : tool;
+  const liveKind = tool.kind === "pen" || tool.kind === "highlighter" ? tool : undefined;
   return (
     <div
       ref={holder}
       className="reader-page"
       data-page={number}
       data-rendered={rendered}
+      data-tool={sizeKnown ? tool.kind : undefined}
       style={{ width: cssWidth, height: (cssWidth * size.height) / size.width }}
     >
       <svg
@@ -292,7 +429,7 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
         data-tool={sizeKnown ? tool.kind : undefined}
         viewBox={`0 0 ${size.width} ${size.height}`}
         role="img"
-        aria-label={pageLabel(number, strokes.length, notes.length)}
+        aria-label={pageLabel(number, strokes.length, textHighlights.length, notes.length)}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(e) => onPointerEnd(e, true)}
@@ -302,6 +439,13 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
       >
         {/* highlights under the ink, as a marker sits under handwriting */}
         <g className="reader-highlights">
+          {textHighlights.map((m) => (
+            <g key={m.id} data-mark={m.id} className={`mark-${m.colour}`} data-open={m.id === openHighlightId || undefined}>
+              {m.rects.map(([x, y, w, h], i) => (
+                <rect key={i} x={x} y={y} width={w} height={h} rx={HIGHLIGHT_CORNER} />
+              ))}
+            </g>
+          ))}
           {highlights.map((m) => (
             <path key={m.id} data-mark={m.id} d={outlineOf(m)} className={`mark-${m.colour}`} />
           ))}
@@ -313,6 +457,22 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
         </g>
         <path ref={live} className={liveKind ? `mark-${liveKind.colour} reader-live-${liveKind.kind}` : undefined} />
       </svg>
+      <div
+        ref={textLayer}
+        className={TEXT_LAYER_CLASS}
+        style={{ "--total-scale-factor": cssWidth / size.width } as CSSProperties}
+        onPointerDown={onTextPointerDown}
+        onPointerMove={onTextPointerMove}
+        onPointerUp={(e) => onTextPointerEnd(e, true)}
+        onPointerCancel={(e) => onTextPointerEnd(e, false)}
+      />
+      {textHighlights.length > 0 && (
+        <div className="reader-highlight-targets">
+          {textHighlights.map((h) => (
+            <HighlightTarget key={h.id} highlight={h} size={size} open={h.id === openHighlightId} onOpen={onOpenHighlight} />
+          ))}
+        </div>
+      )}
       {notes.length > 0 && (
         <div className="reader-notes">
           {notes.map((n) => (
@@ -327,8 +487,8 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function pageLabel(page: number, strokes: number, notes: number): string {
-  const parts = [strokes > 0 && plural(strokes, "mark"), notes > 0 && plural(notes, "note")].filter(Boolean);
+function pageLabel(page: number, strokes: number, highlights: number, notes: number): string {
+  const parts = [strokes > 0 && plural(strokes, "mark"), highlights > 0 && plural(highlights, "highlight"), notes > 0 && plural(notes, "note")].filter(Boolean);
   return [`Page ${page}`, ...parts].join(", ");
 }
 
@@ -342,7 +502,7 @@ const MARKER_PREVIEW = 80;
  */
 function NoteMarker({ note, size, open, onOpen }: { note: Note; size: PageSize; open: boolean; onOpen: (note: Note) => void }) {
   const text = note.text.trim().replace(/\s+/g, " ");
-  const preview = text.length > MARKER_PREVIEW ? `${text.slice(0, MARKER_PREVIEW - 1)}…` : text;
+  const preview = cutText(text, MARKER_PREVIEW);
   const spot = noteSpot(note, size);
   return (
     <button
@@ -365,5 +525,25 @@ function NoteMarker({ note, size, open, onOpen }: { note: Note; size: PageSize; 
         </svg>
       </span>
     </button>
+  );
+}
+
+/**
+ * A highlight's way in from the keyboard: a button over its first line, seen only when it has the focus (a ring round
+ * the line). A tap opens a highlight by where it lands (PdfPage), so these take no pointer.
+ */
+function HighlightTarget({ highlight, size, open, onOpen }: { highlight: TextHighlight; size: PageSize; open: boolean; onOpen: (h: TextHighlight) => void }) {
+  const [x, y, w, h] = highlight.rects[0]!;
+  const words = cutText(highlight.text, MARKER_PREVIEW);
+  return (
+    <button
+      type="button"
+      className="highlight-target"
+      data-highlight-id={highlight.id}
+      aria-expanded={open}
+      aria-label={words ? `Highlight: ${words}` : "Highlight"}
+      style={{ left: `${(100 * x) / size.width}%`, top: `${(100 * y) / size.height}%`, width: `${(100 * w) / size.width}%`, height: `${(100 * h) / size.height}%` }}
+      onClick={() => onOpen(highlight)}
+    />
   );
 }

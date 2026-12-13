@@ -49,12 +49,43 @@ describe("parseMark for a note", () => {
   });
 });
 
+describe("parseMark for a text highlight", () => {
+  const highlight = { id: "h1", page: 4, kind: "text-highlight", colour: "pink", rects: [[72.123, 100.456, 200, 10.2], [72, 112, 80.004, 10]], text: "the selected words" };
+
+  it("keeps a valid highlight, rounding its rectangles", () => {
+    expect(parseMark(highlight)).toEqual({ ...highlight, rects: [[72.12, 100.46, 200, 10.2], [72, 112, 80, 10]] });
+  });
+
+  it("keeps a highlight at its limits, in any script", () => {
+    const rects = Array.from({ length: MARK_LIMITS.highlightRects }, () => [1, 2, 3, 4]);
+    expect(parseMark({ ...highlight, rects, text: "字".repeat(MARK_LIMITS.highlightText) })).toBeDefined();
+  });
+
+  it("keeps a highlight whose words couldn't be read, such as a formula", () => {
+    expect(parseMark({ ...highlight, text: "" })).toBeDefined();
+  });
+
+  it.each([
+    ["a pen's colour", { colour: "ink" }],
+    ["no rectangles", { rects: [] }],
+    ["too many rectangles", { rects: Array.from({ length: MARK_LIMITS.highlightRects + 1 }, () => [1, 2, 3, 4]) }],
+    ["a rectangle of three numbers", { rects: [[1, 2, 3]] }],
+    ["a rectangle with no width", { rects: [[1, 2, 0, 4]] }],
+    ["a rectangle narrower than what is stored", { rects: [[1, 2, 0.004, 4]] }],
+    ["a rectangle far off the page", { rects: [[1e9, 2, 3, 4]] }],
+    ["text past the limit", { text: "a".repeat(MARK_LIMITS.highlightText + 1) }],
+    ["text with a control character", { text: "a\u0007b" }],
+    ["text with half a character", { text: "a\uD83D" }],
+    ["text that isn't a string", { text: null }],
+  ])("refuses %s", (_name, over) => expect(parseMark({ ...highlight, ...over })).toBeUndefined());
+});
+
 describe("isStroke", () => {
   it("knows strokes by their kind's name, so a kind added later isn't taken for one", () => {
     expect(isStroke(stroke())).toBe(true);
     expect(isStroke(stroke({ kind: "highlighter", colour: "yellow" }))).toBe(true);
     expect(isStroke({ id: "n", page: 1, kind: "note", x: 0, y: 0, text: "t" })).toBe(false);
-    expect(isStroke({ ...stroke(), kind: "text-highlight" } as unknown as Mark)).toBe(false);
+    expect(isStroke({ id: "h", page: 1, kind: "text-highlight", colour: "yellow", rects: [[0, 0, 1, 1]], text: "t" })).toBe(false);
   });
 });
 
