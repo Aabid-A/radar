@@ -36,3 +36,6 @@ export function idFromSegments(segments: readonly string[]): string {
     })
     .join("/");
 }
+
+/** The reader opened at one page of the paper's PDF (1 is the first), for a key term or step that points there. */
+export const readPagePath = (paperId: string, page: number): string => `${readPath(paperId)}?page=${page}`;

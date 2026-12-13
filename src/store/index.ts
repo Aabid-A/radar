@@ -421,6 +421,19 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
       return new Map((await db.query("SELECT paper_id, failures FROM breakdown_failures")).map((r) => [String(r.paper_id), Number(r.failures)]));
     },
 
+    async getBreakdownFailures(paperId) {
+      const [row] = await db.query("SELECT failures FROM breakdown_failures WHERE paper_id = ?", [paperId]);
+      return Number(row?.failures ?? 0);
+    },
+
+    async recordNoPdf(paperId) {
+      await db.run("INSERT INTO papers_without_pdf (paper_id, found_at) VALUES (?, ?) ON CONFLICT (paper_id) DO NOTHING", [paperId, now().toISOString()]);
+    },
+
+    async hasNoPdf(paperId) {
+      return (await db.query("SELECT 1 FROM papers_without_pdf WHERE paper_id = ?", [paperId])).length > 0;
+    },
+
     async upsertReader(email) {
       const clean = email.trim().toLowerCase();
       await db.run("INSERT INTO readers (id, email, industries, created_at) VALUES (?, ?, '[]', ?) ON CONFLICT (email) DO NOTHING", [

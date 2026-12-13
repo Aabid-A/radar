@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { idFromSegments, marksPath, pageFromQuery, paperPath, pdfPath, readPath } from "./path";
+import { idFromSegments, marksPath, pageFromQuery, paperPath, pdfPath, readPagePath, readPath } from "./path";
 
 describe("paperPath", () => {
   it("addresses a paper's page by its arXiv id, keeping an old-style id's slash", () => {
@@ -11,6 +11,11 @@ describe("paperPath", () => {
     expect(readPath("cs/0501001")).toBe("/read/cs/0501001");
     expect(pdfPath("2412.01234")).toBe("/pdf/2412.01234");
     expect(marksPath("2412.01234")).toBe("/marks/2412.01234");
+  });
+
+  it("opens the reader at one page", () => {
+    expect(readPagePath("2412.01234", 3)).toBe("/read/2412.01234?page=3");
+    expect(readPagePath("cs/0501001", 1)).toBe("/read/cs/0501001?page=1");
   });
 });
 

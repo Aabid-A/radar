@@ -11,8 +11,14 @@ export type Explained =
   | { status: "made"; breakdown: Breakdown; pages: number; quotes: { found: number; of: number } }
   /** It had one already, so nothing was sent: a breakdown is made once. */
   | { status: "exists" }
-  /** No call was made: there was no PDF, or no text in it. `why` is written for the reader. */
-  | { status: "no-text"; why: string };
+  /** No call was made: there was no PDF, or no text in it. `why` is written for the reader; `reason` is for code. */
+  | { status: "no-text"; reason: NoTextReason; why: string };
+
+/**
+ * Why there was nothing to send: arXiv has no PDF for the paper (or it isn't arXiv's, so Radar can't fetch one), arXiv
+ * couldn't be reached, or the PDF couldn't be read or has no text.
+ */
+export type NoTextReason = "no-pdf" | "unreachable" | "unreadable";
 
 export type ExplainDeps = {
   model: ModelAdapter;
@@ -32,17 +38,19 @@ export type ExplainDeps = {
 export async function explainPaper(deps: ExplainDeps, paper: Pick<Paper, "id" | "title" | "pdfUrl">): Promise<Explained> {
   if (await deps.store.getBreakdown(paper.id)) return { status: "exists" };
   const pdf = await deps.pdfs.get(paper);
-  if (!pdf) return { status: "no-text", why: "Radar can only fetch arXiv's PDFs." };
-  if ("missing" in pdf) {
-    return { status: "no-text", why: pdf.missing === "unreachable" ? "Couldn't reach arXiv for the PDF; it will be tried again." : "arXiv has no PDF for this paper." };
+  if (!pdf || ("missing" in pdf && pdf.missing === "not-at-source")) {
+    // kept, so the paper page knows after a restart that no breakdown is coming
+    await deps.store.recordNoPdf(paper.id);
+    return { status: "no-text", reason: "no-pdf", why: pdf ? "arXiv has no PDF for this paper." : "Radar can only fetch arXiv's PDFs." };
   }
+  if ("missing" in pdf) return { status: "no-text", reason: "unreachable", why: "Couldn't reach arXiv for the PDF; it will be tried again." };
   let pages: string[];
   try {
     pages = await (deps.readPages ?? pdfPageTexts)(pdf.pdf);
   } catch {
-    return { status: "no-text", why: "The PDF couldn't be read." };
+    return { status: "no-text", reason: "unreadable", why: "The PDF couldn't be read." };
   }
-  if (!pages.some((p) => /[\p{L}\p{N}]/u.test(p))) return { status: "no-text", why: "The PDF has no text to read (it may be scanned pages)." };
+  if (!pages.some((p) => /[\p{L}\p{N}]/u.test(p))) return { status: "no-text", reason: "unreadable", why: "The PDF has no text to read (it may be scanned pages)." };
   let breakdown: Breakdown;
   try {
     breakdown = await makeBreakdown(deps.model, paper.title, pages);

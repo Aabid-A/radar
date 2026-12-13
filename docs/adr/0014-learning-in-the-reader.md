@@ -1,7 +1,9 @@
 # 14. Learning lives in the reader, from a breakdown of each paper
 
 Date: 2026-12-13. Status: accepted. Replaces the **reading path** as Radar's way
-to learn from papers (it stays until #166 removes it). Spec #163, issue #164.
+to learn from papers on a laptop Radar: the paper page shows the breakdown's key
+terms instead (#166). The hosted site, unchanged, keeps its reading path. Spec
+#163, issue #164.
 
 ## Context
 
