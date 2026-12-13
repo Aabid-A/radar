@@ -9,6 +9,9 @@ export const readPath = (paperId: string): string => withId("/read", paperId);
 /** The PDF file itself, served from Radar's own copy (arXiv's can't be read from another site). */
 export const pdfPath = (paperId: string): string => withId("/pdf", paperId);
 
+/** The paper's PDF with the reader's marks drawn in, as a download. */
+export const exportPath = (paperId: string): string => withId("/export", paperId);
+
 /** Where the reader loads and saves a paper's marks. */
 export const marksPath = (paperId: string): string => withId("/marks", paperId);
 

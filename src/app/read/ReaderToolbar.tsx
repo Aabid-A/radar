@@ -5,6 +5,7 @@ import { MARK_COLOURS, type HighlightColour, type MarkColour, type StrokeKind } 
 import type { Tool } from "./PdfPage";
 import { ZOOM_STEPS } from "./render-scale";
 import type { SaveState } from "./marks-saver";
+import type { ExportState } from "./use-export";
 
 type Props = {
   tool: Tool;
@@ -23,6 +24,9 @@ type Props = {
   textSelection: TextSelection;
   /** Highlights the selected words in a colour: a colour picked while words are selected. */
   onHighlightSelection: (colour: HighlightColour) => void;
+  exportState: ExportState;
+  /** Downloads the paper with its marks drawn in. */
+  onExport: () => void;
 };
 
 export type TextSelection = "none" | "selected" | "too-many-lines";
@@ -46,6 +50,13 @@ const SAVE_TEXT: Record<SaveState, { short: string; more?: string }> = {
   refused: { short: "Some not saved", more: "the laptop refused some marks" },
 };
 
+/** An export under way or failed, said where the save status is: it takes its place until the export is done. */
+const EXPORT_TEXT: Record<Exclude<ExportState, "idle">, { short: string; more?: string }> = {
+  exporting: { short: "Exporting" },
+  unsaved: { short: "Not exported", more: "some marks haven't reached the laptop yet, try again in a moment" },
+  failed: { short: "Export failed", more: "the laptop couldn't be reached or couldn't make the file" },
+};
+
 /** What the text tool asks for next. Short, so it fits beside the colours where there is room; always said aloud. */
 const TEXT_HINT: Record<TextSelection, string> = {
   none: "Drag across words to highlight",
@@ -63,7 +74,8 @@ function Icon({ children }: { children: ReactNode }) {
 
 /**
  * The reader's toolbar: back to the paper, the marking tools and their colours, undo, zoom, whether the marks are
- * saved, and the original on arXiv. Sticks to the top of the screen while the pages scroll.
+ * saved, Export (the marked-up copy), and the original on arXiv. Sticks to the top of the screen while the pages
+ * scroll.
  */
 export const ReaderToolbar = memo(function ReaderToolbar({
   tool,
@@ -79,6 +91,8 @@ export const ReaderToolbar = memo(function ReaderToolbar({
   showTools,
   textSelection,
   onHighlightSelection,
+  exportState,
+  onExport,
 }: Props) {
   // the colour each tool starts with, kept when the reader switches tools and back
   const lastColour = useRef<{ pen: MarkColour; highlighter: MarkColour; text: HighlightColour }>({ pen: "ink", highlighter: "yellow", text: "yellow" });
@@ -99,6 +113,7 @@ export const ReaderToolbar = memo(function ReaderToolbar({
       onTool({ kind: tool.kind, colour });
     }
   };
+  const status = exportState === "idle" ? SAVE_TEXT[saveState] : EXPORT_TEXT[exportState];
   const colourKind: StrokeKind | undefined = tool.kind === "pen" ? "pen" : tool.kind === "highlighter" || tool.kind === "text" ? "highlighter" : undefined;
   return (
     <div className="reader-toolbar" role="toolbar" aria-label="Reader tools">
@@ -202,10 +217,25 @@ export const ReaderToolbar = memo(function ReaderToolbar({
             </button>
           </div>
 
-          <p className="reader-save" data-state={saveState} role="status" title={SAVE_TEXT[saveState].more}>
-            {SAVE_TEXT[saveState].short}
-            {SAVE_TEXT[saveState].more && <span className="visually-hidden">: {SAVE_TEXT[saveState].more}</span>}
+          <p className="reader-save" data-state={exportState === "idle" ? saveState : `export-${exportState}`} role="status" title={status.more}>
+            {status.short}
+            {status.more && <span className="visually-hidden">: {status.more}</span>}
           </p>
+
+          <button
+            type="button"
+            className="reader-tool reader-export"
+            onClick={onExport}
+            disabled={disabled || exportState === "exporting"}
+            aria-busy={exportState === "exporting"}
+            title="Export PDF with marks"
+          >
+            <span className="reader-export-label">Export</span>
+            <Icon>
+              <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 15v4a1 1 0 001 1h12a1 1 0 001-1v-4" />
+            </Icon>
+            <span className="visually-hidden"> PDF with marks</span>
+          </button>
         </>
       )}
 

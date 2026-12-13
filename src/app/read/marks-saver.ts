@@ -40,6 +40,8 @@ export class MarksSaver {
   /** Requests sent and not yet answered, with their answers to come. */
   private inFlight = new Map<MarksChange, Promise<number>>();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** The save under way, if one is. */
+  private running: Promise<void> | undefined;
   private readonly saveAfterMs: number;
   private readonly retryAfterMs: number;
 
@@ -64,8 +66,29 @@ export class MarksSaver {
     this.later(this.saveAfterMs);
   }
 
-  async flush(): Promise<void> {
+  /** Sends what's pending now. While a save is under way, waits for that one; what it leaves waits its turn. */
+  flush(): Promise<void> {
     clearTimeout(this.timer);
+    this.running ??= this.sendPending().finally(() => (this.running = undefined));
+    return this.running;
+  }
+
+  /**
+   * Sends every change now and waits until the server has them all, trying again at once if the laptop can't be
+   * reached, a few times. True when nothing is left unsaved; false if something still is (the laptop asleep, say).
+   */
+  async settle(): Promise<boolean> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await this.running;
+      // saves sent as the page was hidden
+      await Promise.allSettled(this.inFlight.values());
+      if (!this.busy) return true;
+      await this.flush();
+    }
+    return !this.busy;
+  }
+
+  private async sendPending(): Promise<void> {
     if (this.sending || this.pending.size === 0) return;
     // A save sent as the page left may still be on its way. Sent now, this one could overtake it, and an "add" landing
     // after its "remove" would bring an undone stroke back. So it waits its turn.

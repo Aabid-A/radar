@@ -75,5 +75,8 @@ export function useMarks(saveUrl: string, stored: readonly Mark[]) {
     };
   }, [saver]);
 
-  return { pages, commit, save, undo: undoLast, canUndo, state };
+  /** Sends every change now and waits for the laptop to have them: true when nothing is left unsaved. */
+  const settle = useCallback(() => saver.settle(), [saver]);
+
+  return { pages, commit, save, undo: undoLast, canUndo, state, settle };
 }

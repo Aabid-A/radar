@@ -43,6 +43,19 @@ another site, so the browser can't load them straight from arXiv.
   on the drawn words and an export can draw them as they are. The words are kept
   so a highlight can be found by what it says.
 
+- **A marked-up copy (#146) is made on the laptop, each time it is asked for.**
+  `/export/<id>` reads Radar's copy and the saved marks, draws them in with
+  `@cantoo/pdf-lib` (the maintained fork of `pdf-lib`, whose last release was
+  in 2022) and sends the file as a download. Nothing is kept: the copy and the
+  marks stay as they are, and the next export has the newest marks. The iPad
+  stays fast and never loads a PDF writer. Strokes use the reader's outlines
+  (`src/pdf/mark-shapes.ts`) and colours; highlights are see-through with
+  multiply, so the words stay readable. Page notes become PDF Text annotations
+  ("sticky notes") in the marker's amber, with no drawing of their own:
+  Apple's PDFKit (Preview, Files) draws a note's own drawing badly, and every
+  reader draws a note icon anyway. The reader saves pending marks before it
+  asks, so the export never misses the last stroke.
+
 ## Rejected options
 
 - **Keep the PDFs in the database.** Tens of megabytes of blobs per week in
@@ -55,6 +68,11 @@ another site, so the browser can't load them straight from arXiv.
   device to save wins and a stroke made on the other is lost.
 - **Keep marks in the browser.** They would stay on the device that made them,
   which is the problem this solves.
+- **Write the marked-up copy in the browser.** A PDF writer in the iPad's page,
+  and the whole PDF passed through it, for no gain: the laptop has both the copy
+  and the marks.
+- **Keep exported copies on disk.** They would go stale with the next mark, and
+  an export takes a fraction of a second.
 
 ## Consequences
 

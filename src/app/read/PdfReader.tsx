@@ -14,6 +14,7 @@ import { ReaderToolbar, type TextSelection } from "./ReaderToolbar";
 import type { MarksByPage, Step } from "./marks-by-page";
 import { highlightsOfSelection, selectedText, selectionKey } from "./selection-highlights";
 import { selectionAfterChange } from "./text-highlight";
+import { useExport } from "./use-export";
 import { useMarks } from "./use-marks";
 
 type Props = {
@@ -23,6 +24,9 @@ type Props = {
   /** The original on arXiv, always one tap away. */
   arxivUrl: string;
   paperUrl: string;
+  /** Where the paper with its marks is downloaded from, and the file's name. */
+  exportUrl: string;
+  exportName: string;
 };
 
 /** `known`: pages 1 to `known` have their real size; the rest are sized like page 1 until theirs arrives. */
@@ -62,7 +66,7 @@ function useDensity(): number {
  * Radar's PDF reader: the paper's pages, the reader's marks on them, and the toolbar. On the iPad the Pencil draws
  * and a finger scrolls and zooms; on a laptop the mouse or trackpad draws and the wheel scrolls.
  */
-export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl }: Props) {
+export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl, exportUrl, exportName }: Props) {
   const [loaded, setLoaded] = useState<Loaded>();
   const [failure, setFailure] = useState<Failure>();
   const [attempt, setAttempt] = useState(0);
@@ -72,7 +76,8 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
   const column = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const density = useDensity();
-  const { pages, commit, save, undo, canUndo, state } = useMarks(marksUrl, stored);
+  const { pages, commit, save, undo, canUndo, state, settle } = useMarks(marksUrl, stored);
+  const exporter = useExport(exportUrl, exportName, settle);
   const notes = useNotes(commit, save);
   const sizeOf = useCallback((page: number) => (loaded && page >= 1 && page <= loaded.known ? loaded.sizes[page - 1] : undefined), [loaded]);
   const text = useTextHighlights(tool, pages, commit, sizeOf);
@@ -187,6 +192,8 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
         showTools={!failure}
         textSelection={text.selection}
         onHighlightSelection={text.highlightSelection}
+        exportState={exporter.state}
+        onExport={exporter.start}
       />
       {failure && (
         <ReaderProblem
