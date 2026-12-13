@@ -6,7 +6,8 @@ import { openStoreFromEnv } from "@/store";
 import type { Item } from "@/store/types";
 import type { Mark } from "@/pdf/marks";
 import { PERSONAL_OWNER } from "../../feedback/owner";
-import { idFromSegments, marksPath, paperPath, pdfPath } from "../../paper/path";
+import { exportFileName } from "@/pdf/export-name";
+import { exportPath, idFromSegments, marksPath, paperPath, pdfPath } from "../../paper/path";
 import { PdfReader } from "../PdfReader";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,15 @@ export default async function ReadPage({ params }: Params) {
   return (
     <main className="reader">
       <h1 className="reader-title">{item.paper.title}</h1>
-      <PdfReader pdfUrl={pdfPath(paperId)} marksUrl={marksPath(paperId)} marks={marks} arxivUrl={pdfLink(item.paper)} paperUrl={paperPath(paperId)} />
+      <PdfReader
+        pdfUrl={pdfPath(paperId)}
+        marksUrl={marksPath(paperId)}
+        marks={marks}
+        arxivUrl={pdfLink(item.paper)}
+        paperUrl={paperPath(paperId)}
+        exportUrl={exportPath(paperId)}
+        exportName={exportFileName(item.paper.title, paperId)}
+      />
     </main>
   );
 }

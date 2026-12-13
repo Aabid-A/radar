@@ -2405,12 +2405,31 @@ body:has(main.reader) .site-footer-personal {
 }
 
 .reader-save[data-state="retrying"],
-.reader-save[data-state="refused"] {
+.reader-save[data-state="refused"],
+.reader-save[data-state="export-unsaved"],
+.reader-save[data-state="export-failed"] {
   color: var(--accent);
 }
 
 .reader-back {
   margin-left: calc(-1 * var(--s2));
+}
+
+/* while the marked-up PDF is made: the arrow fades in and out (the status beside it says "Exporting") */
+.reader-export[aria-busy="true"] .reader-icon {
+  animation: export-pulse var(--duration-shimmer) ease-in-out infinite;
+}
+
+@keyframes export-pulse {
+  50% {
+    opacity: var(--opacity-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-export[aria-busy="true"] .reader-icon {
+    animation: none;
+  }
 }
 
 .reader-arxiv {
@@ -2999,16 +3018,36 @@ body:has(main.reader) .site-footer-personal {
   outline-offset: var(--focus-width);
 }
 
+/* below a wide laptop: Export as its icon, so the longest status still fits on the toolbar's row */
+@media (max-width: 1100px) {
+  .reader-export-label {
+    position: absolute;
+    width: var(--border-width);
+    height: var(--border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 /*
- * iPad width and below: tighter tools and the arXiv link as its icon (its name stays for a screen reader and the
- * tooltip), so the toolbar keeps to one row with a stroke's colours and the longest save status.
+ * iPad width and below: tighter tools, the way back and the arXiv link as their icons (their names stay for a screen
+ * reader), and a long status on two short lines, so the toolbar keeps to one row with a stroke's colours, Export and
+ * the longest status.
  */
 @media (max-width: 900px) {
   .reader-toolbar {
-    gap: var(--s1) var(--s2);
+    gap: var(--s1);
   }
 
-  .reader-arxiv-label {
+  .reader-save {
+    max-width: 6.5em;
+    line-height: 1.25;
+    text-align: end;
+  }
+
+  .reader-arxiv-label,
+  .reader-back span {
     position: absolute;
     width: var(--border-width);
     height: var(--border-width);

@@ -47,6 +47,48 @@ describe("MarksSaver", () => {
     expect(states).toEqual(["saving", "retrying", "saving", "retrying", "saving", "saved"]);
   });
 
+  it("settles: sends what's pending at once and waits for the server to have it", async () => {
+    const { s, sent } = saver([]);
+    s.record({ added: [m("a")], removed: [] });
+    expect(await s.settle()).toBe(true);
+    expect(sent).toEqual([{ add: [m("a")], remove: [] }]);
+    expect(s.busy).toBe(false);
+  });
+
+  it("settles after a save under way, then sends what was made meanwhile", async () => {
+    let answer: (status: number) => void = () => {};
+    const sent: MarksChange[] = [];
+    const s = new MarksSaver({
+      send: (change) => {
+        sent.push(change);
+        return sent.length === 1 ? new Promise((r) => (answer = (status) => r({ ok: true, status }))) : Promise.resolve({ ok: true, status: 204 });
+      },
+      onState: () => {},
+    });
+    s.record({ added: [m("a")], removed: [] });
+    void s.flush();
+    s.record({ added: [m("b")], removed: [] });
+    const settled = s.settle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toHaveLength(1);
+    answer(204);
+    expect(await settled).toBe(true);
+    expect(sent).toEqual([{ add: [m("a")], remove: [] }, { add: [m("b")], remove: [] }]);
+  });
+
+  it("tries again at once while settling, and says so when the laptop still can't be reached", async () => {
+    const recovers = saver(["offline", 204]);
+    recovers.s.record({ added: [m("a")], removed: [] });
+    expect(await recovers.s.settle()).toBe(true);
+    expect(recovers.sent).toHaveLength(2);
+
+    const asleep = saver(["offline", "offline", "offline", "offline"]);
+    asleep.s.record({ added: [m("a")], removed: [] });
+    expect(await asleep.s.settle()).toBe(false);
+    expect(asleep.s.busy).toBe(true);
+    expect(asleep.states.at(-1)).toBe("retrying");
+  });
+
   it("drops a change the server refuses rather than sending it forever", async () => {
     const { s, sent, states } = saver([422]);
     s.record({ added: [m("a")], removed: [] });

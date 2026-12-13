@@ -25,7 +25,7 @@ import { noteSpot } from "./note-spot";
 import { loadPdfJs } from "./pdfjs";
 import { detailArea, MAX_CANVAS_PIXELS, needsDetail, renderScale } from "./render-scale";
 import { caretAt, snapToWords, TEXT_LAYER_CLASS, type Caret } from "./selection-highlights";
-import { strokeOutline } from "./stroke-outline";
+import { HIGHLIGHT_CORNER, strokeOutline } from "@/pdf/mark-shapes";
 import { highlightAt } from "./text-highlight";
 
 /**
@@ -54,8 +54,6 @@ const DETAIL_SETTLE_MS = 150;
 const ERASER_RADIUS_PX = 10;
 /** How far a tap may wander, in CSS pixels, and still place a note or open a highlight. */
 const TAP_SLOP_PX = 8;
-/** A highlight's corners, in page units: soft, as a marker's edge, and small enough to keep to the words. */
-const HIGHLIGHT_CORNER = 1.5;
 
 type Props = {
   doc: PDFDocumentProxy;
