@@ -7,12 +7,14 @@ import { createGithubClient } from "@/sources/github/client";
 import { createOpenAlexClient } from "@/sources/openalex/client";
 import { openStoreFromEnv } from "@/store";
 import { embedNewPapers } from "./embed-papers";
+import { paperPdfs } from "@/pdf/paper-pdfs";
 import { enrichPapers } from "./enrich-papers";
+import { explainPapers } from "./explain-papers";
 import { importArxiv } from "./import-arxiv";
 import { judgeNewPapers, rejudgePapers } from "./judge-papers";
 import { failedResult, runUpdate, type UpdateResult } from "./update";
 
-/** The update steps both `npm run update` and the autopilot run: check the key, open the store, import, judge, judge again, embed, enrich. Keys are read, never logged. */
+/** The update steps both `npm run update` and the autopilot run: check the key, open the store, import, judge, judge again, embed, enrich, explain. Keys are read, never logged. */
 export async function runLocalUpdate(databaseUrl: string): Promise<UpdateResult> {
   const db = databaseLabel(databaseUrl);
   let provider: ModelProvider;
@@ -49,6 +51,7 @@ export async function runLocalUpdate(databaseUrl: string): Promise<UpdateResult>
             store,
             log: console.log,
           }),
+        explain: () => explainPapers({ model: modelAdapter(), store, pdfs: paperPdfs, log: console.log }),
         countWaiting: () => store.countPapersToJudge(categoriesFor()),
       },
       console.log,

@@ -1,0 +1,45 @@
+import { BREAKDOWN_CONFIG } from "./breakdown-config";
+
+/**
+ * A text reduced to what a quote must match: letters and digits only, lower case, with ligatures and other compatibility
+ * forms spelled out ("ﬁ" is "fi"). `at` gives, for each character kept, where it was in the original text, so a match
+ * can be read back in the page's own words. Spaces, line breaks, hyphens and punctuation drop out, so a quote matches
+ * across a line break or a word split by a hyphen at a line's end ("net-\nwork").
+ */
+function reduce(text: string): { chars: string; at: number[] } {
+  let chars = "";
+  const at: number[] = [];
+  let i = 0;
+  for (const ch of text) {
+    for (const c of ch.normalize("NFKC").toLowerCase()) {
+      if (/[\p{L}\p{N}]/u.test(c)) {
+        chars += c;
+        at.push(i);
+      }
+    }
+    i += ch.length;
+  }
+  return { chars, at };
+}
+
+/**
+ * Where `quote` stands on a page, in the page's own words (spaces and line breaks made single spaces), or undefined when
+ * the page doesn't hold it. Too short a quote (under BREAKDOWN_CONFIG.minQuoteChars letters and digits) never counts:
+ * it could match almost anywhere, so it can't point at a passage.
+ */
+export function findQuote(pageText: string, quote: string): string | undefined {
+  const want = reduce(quote).chars;
+  if (want.length < BREAKDOWN_CONFIG.minQuoteChars) return undefined;
+  const page = reduce(pageText);
+  const start = page.chars.indexOf(want);
+  if (start < 0) return undefined;
+  const from = page.at[start]!;
+  const lastChar = page.at[start + want.length - 1]!;
+  // through the whole last character (one that NFKC split, like "ﬁ", counts once), and any closing punctuation
+  const to = lastChar + [...pageText.slice(lastChar)][0]!.length;
+  const tail = /^[.!?)\]"'”’]*/.exec(pageText.slice(to))![0];
+  return pageText
+    .slice(from, to + tail.length)
+    .replace(/\s+/g, " ")
+    .trim();
+}

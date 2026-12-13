@@ -1,0 +1,50 @@
+import type { ModelAdapter } from "@/judge/model";
+import { pdfPageTexts } from "@/pdf/page-text";
+import type { PdfResult } from "@/pdf/pdf-files";
+import type { Paper } from "@/sources/arxiv/types";
+import type { Store } from "@/store";
+import { makeBreakdown, quotesFound } from "./breakdown";
+import type { Breakdown } from "./types";
+
+/** How giving one paper its breakdown went, when no error was thrown. */
+export type Explained =
+  | { status: "made"; breakdown: Breakdown; pages: number; quotes: { found: number; of: number } }
+  /** It had one already, so nothing was sent: a breakdown is made once. */
+  | { status: "exists" }
+  /** No call was made: there was no PDF, or no text in it. `why` is written for the reader. */
+  | { status: "no-text"; why: string };
+
+export type ExplainDeps = {
+  model: ModelAdapter;
+  store: Store;
+  /** Radar's PDFs: read from the laptop's copy, or fetched through the polite fetcher and kept (ADR 0012). */
+  pdfs: { get(paper: Pick<Paper, "id" | "pdfUrl">): Promise<PdfResult | undefined> };
+  /** The text of each page; PDF.js on the laptop unless a test gives its own. */
+  readPages?: (pdf: Uint8Array) => Promise<string[]>;
+};
+
+/**
+ * Give one paper its breakdown (ADR 0014): its PDF from Radar's copy (fetched and kept if there is none yet), the text of
+ * each page, one model call (two if the first answer fails the schema), each quote checked against its page, then kept.
+ * A paper that has a breakdown is never sent again. Model errors (quota, setup, a second bad answer) are thrown as they
+ * are, for the caller to decide.
+ */
+export async function explainPaper(deps: ExplainDeps, paper: Pick<Paper, "id" | "title" | "pdfUrl">): Promise<Explained> {
+  if (await deps.store.getBreakdown(paper.id)) return { status: "exists" };
+  const pdf = await deps.pdfs.get(paper);
+  if (!pdf) return { status: "no-text", why: "Radar can only fetch arXiv's PDFs." };
+  if ("missing" in pdf) {
+    return { status: "no-text", why: pdf.missing === "unreachable" ? "Couldn't reach arXiv for the PDF; it will be tried again." : "arXiv has no PDF for this paper." };
+  }
+  let pages: string[];
+  try {
+    pages = await (deps.readPages ?? pdfPageTexts)(pdf.pdf);
+  } catch {
+    return { status: "no-text", why: "The PDF couldn't be read." };
+  }
+  if (!pages.some((p) => /[\p{L}\p{N}]/u.test(p))) return { status: "no-text", why: "The PDF has no text to read (it may be scanned pages)." };
+  const breakdown = await makeBreakdown(deps.model, paper.title, pages);
+  // made at the same time elsewhere (the update and the reader): the first one kept stays
+  if (!(await deps.store.saveBreakdown(paper.id, breakdown, pages.length))) return { status: "exists" };
+  return { status: "made", breakdown, pages: pages.length, quotes: quotesFound(breakdown) };
+}

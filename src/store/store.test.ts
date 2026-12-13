@@ -465,3 +465,20 @@ describe("marks", () => {
     warn.mockRestore();
   });
 });
+
+describe("breakdowns", () => {
+  const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+  const breakdown = (problem: string) => ({ problem, keyIdea: "k", steps: [{ title: "s", explanation: "e", place: { page: 2, quote: "A quote on page two." } }], results: "r", whyItMatters: "w", keyTerms: [{ term: "t", explanation: "e", place: null }], questions: [{ question: "q", answer: "a" }] });
+
+  it("keeps a paper's breakdown once: a second one is refused and the first stays", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    await store.savePapers(["a", "b"].map(p));
+    expect(await store.getBreakdown("a")).toBeUndefined();
+    expect(await store.saveBreakdown("a", breakdown("first"), 12)).toBe(true);
+    expect(await store.saveBreakdown("a", breakdown("second"), 9)).toBe(false);
+    expect(await store.getBreakdown("a")).toEqual({ paperId: "a", breakdown: breakdown("first"), pages: 12, madeAt: expect.any(String) });
+    expect(await store.listBreakdownIds()).toEqual(new Set(["a"]));
+  });
+});

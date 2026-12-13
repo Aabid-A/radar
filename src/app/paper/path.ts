@@ -15,6 +15,9 @@ export const exportPath = (paperId: string): string => withId("/export", paperId
 /** Where the reader loads and saves a paper's marks. */
 export const marksPath = (paperId: string): string => withId("/marks", paperId);
 
+/** Where the reader asks whether a paper's breakdown is ready (ADR 0014). */
+export const breakdownPath = (paperId: string): string => withId("/breakdown", paperId);
+
 /** The paper id from the page's catch-all segments, whether the slash came as "/" or "%2F". */
 export function idFromSegments(segments: readonly string[]): string {
   return segments

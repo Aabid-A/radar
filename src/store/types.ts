@@ -1,6 +1,6 @@
 import type { Paper } from "@/sources/arxiv/types";
 import type { LinkedRepo } from "@/sources/github/client";
-import type { ReadingPath } from "@/learn/types";
+import type { Breakdown, ReadingPath, StoredBreakdown } from "@/learn/types";
 import type { Citations } from "@/sources/openalex/client";
 import type { Mark, MarksChange } from "@/pdf/marks";
 
@@ -138,6 +138,12 @@ export type Store = {
   /** A cached reading path for an item, if one was built. */
   getReadingPath(paperId: string): Promise<ReadingPath | undefined>;
   saveReadingPath(paperId: string, path: ReadingPath): Promise<void>;
+  /** A paper's breakdown, if one was made (ADR 0014). */
+  getBreakdown(paperId: string): Promise<StoredBreakdown | undefined>;
+  /** Keep a paper's breakdown. One is made once: if the paper has one already, that one stays and this returns false. */
+  saveBreakdown(paperId: string, breakdown: Breakdown, pages: number): Promise<boolean>;
+  /** Ids of the papers that have a breakdown. */
+  listBreakdownIds(): Promise<Set<string>>;
   /** The reader with this email, created with no industries if new. */
   upsertReader(email: string): Promise<Reader>;
   getReader(id: string): Promise<Reader | undefined>;
