@@ -35,6 +35,14 @@ another site, so the browser can't load them straight from arXiv.
   arrive. Two devices drawing at once both keep their strokes.
 - Personal mode only. The hosted site links to arXiv as before.
 
+- **A text highlight (#145) keeps its words' rectangles, not their place in the
+  text**: one rectangle per line in page coordinates, plus the selected words.
+  PDF.js's text layer (rendered only for pages near the screen) is what the
+  reader selects; where its words sit can change between PDF.js versions, so a
+  highlight stored as positions in that layer could drift, while rectangles stay
+  on the drawn words and an export can draw them as they are. The words are kept
+  so a highlight can be found by what it says.
+
 ## Rejected options
 
 - **Keep the PDFs in the database.** Tens of megabytes of blobs per week in

@@ -133,7 +133,7 @@ describe("MarksSaver and a long stroke as the page closes", () => {
     const sent: { keepalive: boolean; points: number; bytes: number }[] = [];
     const s = new MarksSaver({
       send: async (change, keepalive) => {
-        sent.push({ keepalive, points: change.add.reduce((n, mk) => n + (mk.kind === "note" ? 0 : mk.points.length), 0), bytes: JSON.stringify(change).length });
+        sent.push({ keepalive, points: change.add.reduce((n, mk) => n + ("points" in mk ? mk.points.length : 0), 0), bytes: JSON.stringify(change).length });
         return { ok: true, status: 204 };
       },
       onState: () => {},
@@ -173,6 +173,39 @@ describe("MarksSaver and notes at the longest text", () => {
     expect(sent.flatMap((x) => x.change.add)).toEqual(notes);
     // the escaped note (24 KB), the CJK one (12 KB) and the plain one (4 KB) all fit the 60 KB a closing page sends
     expect(sent.every((x) => x.keepalive)).toBe(true);
+    expect(s.busy).toBe(false);
+  });
+});
+
+describe("MarksSaver and a text highlight at its limits", () => {
+  // the most rectangles, each number as long as the server allows, and the longest text in 3-byte characters
+  const widest = (id: string): Mark => ({
+    id,
+    page: MARK_LIMITS.page,
+    kind: "text-highlight",
+    colour: "yellow",
+    rects: Array.from({ length: MARK_LIMITS.highlightRects }, () => [-19999.99, -19999.99, 19999.99, 19999.99]),
+    text: "字".repeat(MARK_LIMITS.highlightText),
+  });
+
+  it("sends it with keepalive as the page closes, and the server takes it", async () => {
+    const sent: { keepalive: boolean; change: MarksChange; bytes: number }[] = [];
+    const s = new MarksSaver({
+      send: async (change, keepalive) => {
+        sent.push({ keepalive, change, bytes: new TextEncoder().encode(JSON.stringify(change)).length });
+        return { ok: true, status: 204 };
+      },
+      onState: () => {},
+    });
+    const highlights = [widest("0mxlusr9u-aaaaaaaa")];
+    s.record(storableStep({ added: highlights, removed: [] }));
+    s.leave();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent.flatMap((x) => x.change.add)).toEqual(highlights);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.keepalive).toBe(true);
+    expect(sent[0]!.bytes).toBeLessThanOrEqual(KEEPALIVE_BYTES);
+    expect(parseMarksChange(sent[0]!.change)).toEqual(sent[0]!.change);
     expect(s.busy).toBe(false);
   });
 });

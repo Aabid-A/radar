@@ -3,13 +3,16 @@
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { newMarkId, type Mark, type Note, type PageSize } from "@/pdf/marks";
+import { isTextHighlight, newMarkId, type HighlightColour, type Mark, type Note, type PageSize, type TextHighlight } from "@/pdf/marks";
+import { HighlightMenu } from "./HighlightMenu";
 import { NOTE_TEXT_ID, NoteEditor } from "./NoteEditor";
 import { closed, deleted, newNote, openNote, typed, type NoteOutcome, type NoteSession } from "./note-session";
 import { PdfPage, type Tool } from "./PdfPage";
+import { loadPdfJs } from "./pdfjs";
 import { nextZoom, stepDensity } from "./render-scale";
-import { ReaderToolbar } from "./ReaderToolbar";
-import type { Step } from "./marks-by-page";
+import { ReaderToolbar, type TextSelection } from "./ReaderToolbar";
+import type { MarksByPage, Step } from "./marks-by-page";
+import { highlightsOfSelection, selectedText } from "./selection-highlights";
 import { useMarks } from "./use-marks";
 
 type Props = {
@@ -30,16 +33,6 @@ const PAGE_MAX_WIDTH = 900;
 
 /** How many pages' sizes are read before the page list is updated with them. */
 const SIZE_BATCH = 25;
-
-/** PDF.js, loaded in the browser only, with its worker; once per page load. */
-let pdfjs: Promise<typeof import("pdfjs-dist/legacy/build/pdf.mjs")> | undefined;
-function loadPdfJs() {
-  pdfjs ??= import("pdfjs-dist/legacy/build/pdf.mjs").then((lib) => {
-    lib.GlobalWorkerOptions.workerPort = new Worker(new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), { type: "module" });
-    return lib;
-  });
-  return pdfjs;
-}
 
 /** Screen pixels per CSS pixel, pinch zoom included, in quarter steps; follows the screen as it changes. */
 function useDensity(): number {
@@ -80,6 +73,8 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
   const density = useDensity();
   const { pages, commit, save, undo, canUndo, state } = useMarks(marksUrl, stored);
   const notes = useNotes(commit, save);
+  const sizeOf = useCallback((page: number) => (loaded && page >= 1 && page <= loaded.known ? loaded.sizes[page - 1] : undefined), [loaded]);
+  const text = useTextHighlights(tool, pages, commit, sizeOf);
 
   useEffect(() => {
     let task: PDFDocumentLoadingTask | undefined;
@@ -189,6 +184,8 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
         paperUrl={paperUrl}
         disabled={!loaded}
         showTools={!failure}
+        textSelection={text.selection}
+        onHighlightSelection={text.highlightSelection}
       />
       {failure && (
         <ReaderProblem
@@ -223,7 +220,13 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
                 onPlaceNote={notes.place}
                 onOpenNote={notes.open}
                 openNote={notes.session?.note.page === i + 1 ? notes.session.note : undefined}
+                onSelected={text.onSelected}
+                onOpenHighlight={text.open}
+                openHighlightId={text.opened?.page === i + 1 ? text.opened.id : undefined}
               >
+                {text.opened?.page === i + 1 && (
+                  <HighlightMenu highlight={text.opened} line={text.line} size={size} onColour={text.recolour} onRemove={text.remove} onClose={text.close} />
+                )}
                 {notes.session?.note.page === i + 1 && (
                   <NoteEditor
                     note={notes.session.note}
@@ -352,6 +355,90 @@ function useNotes(commit: (step: Step) => void, save: (step: Step) => void) {
   }, [run, set]);
 
   return { session, place, open, type, close, remove };
+}
+
+/**
+ * Highlighting text: the selection the text tool makes into highlights, and the highlight whose menu is open. The
+ * Pencil and the mouse highlight as they let go (PdfPage); a finger's selection waits for a colour from the toolbar.
+ */
+function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) => void, sizeOf: (page: number) => PageSize | undefined) {
+  const [selection, setSelection] = useState<TextSelection>("none");
+  const [openAt, setOpenAt] = useState<{ id: string; line: number } | null>(null);
+  const active = tool.kind === "text";
+  // away from the text tool, nothing is selected and no highlight's menu is open
+  const [wasActive, setWasActive] = useState(active);
+  if (active !== wasActive) {
+    setWasActive(active);
+    setSelection("none");
+    setOpenAt(null);
+  }
+
+  // Whether words are selected, for the toolbar. Away from the text tool the text can't be selected; a selection
+  // left from it goes.
+  useEffect(() => {
+    if (!active) {
+      if (selectedText()) document.getSelection()?.removeAllRanges();
+      return;
+    }
+    // a drag of the Pencil or the mouse is highlighted as it ends (PdfPage), so only a finger's selection waits
+    const onChange = () => {
+      if (document.querySelector("[data-selecting]")) return;
+      setSelection((was) => (selectedText() ? (was === "too-many-lines" ? was : "selected") : "none"));
+    };
+    document.addEventListener("selectionchange", onChange);
+    return () => document.removeEventListener("selectionchange", onChange);
+  }, [active]);
+
+  const highlightSelection = useCallback(
+    (c: HighlightColour) => {
+      const range = selectedText();
+      if (!range) return;
+      const made = highlightsOfSelection(range, c, sizeOf);
+      if (made === "too-many-lines") return setSelection("too-many-lines");
+      document.getSelection()?.removeAllRanges();
+      setSelection("none");
+      if (made !== "empty") commit({ added: made, removed: [] });
+    },
+    [commit, sizeOf],
+  );
+
+  const onSelected = useCallback(() => {
+    if (tool.kind === "text") highlightSelection(tool.colour);
+  }, [tool, highlightSelection]);
+
+  const open = useCallback((h: TextHighlight, line: number) => {
+    document.getSelection()?.removeAllRanges();
+    setOpenAt({ id: h.id, line });
+  }, []);
+
+  // the open highlight as it stands now: a refresh or an undo may have changed or removed it
+  const opened = openAt ? [...pages.values()].flat().find((m): m is TextHighlight => m.id === openAt.id && isTextHighlight(m)) : undefined;
+
+  const close = useCallback(
+    (refocus: boolean) => {
+      setOpenAt(null);
+      if (refocus && openAt) document.querySelector<HTMLElement>(`[data-highlight-id="${openAt.id}"]`)?.focus({ preventScroll: true });
+    },
+    [openAt],
+  );
+
+  const recolour = useCallback(
+    (c: HighlightColour) => {
+      if (opened && opened.colour !== c) commit({ added: [{ ...opened, colour: c }], removed: [opened] });
+    },
+    [commit, opened],
+  );
+
+  // the menu goes with the highlight: focus moves to the text tool, from where the next highlight is a drag away
+  const remove = useCallback(() => {
+    if (!opened) return;
+    commit({ added: [], removed: [opened] });
+    setOpenAt(null);
+    // without scrolling: the toolbar sticks to the top, and the page stays where the reader is
+    document.querySelector<HTMLElement>('[data-tool-button="text"]')?.focus({ preventScroll: true });
+  }, [commit, opened]);
+
+  return { selection, highlightSelection, onSelected, open, opened, line: openAt?.line ?? 0, close, recolour, remove };
 }
 
 /** Why the PDF isn't here, and what to do. The toolbar's "arXiv PDF" stays as the way to the original. */

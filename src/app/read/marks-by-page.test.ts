@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { changeBytes, parseMarksChange, type Stroke } from "@/pdf/marks";
+import { changeBytes, isStroke, parseMarksChange, type Stroke } from "@/pdf/marks";
 import { KEEPALIVE_BYTES, MarksSaver } from "./marks-saver";
 import { applyStep, groupByPage, reverse, storableStep, storedWithUnsaved, STROKE_PIECE_POINTS, strokePieces, wholeStrokes, withMarks } from "./marks-by-page";
 
@@ -48,7 +48,7 @@ describe("long strokes", () => {
       send: async (change) => {
         const valid = parseMarksChange(change);
         if (!valid) return { ok: false, status: 422 };
-        for (const mk of valid.add) if (mk.kind !== "note") server.set(mk.id, mk);
+        for (const mk of valid.add) if (isStroke(mk)) server.set(mk.id, mk);
         return { ok: true, status: 204 };
       },
       onState: () => {},
