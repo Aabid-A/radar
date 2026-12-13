@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildPrompt, type Judged } from "@/judge/judge";
 import type { ModelAdapter } from "@/judge/model";
 import type { EvalPaper } from "../eval-set";
-import { checkGuides, measure, type Comparison } from "./compare";
+import type { Item } from "@/store/types";
+import { checkGuides, measure, sharedWithOfficial, TUNE_POINTS, type Comparison } from "./compare";
 import { buildFinerPrompt, parseFiner } from "./finer-judge";
-import { trialReport } from "./report";
+import { sampleReport, trialReport } from "./report";
+import { sampleItems } from "./sample";
 import { savedReplies } from "./saved-replies";
-import { runTrial } from "./trial";
+import { runSampleTrial, runTrial } from "./trial";
 
 // every score here is made up
 const judged = (opportunity: number, commercial: number, difficulty: number, barriers: number): Judged => ({
@@ -155,10 +157,75 @@ describe("trial run", () => {
     expect(broken.prompts).toHaveLength(3);
   });
 
+  it("judges stored papers with the trial prompt only, keeping their stored scores", async () => {
+    const items = set.map((p) => item(p.id, "cs.CR", judged(1, 1, 1, 1)));
+    const { model, prompts } = fakeModel();
+    const result = await runSampleTrial({ model, items, replies: savedReplies(join(dir, "replies.json"), "m"), log: () => {} });
+    expect(prompts).toEqual(items.map((i) => buildFinerPrompt(i.paper)));
+    expect(result).toMatchObject({ done: true, calls: 3 });
+    expect(result.done && result.papers[0]).toMatchObject({ item: { judged: { opportunity: 1 } }, finer: { opportunity: 9 } });
+  });
+
   it("asks again when the model changes", async () => {
     await run(fakeModel().model);
     const other = fakeModel();
     await run(other.model, "another model");
     expect(other.prompts).toHaveLength(6);
+  });
+});
+
+const item = (id: string, category: string, scores: Judged): Item => ({
+  paper: { id, title: `T ${id}`, authors: [], abstract: `About ${id}`, categories: [category], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: "", pdfUrl: null },
+  judged: scores,
+  citationCount: null,
+  repos: [],
+});
+
+describe("sample of stored papers", () => {
+  const store = [
+    ...Array.from({ length: 30 }, (_, n) => item(`sec${n}`, "cs.CR", judged(1, 1, 1, 1))),
+    ...Array.from({ length: 30 }, (_, n) => item(`fin${n}`, "q-fin.TR", judged(1, 1, 1, 1))),
+    item("off-topic", "astro-ph", judged(1, 1, 1, 1)),
+  ];
+
+  it("gives the same papers every time, whatever order the store lists them in", () => {
+    const first = sampleItems(store, new Set(), 10).map((i) => i.paper.id);
+    expect(sampleItems([...store].reverse(), new Set(), 10).map((i) => i.paper.id)).toEqual(first);
+    expect(first).not.toEqual(store.slice(0, 10).map((i) => i.paper.id)); // shuffled, not the store's order
+  });
+
+  it("spreads across industries and leaves out the eval papers and other fields", () => {
+    const ids = sampleItems(store, new Set(["sec0", "fin0"]), 10).map((i) => i.paper.id);
+    expect(ids.filter((id) => id.startsWith("sec"))).toHaveLength(5);
+    expect(ids).not.toContain("sec0");
+    expect(ids).not.toContain("fin0");
+    expect(sampleItems(store, new Set(), 100).map((i) => i.paper.id)).not.toContain("off-topic");
+  });
+
+  it("gives what there is when the store is short or empty", () => {
+    expect(sampleItems(store.slice(0, 3), new Set(["sec1"]), 60)).toHaveLength(2);
+    expect(sampleItems([], new Set(), 60)).toEqual([]);
+  });
+
+  // ten papers strong on opportunity, two strong on commercial
+  const pool = [
+    ...Array.from({ length: 10 }, (_, n) => item(`o${n}`, "cs.CR", judged(10, 1, 1, 1))),
+    item("c1", "cs.CR", judged(1, 10, 1, 1)),
+    item("c2", "cs.CR", judged(1, 10, 1, 1)),
+  ];
+  const at = (name: string) => TUNE_POINTS.findIndex((p) => p.name === name);
+
+  it("counts the papers each point's top 10 shares with Official's", () => {
+    const shared = sharedWithOfficial(pool);
+    expect(shared).toHaveLength(8);
+    expect(shared[at("Opportunity corner")]).toBe(10);
+    expect(shared[at("Commercial corner")]).toBe(8);
+  });
+
+  it("reports both scales and names the points that change most and least", () => {
+    const text = sampleReport(pool.map((i) => ({ item: i, finer: i.judged })), 12, { provider: "gemini", name: "m" });
+    expect(text).toContain("| Commercial corner | 8 | 8 |");
+    expect(text).toMatch(/Trial: .*Commercial corner.* changes the most \(8 shared\)/);
+    expect(text).toContain("12 model calls");
   });
 });
