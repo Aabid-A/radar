@@ -5,7 +5,7 @@ import type { RankedItem } from "@/store/types";
 import { buildMondayEmail, sendMissedMondayEmails, sendMondayEmails } from "./monday";
 import { resendSender, type Email } from "./send";
 
-const judged = { opportunity: 4, opportunityReason: "Newly possible <now>", commercial: 3, commercialReason: "c", difficulty: 2, difficultyReason: "d", barriers: 1, barriersReason: "b" };
+const judged = { opportunity: 4, opportunityReason: "Newly possible <now>", commercial: 3, commercialReason: "c", difficulty: 2, difficultyReason: "d", barriers: 1, barriersReason: "b" , scale: 5 as const};
 const item = (n: number): RankedItem => ({
   rank: n,
   combined: 10 - n,

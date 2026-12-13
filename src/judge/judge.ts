@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { JUDGE_CONFIG } from "@/config/industries";
-import type { Judged } from "@/store/types";
+import type { Judged, ScoreScale } from "@/store/types";
 import type { JsonSchema, ModelAdapter } from "./model";
 
 /** Declared in the store's types, so the store needn't import the judge; one declaration, no drift. */
@@ -9,6 +9,9 @@ export type { Judged };
 export type JudgeInput = { id: string; title: string; abstract: string };
 
 const SCORES = ["opportunity", "commercial", "difficulty", "barriers"] as const;
+
+/** The scale the judge scores on: whole numbers from 1 to this (ADR 0013). */
+export const JUDGE_SCALE = 10 satisfies ScoreScale;
 
 const promptFile = (name: string) => readFileSync(new URL(`./prompts/${name}`, import.meta.url), "utf8");
 
@@ -26,7 +29,7 @@ export const JUDGED_SCHEMA: JsonSchema = {
   type: "object",
   properties: Object.fromEntries(
     SCORES.flatMap((key) => [
-      [key, { type: "integer", enum: [1, 2, 3, 4, 5] }],
+      [key, { type: "integer", enum: Array.from({ length: JUDGE_SCALE }, (_, i) => i + 1) }],
       [`${key}Reason`, { type: "string" }],
     ]),
   ),
@@ -34,7 +37,7 @@ export const JUDGED_SCHEMA: JsonSchema = {
   additionalProperties: false,
 };
 
-/** Check the model's reply against the schema. Anything else is an error, never passed on. */
+/** Check the model's reply against the schema: four whole numbers 1-10, each with a reason. Anything else is an error, never passed on. */
 export function parseJudged(text: string): Judged {
   let raw: unknown;
   try {
@@ -44,11 +47,11 @@ export function parseJudged(text: string): Judged {
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new Error("judge output is not an object");
   const o = raw as Record<string, unknown>;
-  const out: Record<string, number | string> = {};
+  const out: Record<string, number | string> = { scale: JUDGE_SCALE };
   for (const key of SCORES) {
     const score = o[key];
-    if (typeof score !== "number" || !Number.isInteger(score) || score < 1 || score > 5) {
-      throw new Error(`judge output: ${key} must be a whole number 1-5`);
+    if (typeof score !== "number" || !Number.isInteger(score) || score < 1 || score > JUDGE_SCALE) {
+      throw new Error(`judge output: ${key} must be a whole number 1-${JUDGE_SCALE}`);
     }
     const reason = o[`${key}Reason`];
     if (typeof reason !== "string" || reason.trim() === "") throw new Error(`judge output: ${key}Reason must be a non-empty string`);

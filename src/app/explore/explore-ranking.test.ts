@@ -30,7 +30,7 @@ async function open(): Promise<Store> {
   for (let n = 0; n < COUNT; n++) {
     await store.saveScores(id(n), {
       opportunity: (n % 5) + 1, opportunityReason: "o", commercial: ((n * 3) % 5) + 1, commercialReason: "c",
-      difficulty: ((n >> 2) % 5) + 1, difficultyReason: "d", barriers: ((n >> 3) % 5) + 1, barriersReason: "b",
+      difficulty: ((n >> 2) % 5) + 1, difficultyReason: "d", barriers: ((n >> 3) % 5) + 1, barriersReason: "b", scale: 5 as const,
     });
   }
   return store;

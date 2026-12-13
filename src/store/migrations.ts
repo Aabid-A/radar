@@ -276,4 +276,10 @@ export const MIGRATIONS: Migration[] = [
       "CREATE INDEX marks_by_page ON marks (owner, paper_id, page)",
     ],
   },
+  {
+    id: 27,
+    // The scale a paper's scores are on (ADR 0013): 10 for the 1-10 judge, 5 for papers judged before it,
+    // which every row stored until now was.
+    sql: "ALTER TABLE paper_scores ADD COLUMN scale INTEGER NOT NULL DEFAULT 5",
+  },
 ];

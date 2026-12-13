@@ -92,7 +92,7 @@ describe("likedBeforeHiding", () => {
 });
 
 describe("what's new", () => {
-  const judged = { opportunity: 3, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 3, difficultyReason: "r", barriers: 3, barriersReason: "r" };
+  const judged = { opportunity: 3, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 3, difficultyReason: "r", barriers: 3, barriersReason: "r" , scale: 5 as const};
   const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
 
   it("gives items their judged time and filters by it", async () => {
@@ -223,7 +223,7 @@ describe("saved workspace", () => {
     expect(await store.latestJudgedAt()).toBeUndefined();
     const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
     await store.savePapers([p("a"), p("b")]);
-    const judged = { opportunity: 3, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" };
+    const judged = { opportunity: 3, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" , scale: 5 as const};
     await store.saveScores("a", judged);
     clock = new Date("2026-12-02T06:31:00.000Z");
     await store.saveScores("b", judged);
@@ -262,8 +262,78 @@ describe("saved workspace", () => {
   });
 });
 
+describe("score scales", () => {
+  const onFive = { opportunity: 4, opportunityReason: "old o", commercial: 3, commercialReason: "old c", difficulty: 2, difficultyReason: "old d", barriers: 1, barriersReason: "old b", scale: 5 as const };
+  const onTen = { opportunity: 9, opportunityReason: "new o", commercial: 6, commercialReason: "new c", difficulty: 3, difficultyReason: "new d", barriers: 2, barriersReason: "new b", scale: 10 as const };
+  const p = (id: string, day: number, categories = ["cs.CR"]) => ({ id, title: id, authors: [], abstract: "", categories, publishedAt: `2026-12-0${day}T00:00:00Z`, updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+  const open = async (clock = () => new Date("2026-12-05T09:00:00Z")) => {
+    const { openSqlite } = await import("./sqlite");
+    const db = openSqlite(":memory:");
+    const store = createStore(db, clock);
+    await store.migrate();
+    return { db, store };
+  };
+
+  it("reads scores stored before scales were recorded as 1-5", async () => {
+    const { db, store } = await open();
+    await store.savePapers([p("a", 1)]);
+    await db.run(
+      `INSERT INTO paper_scores (paper_id, opportunity, opportunity_reason, commercial, commercial_reason, difficulty, difficulty_reason,
+         barriers, barriers_reason, judged_at) VALUES ('a', 4, 'o', 3, 'c', 2, 'd', 1, 'b', '2026-12-01T00:00:00Z')`,
+    );
+    expect((await store.listItems())[0]!.judged).toMatchObject({ scale: 5, opportunity: 4 });
+  });
+
+  it("keeps each paper's scale, so old and new scores come back marked", async () => {
+    const { store } = await open();
+    await store.savePapers([p("old", 1), p("new", 2)]);
+    await store.saveScores("old", onFive);
+    await store.saveScores("new", onTen);
+    expect(Object.fromEntries((await store.listItems()).map((i) => [i.paper.id, i.judged.scale]))).toEqual({ old: 5, new: 10 });
+  });
+
+  it("lists papers to judge again: below the scale, newest first, in the given categories, with a count", async () => {
+    const { store } = await open();
+    await store.savePapers([p("a", 1), p("b", 3), p("c", 2), p("done", 4), p("unjudged", 5), p("elsewhere", 6, ["q-bio.GN"])]);
+    for (const id of ["a", "b", "c", "elsewhere"]) await store.saveScores(id, onFive);
+    await store.saveScores("done", onTen);
+    expect((await store.listPapersToRejudge(10, 10, ["cs.CR"])).map((x) => x.id)).toEqual(["b", "c", "a"]);
+    expect((await store.listPapersToRejudge(10, 2, ["cs.CR"])).map((x) => x.id)).toEqual(["b", "c"]);
+    expect(await store.countPapersToRejudge(10, ["cs.CR"])).toBe(3);
+    expect(await store.countPapersToRejudge(10)).toBe(4);
+  });
+
+  it("replaces scores judged again in place, keeping when the paper was first judged", async () => {
+    let now = new Date("2026-12-01T09:00:00Z");
+    const { store } = await open(() => now);
+    await store.savePapers([p("a", 1)]);
+    await store.saveScores("a", onFive);
+    now = new Date("2026-12-05T09:00:00Z");
+    expect(await store.saveRejudged("a", onTen)).toBe(true);
+    const [item] = await store.listItems();
+    expect(item!.judged).toEqual(onTen);
+    expect(item!.judgedAt).toBe("2026-12-01T09:00:00.000Z");
+    expect(await store.latestJudgedAt()).toBe("2026-12-01T09:00:00.000Z");
+    expect(await store.countPapersToRejudge(10)).toBe(0);
+  });
+
+  it("stores nothing for a paper with no scores", async () => {
+    const { store } = await open();
+    await store.savePapers([p("a", 1)]);
+    expect(await store.saveRejudged("a", onTen)).toBe(false);
+    expect(await store.listItems()).toEqual([]);
+  });
+
+  it("reads a briefing published before scales were recorded as 1-5", async () => {
+    const { db, store } = await open();
+    const frozen = { paper: p("a", 1), judged: { ...onFive, scale: undefined }, citationCount: null, repos: [], rank: 1, combined: 10 };
+    await db.run("INSERT INTO briefings (industry, week, items, candidates, published_at) VALUES ('security', '2026-11-30', ?, '[]', '2026-12-01T00:00:00Z')", [JSON.stringify([frozen])]);
+    expect((await store.getBriefing("security", "2026-11-30"))!.items[0]!.judged.scale).toBe(5);
+  });
+});
+
 describe("meaning vectors", () => {
-  const scores = { opportunity: 4, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 2, difficultyReason: "r", barriers: 1, barriersReason: "r" };
+  const scores = { opportunity: 4, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 2, difficultyReason: "r", barriers: 1, barriersReason: "r" , scale: 5 as const};
   const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
 
   it("keeps a vector as compact text and reads it back at 32-bit precision", async () => {

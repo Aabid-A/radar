@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { ModelSetupError, type ModelAdapter } from "@/judge/model";
-import { createStore } from "@/store";
+import { createStore, type Store } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Paper } from "@/sources/arxiv/types";
-import { FAILURES_IN_A_ROW, isQuotaError, judgeNewPapers } from "./judge-papers";
+import { FAILURES_IN_A_ROW, isQuotaError, judgeNewPapers, rejudgePapers } from "./judge-papers";
 
 const good = JSON.stringify({
-  opportunity: 4, opportunityReason: "open code", commercial: 3, commercialReason: "some buyers",
+  opportunity: 8, opportunityReason: "open code", commercial: 3, commercialReason: "some buyers",
   difficulty: 2, difficultyReason: "one GPU", barriers: 1, barriersReason: "none",
 });
 const paper = (id: string, day: number): Paper => ({
@@ -90,5 +90,109 @@ describe("judging new papers", () => {
     expect(isQuotaError(quota)).toBe(true);
     expect(isQuotaError(new Error("Gemini call failed (HTTP 500): oops"))).toBe(false);
     expect(isQuotaError("429")).toBe(false);
+  });
+});
+
+describe("judging stored papers again on the 1-10 scale", () => {
+  const onFive = {
+    scale: 5 as const, opportunity: 4, opportunityReason: "old reason", commercial: 4, commercialReason: "old buyers",
+    difficulty: 2, difficultyReason: "old difficulty", barriers: 1, barriersReason: "old barriers",
+  };
+  const owner = { anonId: "personal" };
+
+  /** `count` papers judged on 1-5 at the start of December, plus whatever the owner gave them. */
+  async function oldStore(count: number) {
+    let now = new Date("2026-12-01T06:30:00Z");
+    const store = createStore(openSqlite(":memory:"), () => now);
+    await store.migrate();
+    await store.savePapers(Array.from({ length: count }, (_, k) => paper(`p${k}`, k + 1)));
+    for (let k = 0; k < count; k++) await store.saveScores(`p${k}`, onFive);
+    now = new Date("2026-12-12T06:30:00Z");
+    return store;
+  }
+  const byId = async (store: Store) => new Map((await store.listItems()).map((i) => [i.paper.id, i]));
+  /** A model that records which paper each prompt was for. */
+  const recording = (answer: (title: string) => string | Error) => {
+    const asked: string[] = [];
+    const m: ModelAdapter = {
+      generateJson: async (prompt) => {
+        const title = /Title: (.*)/.exec(prompt)![1]!;
+        asked.push(title);
+        const a = answer(title);
+        if (a instanceof Error) throw a;
+        return a;
+      },
+    };
+    return { m, asked };
+  };
+
+  it("judges papers on 1-5 again, newest first, one call each, and keeps when each was first judged", async () => {
+    const store = await oldStore(3);
+    const { m, asked } = recording(() => good);
+    expect(await rejudgePapers({ model: m, store })).toEqual({ rejudged: 3, skipped: 0, waiting: 0, quotaReached: false });
+    expect(asked).toEqual(["Paper p2", "Paper p1", "Paper p0"]);
+    const items = await byId(store);
+    expect(items.get("p0")!.judged).toMatchObject({ scale: 10, opportunity: 8, opportunityReason: "open code" });
+    expect([...items.values()].map((i) => i.judgedAt)).toEqual(Array(3).fill("2026-12-01T06:30:00.000Z"));
+  });
+
+  it("does as many as the run allows and leaves the rest waiting", async () => {
+    const store = await oldStore(5);
+    const { m, asked } = recording(() => good);
+    expect(await rejudgePapers({ model: m, store, limit: 2 })).toEqual({ rejudged: 2, skipped: 0, waiting: 3, quotaReached: false });
+    expect(asked).toEqual(["Paper p4", "Paper p3"]);
+    expect(await rejudgePapers({ model: model(0, quota), store, limit: 0 })).toEqual({ rejudged: 0, skipped: 0, waiting: 3, quotaReached: false });
+  });
+
+  it("makes no calls once every paper is on the 1-10 scale", async () => {
+    const store = await oldStore(2);
+    await rejudgePapers({ model: model(9, quota), store });
+    const { m, asked } = recording(() => good);
+    expect(await rejudgePapers({ model: m, store })).toEqual({ rejudged: 0, skipped: 0, waiting: 0, quotaReached: false });
+    expect(asked).toEqual([]);
+  });
+
+  it("stops cleanly when the quota runs out, and the papers it didn't reach keep their 1-5 scores", async () => {
+    const store = await oldStore(4);
+    const lines: string[] = [];
+    expect(await rejudgePapers({ model: model(1, quota), store, log: (l) => lines.push(l) })).toEqual({ rejudged: 1, skipped: 0, waiting: 3, quotaReached: true });
+    const items = await byId(store);
+    expect(items.get("p3")!.judged.scale).toBe(10);
+    for (const id of ["p0", "p1", "p2"]) expect(items.get(id)!.judged).toEqual(onFive);
+    expect(lines.join("\n")).toContain("quota reached after 1 of 4");
+  });
+
+  it("never loses a paper's scores when its new reply fails the check: it keeps the old ones and waits", async () => {
+    const store = await oldStore(3);
+    const { m } = recording((title) => (title === "Paper p1" ? JSON.stringify({ ...JSON.parse(good), opportunity: 11 }) : good));
+    expect(await rejudgePapers({ model: m, store })).toEqual({ rejudged: 2, skipped: 1, waiting: 1, quotaReached: false });
+    expect((await byId(store)).get("p1")!.judged).toEqual(onFive);
+    expect((await store.listPapersToRejudge(10, 10)).map((x) => x.id)).toEqual(["p1"]);
+  });
+
+  it("fails the run on failures in a row, keeping every paper's scores", async () => {
+    const store = await oldStore(FAILURES_IN_A_ROW + 1);
+    await expect(rejudgePapers({ model: model(0, new Error("Gemini call failed (HTTP 500)")), store })).rejects.toThrow("HTTP 500");
+    for (const i of (await byId(store)).values()) expect(i.judged).toEqual(onFive);
+  });
+
+  it("leaves the owner's thumbs, saves, notes, hidden papers and marks as they were", async () => {
+    const store = await oldStore(3);
+    await store.saveFeedback(owner, "p0", "thumbs_up");
+    await store.saveFeedback(owner, "p1", "save");
+    await store.updateSaved(owner, "p1", { note: "build this", status: "building" });
+    await store.hideItem(owner, "p2");
+    await store.saveMarks(owner, "p1", { add: [{ id: "m1", page: 1, kind: "pen", colour: "ink", size: 2, points: [[1, 2, 0.5]] }], remove: [] });
+    const before = { feedback: await store.listFeedback(owner), saved: await store.listSaved(owner), hidden: await store.listHidden(owner), marks: await store.listMarks(owner, "p1") };
+    await rejudgePapers({ model: model(9, quota), store });
+    expect({ feedback: await store.listFeedback(owner), saved: await store.listSaved(owner), hidden: await store.listHidden(owner), marks: await store.listMarks(owner, "p1") }).toEqual(before);
+  });
+
+  it("leaves papers outside today's industries on their old scale", async () => {
+    const store = await oldStore(1);
+    await store.savePapers([{ ...paper("robotics", 9), categories: ["cs.RO"] }]);
+    await store.saveScores("robotics", onFive);
+    expect(await rejudgePapers({ model: model(9, quota), store })).toEqual({ rejudged: 1, skipped: 0, waiting: 0, quotaReached: false });
+    expect((await byId(store)).get("robotics")!.judged.scale).toBe(5);
   });
 });

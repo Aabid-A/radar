@@ -57,7 +57,7 @@ export function ItemCard({ item, given, hidden, isNew = false }: { item: RankedI
         <a href={paperPath(paper.id)}>{paper.title}</a>
       </h2>
       <p className="summary">{judged.opportunityReason}</p>
-      <ul className="scores" aria-label="Scores out of 5">
+      <ul className="scores" aria-label={`Scores out of ${judged.scale}`}>
         {AXES.map(([key, name]) => (
           <li key={key}>
             <span className="score-name">{name}</span>
@@ -84,7 +84,10 @@ export function ItemCard({ item, given, hidden, isNew = false }: { item: RankedI
             {AXES.map(([key, name]) => (
               <div key={key}>
                 <dt>
-                  {name} <span className="muted">{judged[key]} of 5</span>
+                  {name}{" "}
+                  <span className="muted">
+                    {judged[key]} of {judged.scale}
+                  </span>
                 </dt>
                 <dd>{judged[`${key}Reason`]}</dd>
               </div>

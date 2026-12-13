@@ -38,6 +38,11 @@ judge stops cleanly: the job stays green, the log says how many papers wait, and
 next day's run carries on with them. Any other judge error skips that paper, which is
 tried again next run; three errors in a row fail the run.
 
+Scores went from 1-5 to 1-10 in ADR 0013. The laptop's daily update judges stored
+papers again on the new scale; this pipeline doesn't. Papers still on 1-5 rank and
+show correctly, and `npm run rejudge:papers` with the production `DATABASE_URL`
+judges up to 200 of them again, one Gemini call each.
+
 `digest.yml` and the `factory-*` workflows run the agent workflow, not Radar, and
 need no deploy secrets.
 

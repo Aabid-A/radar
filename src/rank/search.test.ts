@@ -90,7 +90,7 @@ describe("industriesOf", () => {
 });
 
 describe("searchItems", () => {
-  const judged = (o: number, c = 3) => ({ opportunity: o, opportunityReason: "", commercial: c, commercialReason: "", difficulty: 3, difficultyReason: "", barriers: 3, barriersReason: "" });
+  const judged = (o: number, c = 3) => ({ opportunity: o, opportunityReason: "", commercial: c, commercialReason: "", difficulty: 3, difficultyReason: "", barriers: 3, barriersReason: "", scale: 5 as const });
   const stored = (id: string, title: string, o: number, c?: number): Item =>
     ({ paper: { id, title, abstract: "", authors: [], categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z" }, judged: judged(o, c), citationCount: null, repos: [], judgedAt: "" }) as unknown as Item;
   const none = { liked: [], disliked: [] };
@@ -120,7 +120,7 @@ describe("searchItems", () => {
 });
 
 describe("search by meaning", () => {
-  const judged = (o: number) => ({ opportunity: o, opportunityReason: "", commercial: 3, commercialReason: "", difficulty: 3, difficultyReason: "", barriers: 3, barriersReason: "" });
+  const judged = (o: number) => ({ opportunity: o, opportunityReason: "", commercial: 3, commercialReason: "", difficulty: 3, difficultyReason: "", barriers: 3, barriersReason: "", scale: 5 as const });
   const stored = (id: string, title: string, o = 3): Item =>
     ({ paper: { id, title, abstract: "", authors: [], categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z" }, judged: judged(o), citationCount: null, repos: [], judgedAt: "" }) as unknown as Item;
   const none = { liked: [], disliked: [] };

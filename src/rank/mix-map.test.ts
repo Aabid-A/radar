@@ -10,7 +10,7 @@ const item = (id: string, o: number, c: number, d: number, b: number, citations:
     id, title: `Paper ${id}`, authors: ["A"], abstract: "x", categories: ["cs.RO"],
     publishedAt: "2026-12-09T10:00:00Z", updatedAt: "2026-12-09T10:00:00Z", absUrl: `https://arxiv.org/abs/${id}`, pdfUrl: null,
   },
-  judged: { opportunity: o, opportunityReason: "", commercial: c, commercialReason: "", difficulty: d, difficultyReason: "", barriers: b, barriersReason: "" },
+  judged: { opportunity: o, opportunityReason: "", commercial: c, commercialReason: "", difficulty: d, difficultyReason: "", barriers: b, barriersReason: "" , scale: 5 as const},
   citationCount: citations, repos: [],
 });
 

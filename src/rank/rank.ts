@@ -1,5 +1,6 @@
 import { INDUSTRIES, RANK_CONFIG, type Industry } from "@/config/industries";
 import type { Item, RankedItem } from "@/store/types";
+import { RANK_SCALE, rankScore } from "./scale";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -18,12 +19,21 @@ export const isIndustry = (s: string): s is Industry => Object.hasOwn(INDUSTRIES
 
 export type Weights = { opportunity: number; commercial: number; difficulty: number; barriers: number };
 
+/**
+ * Sum of weight x score, with every score on the 1-10 range (src/rank/scale.ts), so papers judged on 1-5 and on 1-10
+ * rank against each other fairly.
+ */
 export function combinedScore(j: Item["judged"], w: Weights = RANK_CONFIG.weights): number {
-  return w.opportunity * j.opportunity + w.commercial * j.commercial + w.difficulty * j.difficulty + w.barriers * j.barriers;
+  return (
+    w.opportunity * rankScore(j, "opportunity") +
+    w.commercial * rankScore(j, "commercial") +
+    w.difficulty * rankScore(j, "difficulty") +
+    w.barriers * rankScore(j, "barriers")
+  );
 }
 
 const SCORE_MIN = 1;
-const SCORE_MAX = 5;
+const SCORE_MAX = RANK_SCALE;
 
 /** Lowest and highest combined score the weights can give, with every axis scored SCORE_MIN to SCORE_MAX. */
 function combinedRange(w: Weights): { min: number; max: number } {

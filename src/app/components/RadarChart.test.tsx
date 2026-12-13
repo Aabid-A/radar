@@ -2,16 +2,19 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { strengths } from "@/rank/strengths";
-import type { RankedItem } from "@/store/types";
+import type { Judged, RankedItem } from "@/store/types";
 
 vi.mock("@/app/feedback/actions", () => ({ react: "/", save: "/", notForMe: "/", undoNotForMe: "/" }));
 const { corners, RadarChart, RadarMark } = await import("./RadarChart");
 const { ItemRow } = await import("./ItemCard");
 
-const judged = {
-  opportunity: 4, opportunityReason: "why opportunity", commercial: 5, commercialReason: "why commercial",
-  difficulty: 3, difficultyReason: "why difficulty", barriers: 4, barriersReason: "why barriers",
+const judged: Judged = {
+  scale: 10,
+  opportunity: 8, opportunityReason: "why opportunity", commercial: 10, commercialReason: "why commercial",
+  difficulty: 5, difficultyReason: "why difficulty", barriers: 7, barriersReason: "why barriers",
 };
+/** The same paper as judged on 1-5 before ADR 0013: each point is the same share of its scale. */
+const onFive: Judged = { ...judged, scale: 5, opportunity: 4, commercial: 5, difficulty: 3, barriers: 4 };
 const shape = (html: string) => /class="radar-shape" points="([^"]+)"/.exec(html)?.[1];
 
 describe("the radar chart's shape", () => {
@@ -19,14 +22,29 @@ describe("the radar chart's shape", () => {
     expect(corners([0, 0], 10, [4, 5, 3, 2])).toEqual([[0, -40], [50, 0], [0, 30], [-20, 0]]);
   });
 
-  it("draws the turned-around scores: difficulty 3 is 3 out, barriers 4 is 2 out", () => {
+  it("draws each point as a share of the paper's scale: easy to build is 11 minus difficulty 5, low barriers 11 minus 7", () => {
     expect(shape(renderToStaticMarkup(createElement(RadarMark, { strengths: strengths(judged) })))).toBe("40,11.2 76,40 40,61.6 25.6,40");
     expect(shape(renderToStaticMarkup(createElement(RadarChart, { strengths: strengths(judged) })))).toBe("200,80 300,160 200,220 160,160");
   });
 
-  it("reaches the outer ring for a paper that is best at everything", () => {
-    const best = renderToStaticMarkup(createElement(RadarMark, { strengths: strengths({ ...judged, opportunity: 5, difficulty: 1, barriers: 1 }) }));
-    expect(shape(best)).toBe(/class="radar-edge" points="([^"]+)"/.exec(best)?.[1]);
+  it("draws a paper still on 1-5 in the same frame: 4 of 5 sits where 8 of 10 does", () => {
+    for (const chart of [RadarMark, RadarChart])
+      expect(shape(renderToStaticMarkup(createElement(chart, { strengths: strengths(onFive) })))).toBe(shape(renderToStaticMarkup(createElement(chart, { strengths: strengths(judged) }))));
+  });
+
+  it("reaches the outer ring for a paper that is best at everything, on either scale", () => {
+    for (const best of [{ ...judged, opportunity: 10, difficulty: 1, barriers: 1 }, { ...onFive, opportunity: 5, difficulty: 1, barriers: 1 }]) {
+      const html = renderToStaticMarkup(createElement(RadarMark, { strengths: strengths(best) }));
+      expect(shape(html)).toBe(/class="radar-edge" points="([^"]+)"/.exec(html)?.[1]);
+    }
+  });
+
+  it("labels each value with its own scale, never a 1-5 score as out of 10", () => {
+    const text = (j: Judged) => renderToStaticMarkup(createElement(RadarChart, { strengths: strengths(j) })).replace(/<[^>]+>/g, " ");
+    expect(text(judged)).toContain("Opportunity 8 of 10");
+    expect(text(onFive)).toContain("Opportunity 4 of 5");
+    expect(text(onFive)).not.toContain("of 10");
+    expect(renderToStaticMarkup(createElement(RadarChart, { strengths: strengths(onFive) }))).toContain('aria-label="Opportunity 4, Commercial 5, Easy to build 3, Low barriers 2, each out of 5"');
   });
 });
 
@@ -40,14 +58,14 @@ describe("a row's chart", () => {
   it("is a closed button that says the score and all four values", () => {
     const button = /<button type="button"[^>]*>/.exec(row(false))![0];
     expect(button).toContain('aria-expanded="false"');
-    expect(button).toContain('aria-label="Score 71 out of 100. Opportunity 4, Commercial 5, Easy to build 3, Low barriers 2, each out of 5. Chart and reasons for A paper"');
+    expect(button).toContain('aria-label="Score 71 out of 100. Opportunity 8, Commercial 10, Easy to build 6, Low barriers 4, each out of 10. Chart and reasons for A paper"');
     const panel = /aria-controls="([^"]+)"/.exec(button)![1];
     expect(row(false)).toMatch(new RegExp(`<div id="${panel}" class="row-chart" hidden="">`));
   });
 
   it("holds the four reasons, with the judge's own score where the point is turned around", () => {
     const text = row(false).replace(/<[^>]+>/g, "");
-    for (const part of ["Opportunity 4 of 5why opportunity", "Commercial 5 of 5why commercial", "Easy to build 3 of 5 (difficulty 3 of 5)why difficulty", "Low barriers 2 of 5 (barriers 4 of 5)why barriers"])
+    for (const part of ["Opportunity 8 of 10why opportunity", "Commercial 10 of 10why commercial", "Easy to build 6 of 10 (difficulty 5 of 10)why difficulty", "Low barriers 4 of 10 (barriers 7 of 10)why barriers"])
       expect(text).toContain(part);
   });
 

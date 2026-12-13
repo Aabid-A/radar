@@ -28,7 +28,7 @@ import {
 
 const item = (id: string, cats: string[], o: number, c = 3): Item => ({
   paper: { id, title: id, authors: [], abstract: "x", categories: cats, publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null },
-  judged: { opportunity: o, opportunityReason: "o", commercial: c, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" },
+  judged: { opportunity: o, opportunityReason: "o", commercial: c, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" , scale: 5 as const},
   citationCount: null,
   repos: [],
   judgedAt: "2026-12-01T06:00:00Z",

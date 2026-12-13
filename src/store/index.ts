@@ -6,7 +6,7 @@ import { parseMark, type Mark } from "@/pdf/marks";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
-import { PERSONAL_ANON_ID, SAVED_STATUSES, TODAY_VISIT_KEY, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type Store, type Visit } from "./types";
+import { PERSONAL_ANON_ID, SAVED_STATUSES, TODAY_VISIT_KEY, type Briefing, type Db, type Enrichment, type Item, type Judged, type RankedItem, type Reader, type SavedStatus, type ScoreScale, type Store, type Visit } from "./types";
 
 export type { Db, Store } from "./types";
 
@@ -45,6 +45,14 @@ function toReader(r: Record<string, unknown>): Reader {
     industries: JSON.parse(String(r.industries)) as string[],
     unsubscribed: r.unsubscribed_at !== null,
   };
+}
+
+/** A stored scale: 10, or 5 for anything else (rows and briefings from before scales were recorded are 1-5). */
+const toScale = (v: unknown): ScoreScale => (Number(v) === 10 ? 10 : 5);
+
+/** A briefing's frozen items. Briefings published before scales were recorded have none: their scores are 1-5. */
+function frozenItems(json: unknown): RankedItem[] {
+  return (JSON.parse(String(json)) as RankedItem[]).map((i) => ({ ...i, judged: { ...i.judged, scale: toScale(i.judged.scale) } }));
 }
 
 /** One key per owner for tables keyed by owner (visits). */
@@ -186,9 +194,38 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
       await db.run("DELETE FROM paper_scores WHERE paper_id = ?", [paperId]);
       await db.run(
         `INSERT INTO paper_scores (paper_id, opportunity, opportunity_reason, commercial, commercial_reason,
-           difficulty, difficulty_reason, barriers, barriers_reason, judged_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [paperId, j.opportunity, j.opportunityReason, j.commercial, j.commercialReason, j.difficulty, j.difficultyReason, j.barriers, j.barriersReason, now().toISOString()],
+           difficulty, difficulty_reason, barriers, barriers_reason, scale, judged_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [paperId, j.opportunity, j.opportunityReason, j.commercial, j.commercialReason, j.difficulty, j.difficultyReason, j.barriers, j.barriersReason, j.scale, now().toISOString()],
       );
+    },
+
+    async saveRejudged(paperId, j) {
+      // one UPDATE, so the old scores stay whole until the new ones replace them; judged_at is kept
+      const changed = await db.run(
+        `UPDATE paper_scores SET opportunity = ?, opportunity_reason = ?, commercial = ?, commercial_reason = ?,
+           difficulty = ?, difficulty_reason = ?, barriers = ?, barriers_reason = ?, scale = ? WHERE paper_id = ?`,
+        [j.opportunity, j.opportunityReason, j.commercial, j.commercialReason, j.difficulty, j.difficultyReason, j.barriers, j.barriersReason, j.scale, paperId],
+      );
+      return changed > 0;
+    },
+
+    async listPapersToRejudge(scale, limit, categories) {
+      const only = inCategories(categories);
+      const rows = await db.query(
+        `SELECT p.* FROM papers p JOIN paper_scores s ON s.paper_id = p.id
+         WHERE s.scale < ?${only.sql} ORDER BY p.published_at DESC, p.id LIMIT ?`,
+        [scale, ...only.params, limit],
+      );
+      return rows.map(toPaper);
+    },
+
+    async countPapersToRejudge(scale, categories) {
+      const only = inCategories(categories);
+      const [row] = await db.query(
+        `SELECT COUNT(*) AS n FROM papers p JOIN paper_scores s ON s.paper_id = p.id WHERE s.scale < ?${only.sql}`,
+        [scale, ...only.params],
+      );
+      return Number(row?.n ?? 0);
     },
 
     async listPapersToJudge(limit, categories) {
@@ -255,7 +292,7 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
       ];
       const rows = await db.query(
         `SELECT p.*, s.opportunity, s.opportunity_reason, s.commercial, s.commercial_reason, s.difficulty,
-           s.difficulty_reason, s.barriers, s.barriers_reason, s.judged_at, e.citation_count
+           s.difficulty_reason, s.barriers, s.barriers_reason, s.scale, s.judged_at, e.citation_count
          FROM papers p JOIN paper_scores s ON s.paper_id = p.id
          LEFT JOIN paper_enrichment e ON e.paper_id = p.id
          ${where}
@@ -280,6 +317,7 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
         const paper = toPaper(r);
         const repos = reposOf.get(paper.id) ?? [];
         const judged: Judged = {
+          scale: toScale(r.scale),
           opportunity: Number(r.opportunity),
           opportunityReason: String(r.opportunity_reason),
           commercial: Number(r.commercial),
@@ -316,8 +354,8 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
     async getBriefing(industry, week): Promise<Briefing | undefined> {
       const [r] = await db.query("SELECT * FROM briefings WHERE industry = ? AND week = ?", [industry, week]);
       if (!r) return undefined;
-      return { industry, week, items: JSON.parse(String(r.items)) as RankedItem[],
-        candidates: JSON.parse(String(r.candidates ?? "[]")) as RankedItem[],
+      return { industry, week, items: frozenItems(r.items),
+        candidates: frozenItems(r.candidates ?? "[]"),
         publishedAt: String(r.published_at) };
     },
 

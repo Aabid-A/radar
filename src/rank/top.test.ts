@@ -13,7 +13,7 @@ const item = (id: string, o: number, c: number, d: number, b: number): Item => (
     id, title: `Paper ${id}`, authors: ["A"], abstract: "x", categories: ["cs.CR"],
     publishedAt: "2026-12-09T10:00:00Z", updatedAt: "2026-12-09T10:00:00Z", absUrl: `u/${id}`, pdfUrl: null,
   },
-  judged: { opportunity: o, opportunityReason: "o", commercial: c, commercialReason: "c", difficulty: d, difficultyReason: "d", barriers: b, barriersReason: "b" },
+  judged: { opportunity: o, opportunityReason: "o", commercial: c, commercialReason: "c", difficulty: d, difficultyReason: "d", barriers: b, barriersReason: "b" , scale: 5 as const},
   citationCount: null, repos: [],
 });
 

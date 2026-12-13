@@ -13,7 +13,7 @@ const item = (id: string, cat: string, o: number, judgedAt: string | undefined):
     id, title: `Paper ${id}`, authors: ["A"], abstract: "x", categories: [cat],
     publishedAt: "2026-12-09T10:00:00Z", updatedAt: "2026-12-09T10:00:00Z", absUrl: `u/${id}`, pdfUrl: null,
   },
-  judged: { opportunity: o, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" },
+  judged: { opportunity: o, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" , scale: 5 as const},
   citationCount: null, repos: [], judgedAt,
 });
 
@@ -79,7 +79,8 @@ describe("todayItems", () => {
   it("orders by thumbs, personal boost and the mix", () => {
     const two = [item("a", "cs.CR", 4, at(10, 9)), item("b", "cs.CR", 3, at(10, 9))];
     expect(ids(todayItems(two))).toEqual(["a", "b"]);
-    expect(ids(todayItems(two, { boost: new Map([["b", 5]]) }))).toEqual(["b", "a"]);
+    // a point of opportunity on 1-5 is 6.75 points of combined score on the 1-10 range (3 x 9/4)
+    expect(ids(todayItems(two, { boost: new Map([["b", 7]]) }))).toEqual(["b", "a"]);
     expect(ids(todayItems(two, { feedback: new Map([["b", 10]]) }))).toEqual(["b", "a"]);
     // the reader's mix sets the weights: Today orders like rerank does for that point
     const hard = item("hard", "cs.CR", 5, at(10, 9));

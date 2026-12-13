@@ -41,7 +41,7 @@ beforeEach(async () => {
   await store.migrate();
   // listItems gives judged papers only
   await store.savePapers([paper("2412.01234", "Attention: “all” you need?"), paper("2412.05678", "Unread")]);
-  const judged = { opportunity: 3, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 3, difficultyReason: "r", barriers: 3, barriersReason: "r" };
+  const judged = { opportunity: 3, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 3, difficultyReason: "r", barriers: 3, barriersReason: "r" , scale: 5 as const};
   await store.saveScores("2412.01234", judged);
   await store.saveScores("2412.05678", judged);
   await store.saveMarks(PERSONAL_OWNER, "2412.01234", { add: MARKS, remove: [] });
