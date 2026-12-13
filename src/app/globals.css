@@ -2245,3 +2245,278 @@ body:has(.paper-charted) .site-footer-personal {
     padding: var(--s3) var(--s4);
   }
 }
+
+/* ---- the PDF reader (personal mode, /read/<id>) ---- */
+main.reader {
+  max-width: none;
+  padding: 0 0 var(--s8);
+}
+
+.reader-title {
+  max-width: var(--measure-reading);
+  margin: 0 auto;
+  padding: var(--s5) var(--s4) var(--s3);
+  font-size: var(--text-title);
+  letter-spacing: var(--tracking-title);
+}
+
+.reader-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  padding: var(--s1) var(--s4);
+  border-bottom: var(--border-width) solid var(--line);
+  background: var(--bg);
+}
+
+.reader-group {
+  display: flex;
+  align-items: center;
+}
+
+.reader-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-width: var(--tap-target);
+  min-height: var(--tap-target);
+  padding: 0 var(--s2);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-small);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--duration-ui) var(--ease), border-color var(--duration-ui) var(--ease);
+}
+
+.reader-tool:hover {
+  background: var(--quiet-hover);
+  color: var(--ink);
+}
+
+.reader-tool[aria-checked="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.reader-tool:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+
+.reader-tool:disabled {
+  opacity: var(--opacity-muted);
+  cursor: default;
+}
+
+.reader-tool:disabled:hover {
+  background: transparent;
+}
+
+.reader-icon {
+  width: var(--reader-icon);
+  height: var(--reader-icon);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--reader-icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.reader-swatch-dot {
+  width: var(--reader-swatch);
+  height: var(--reader-swatch);
+  border-radius: var(--radius-pill);
+}
+
+.reader-swatch[aria-checked="true"] .reader-swatch-dot {
+  box-shadow: 0 0 0 var(--reader-swatch-ring) var(--bg), 0 0 0 calc(2 * var(--reader-swatch-ring)) var(--accent);
+}
+
+/* the ink swatch is near-black: a ring keeps it visible on the dark ground */
+.swatch-ink {
+  background: var(--mark-ink);
+  box-shadow: 0 0 0 var(--border-width) var(--line-control);
+}
+
+.swatch-red {
+  background: var(--mark-red);
+}
+
+.swatch-blue {
+  background: var(--mark-blue);
+}
+
+.swatch-yellow {
+  background: var(--mark-yellow);
+}
+
+.swatch-green {
+  background: var(--mark-green);
+}
+
+.swatch-pink {
+  background: var(--mark-pink);
+}
+
+.reader-zoom-level {
+  min-width: 3.5em;
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  color: var(--muted);
+  text-align: center;
+}
+
+.reader-save {
+  margin: 0 0 0 auto;
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.reader-save[data-state="retrying"],
+.reader-save[data-state="refused"] {
+  color: var(--accent);
+}
+
+.reader-arxiv {
+  color: var(--ink-soft);
+}
+
+.reader-column {
+  overflow-x: auto;
+  padding: var(--s4);
+}
+
+/* wider than the column when zoomed in: centred while it fits, scrolled sideways when it doesn't */
+.reader-pages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  width: max-content;
+  margin: 0 auto;
+}
+
+.reader-page {
+  position: relative;
+  background: var(--paper);
+}
+
+.reader-canvas,
+.reader-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/*
+ * The marks layer takes the pen and the mouse; a finger still pans and pinches (the Pencil's own touches are
+ * stopped in PdfReader.tsx). No text selection or callout under a long press of the Pencil.
+ */
+.reader-marks {
+  touch-action: pan-x pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+  mix-blend-mode: multiply;
+}
+
+.reader-marks[data-tool="eraser"] {
+  cursor: cell;
+}
+
+.reader-highlights,
+.reader-live-highlighter {
+  opacity: var(--highlight-opacity);
+}
+
+.mark-ink {
+  fill: var(--mark-ink);
+}
+
+.mark-red {
+  fill: var(--mark-red);
+}
+
+.mark-blue {
+  fill: var(--mark-blue);
+}
+
+.mark-yellow {
+  fill: var(--mark-yellow);
+}
+
+.mark-green {
+  fill: var(--mark-green);
+}
+
+.mark-pink {
+  fill: var(--mark-pink);
+}
+
+.reader-loading,
+.reader-problem {
+  max-width: var(--measure-reading);
+  margin: 0 auto;
+  color: var(--ink-soft);
+}
+
+.reader-loading p,
+.reader-problem p {
+  margin: var(--s4) 0;
+}
+
+.reader-page-skeleton {
+  aspect-ratio: var(--reader-page-ratio);
+  background: var(--surface);
+}
+
+.reader-problem-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.reader-problem .button {
+  border-color: var(--line-control);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.reader-problem .button:hover {
+  border-color: var(--ink);
+}
+
+.reader-problem .button:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+
+/* phones: a tighter toolbar, the way back as an icon */
+@media (max-width: 640px) {
+  .reader-toolbar {
+    padding: var(--s1) var(--s2);
+    gap: 0 var(--s1);
+  }
+
+  .reader-back span {
+    display: none;
+  }
+
+  .reader-column {
+    padding: var(--s2);
+  }
+}

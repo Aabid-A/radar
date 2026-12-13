@@ -25,8 +25,10 @@ export type PoliteFetchDeps = {
   makeError: (message: string) => Error;
 };
 
-/** Returns the body text, or `undefined` when the server answers 404. */
-export function createPoliteFetcher(deps: PoliteFetchDeps) {
+type Requester = <T>(url: string, read: (res: Response) => Promise<T>) => Promise<T | undefined>;
+
+/** The shared part: one rate limit per fetcher, retries with back-off, and the time limit. `undefined` on a 404. */
+function createRequester(deps: Omit<PoliteFetchDeps, "cache" | "cacheTtlMs">): Requester {
   const doFetch = deps.fetch ?? fetch;
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const now = deps.now ?? Date.now;
@@ -38,16 +40,12 @@ export function createPoliteFetcher(deps: PoliteFetchDeps) {
     lastRequestAt = now();
   }
 
-  async function request(url: string, { signal, fits }: TimeLimit): Promise<string | undefined> {
+  async function request<T>(url: string, read: (res: Response) => Promise<T>, { signal, fits }: TimeLimit): Promise<T | undefined> {
     for (let attempt = 0; ; attempt++) {
       await rateLimit();
       // With a signal, retries are real on a page: without one, Next.js answers a repeated fetch with the first reply.
       const res = await doFetch(url, { headers: { "User-Agent": deps.userAgent, ...deps.headers }, signal });
-      if (res.ok) {
-        const body = await res.text();
-        await deps.cache?.set(url, body, now());
-        return body;
-      }
+      if (res.ok) return read(res);
       if (res.status === 404) return undefined;
       const rateLimited = res.status === 429 || (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0");
       const retryable = rateLimited || res.status >= 500;
@@ -60,14 +58,43 @@ export function createPoliteFetcher(deps: PoliteFetchDeps) {
     }
   }
 
-  return async function getText(url: string): Promise<string | undefined> {
-    const cached = await deps.cache?.get(url);
-    if (cached && now() - cached.storedAt < deps.cacheTtlMs) return cached.body;
+  return async (url, read) => {
     try {
-      return await withTimeLimit(deps.maxTotalMs, (limit) => request(url, limit), now);
+      return await withTimeLimit(deps.maxTotalMs, (limit) => request(url, read, limit), now);
     } catch (e) {
       if (e instanceof TimeLimitError) throw deps.makeError(`request got ${e.message}`);
       throw e;
     }
   };
+}
+
+/** Returns the body text, or `undefined` when the server answers 404. */
+export function createPoliteFetcher(deps: PoliteFetchDeps) {
+  const now = deps.now ?? Date.now;
+  const request = createRequester(deps);
+  return async function getText(url: string): Promise<string | undefined> {
+    const cached = await deps.cache?.get(url);
+    if (cached && now() - cached.storedAt < deps.cacheTtlMs) return cached.body;
+    return request(url, async (res) => {
+      const body = await res.text();
+      await deps.cache?.set(url, body, now());
+      return body;
+    });
+  };
+}
+
+/**
+ * Returns the body as bytes, or `undefined` on a 404, for files such as PDFs. No response cache: the caller keeps
+ * the file (src/pdf/pdf-files.ts). A body over `maxBytes` is refused.
+ */
+export function createPoliteByteFetcher(deps: Omit<PoliteFetchDeps, "cache" | "cacheTtlMs"> & { maxBytes: number }) {
+  const request = createRequester(deps);
+  const tooLarge = () => deps.makeError(`file is larger than ${deps.maxBytes} bytes`);
+  return (url: string): Promise<Uint8Array | undefined> =>
+    request(url, async (res) => {
+      if (Number(res.headers.get("content-length")) > deps.maxBytes) throw tooLarge();
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (bytes.byteLength > deps.maxBytes) throw tooLarge();
+      return bytes;
+    });
 }

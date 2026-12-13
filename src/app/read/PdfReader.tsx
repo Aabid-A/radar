@@ -1,0 +1,211 @@
+"use client";
+
+import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Mark, PageSize } from "@/pdf/marks";
+import { PdfPage, type Tool } from "./PdfPage";
+import { nextZoom, stepDensity } from "./render-scale";
+import { ReaderToolbar } from "./ReaderToolbar";
+import { useMarks } from "./use-marks";
+
+type Props = {
+  pdfUrl: string;
+  marksUrl: string;
+  marks: readonly Mark[];
+  /** The original on arXiv, always one tap away. */
+  arxivUrl: string;
+  paperUrl: string;
+};
+
+type Loaded = { doc: PDFDocumentProxy; sizes: PageSize[] };
+type Failure = "unreachable" | "not-at-source" | "unreadable";
+
+/** The widest a page is drawn at zoom 1, in CSS pixels: a comfortable reading width on a laptop. */
+const PAGE_MAX_WIDTH = 900;
+
+/** PDF.js, loaded in the browser only, with its worker; once per page load. */
+let pdfjs: Promise<typeof import("pdfjs-dist/legacy/build/pdf.mjs")> | undefined;
+function loadPdfJs() {
+  pdfjs ??= import("pdfjs-dist/legacy/build/pdf.mjs").then((lib) => {
+    lib.GlobalWorkerOptions.workerPort = new Worker(new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url), { type: "module" });
+    return lib;
+  });
+  return pdfjs;
+}
+
+/** Screen pixels per CSS pixel, pinch zoom included, in quarter steps; follows the screen as it changes. */
+function useDensity(): number {
+  const [density, setDensity] = useState(1);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = () => setDensity(stepDensity(window.devicePixelRatio * (window.visualViewport?.scale ?? 1)));
+    // redrawn once a pinch settles, not on every step of it
+    const later = () => {
+      clearTimeout(timer);
+      timer = setTimeout(read, 250);
+    };
+    read();
+    window.addEventListener("resize", later);
+    window.visualViewport?.addEventListener("resize", later);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", later);
+      window.visualViewport?.removeEventListener("resize", later);
+    };
+  }, []);
+  return density;
+}
+
+/**
+ * Radar's PDF reader: the paper's pages, the reader's marks on them, and the toolbar. On the iPad the Pencil draws
+ * and a finger scrolls and zooms; on a laptop the mouse or trackpad draws and the wheel scrolls.
+ */
+export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl }: Props) {
+  const [loaded, setLoaded] = useState<Loaded>();
+  const [failure, setFailure] = useState<Failure>();
+  const [attempt, setAttempt] = useState(0);
+  const [tool, setTool] = useState<Tool>({ kind: "pen", colour: "ink" });
+  const [zoom, setZoom] = useState(1);
+  const [columnWidth, setColumnWidth] = useState(0);
+  const column = useRef<HTMLDivElement>(null);
+  const density = useDensity();
+  const { pages, commit, undo, canUndo, state } = useMarks(marksUrl, stored);
+
+  useEffect(() => {
+    let task: PDFDocumentLoadingTask | undefined;
+    let gone = false;
+    const abort = new AbortController();
+    (async () => {
+      const res = await fetch(pdfUrl, { signal: abort.signal }).catch(() => undefined);
+      if (gone) return;
+      if (!res?.ok) return setFailure(res?.status === 404 ? "not-at-source" : "unreachable");
+      const data = new Uint8Array(await res.arrayBuffer());
+      const lib = await loadPdfJs();
+      if (gone) return;
+      task = lib.getDocument({ data });
+      const doc = await task.promise;
+      const sizes: PageSize[] = [];
+      for (let n = 1; n <= doc.numPages; n++) {
+        const { width, height } = (await doc.getPage(n)).getViewport({ scale: 1 });
+        sizes.push({ width, height });
+      }
+      if (!gone) setLoaded({ doc, sizes });
+    })().catch(() => !gone && setFailure("unreadable"));
+    return () => {
+      gone = true;
+      abort.abort();
+      void task?.destroy();
+    };
+  }, [pdfUrl, attempt]);
+
+  // the reading column's width, which zoom 1 fits the pages to
+  useEffect(() => {
+    const el = column.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setColumnWidth(e?.contentRect.width ?? 0));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // A Pencil on iPad Safari would also scroll the page. Its touches say "stylus": stopping them keeps the page still
+  // while the pointer events still draw. A finger's touches are left alone, so it scrolls and pinches as usual.
+  useEffect(() => {
+    const el = column.current;
+    if (!el) return;
+    const stopStylus = (e: TouchEvent) => {
+      if ([...e.changedTouches].some((t) => (t as Touch & { touchType?: string }).touchType === "stylus")) e.preventDefault();
+    };
+    el.addEventListener("touchstart", stopStylus, { passive: false });
+    el.addEventListener("touchmove", stopStylus, { passive: false });
+    return () => {
+      el.removeEventListener("touchstart", stopStylus);
+      el.removeEventListener("touchmove", stopStylus);
+    };
+  }, []);
+
+  // Cmd-Z or Ctrl-Z undoes the last mark
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        undo();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo]);
+
+  const onZoom = useCallback((direction: 1 | -1) => setZoom((z) => nextZoom(z, direction)), []);
+  const pageWidth = Math.round(Math.min(columnWidth, PAGE_MAX_WIDTH) * zoom);
+
+  return (
+    <div className="reader-body">
+      <ReaderToolbar
+        tool={tool}
+        onTool={setTool}
+        onUndo={undo}
+        canUndo={canUndo}
+        zoom={zoom}
+        onZoom={onZoom}
+        saveState={state}
+        arxivUrl={arxivUrl}
+        paperUrl={paperUrl}
+        disabled={!loaded}
+      />
+      <div ref={column} className="reader-column">
+        {failure ? (
+          <ReaderProblem failure={failure} arxivUrl={arxivUrl} onRetry={() => {
+              setFailure(undefined);
+              setAttempt((n) => n + 1);
+            }} />
+        ) : !loaded || pageWidth === 0 ? (
+          <div className="reader-loading" aria-busy="true">
+            <p>Getting the PDF. The first time, Radar fetches it from arXiv and keeps a copy, which takes a few seconds.</p>
+            <div className="reader-page-skeleton" />
+          </div>
+        ) : (
+          <div className="reader-pages">
+            {loaded.sizes.map((size, i) => (
+              <PdfPage
+                key={i}
+                doc={loaded.doc}
+                number={i + 1}
+                size={size}
+                cssWidth={pageWidth}
+                density={density}
+                marks={pages.get(i + 1) ?? NO_MARKS}
+                tool={tool}
+                onCommit={commit}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const NO_MARKS: readonly Mark[] = [];
+
+function ReaderProblem({ failure, arxivUrl, onRetry }: { failure: Failure; arxivUrl: string; onRetry: () => void }) {
+  const message = {
+    unreachable: "arXiv couldn't be reached, so Radar has no copy of this PDF yet. Try again in a moment, or read it on arXiv.",
+    "not-at-source": "arXiv has no PDF for this paper. Its page on arXiv may link another version.",
+    unreadable: "This PDF couldn't be shown here. It opens on arXiv.",
+  }[failure];
+  return (
+    <div className="reader-problem" role="alert">
+      <p>{message}</p>
+      <div className="reader-problem-actions">
+        {failure === "unreachable" && (
+          <button type="button" className="button" onClick={onRetry}>
+            Try again
+          </button>
+        )}
+        <a className="button" href={arxivUrl} target="_blank" rel="noopener noreferrer">
+          Open on arXiv<span className="visually-hidden"> (opens in a new tab)</span>
+        </a>
+      </div>
+    </div>
+  );
+}

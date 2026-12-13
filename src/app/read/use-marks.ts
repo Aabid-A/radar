@@ -1,0 +1,75 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Mark } from "@/pdf/marks";
+import { trackUnsaved } from "../components/refresh-on-focus";
+import { applyStep, groupByPage, reverse, type MarksByPage, type Step } from "./marks-by-page";
+import { MarksSaver, type SaveState } from "./marks-saver";
+
+/**
+ * The reader's marks on one paper: what each page shows, undo, and saving on their own (MarksSaver). Marks saved on
+ * another device arrive with the page's refresh when this tab comes back (RefreshOnFocus), unless changes here are
+ * still unsaved.
+ */
+export function useMarks(saveUrl: string, stored: readonly Mark[]) {
+  const [pages, setPages] = useState<MarksByPage>(() => groupByPage(stored));
+  const [state, setState] = useState<SaveState>("saved");
+  const [canUndo, setCanUndo] = useState(false);
+  const undo = useRef<Step[]>([]);
+  const [saver] = useState(
+    () =>
+      new MarksSaver({
+        send: (change, keepalive) => fetch(saveUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(change), keepalive }),
+        onState: setState,
+      }),
+  );
+
+  const apply = useCallback(
+    (step: Step) => {
+      saver.record(step);
+      setPages((p) => applyStep(p, step));
+    },
+    [saver],
+  );
+
+  /** Does a step (a stroke drawn, marks erased) and keeps it for undo. */
+  const commit = useCallback(
+    (step: Step) => {
+      if (step.added.length === 0 && step.removed.length === 0) return;
+      undo.current.push(step);
+      setCanUndo(true);
+      apply(step);
+    },
+    [apply],
+  );
+
+  const undoLast = useCallback(() => {
+    const step = undo.current.pop();
+    setCanUndo(undo.current.length > 0);
+    if (step) apply(reverse(step));
+  }, [apply]);
+
+  // marks from another device, brought by a refresh of the page; never over changes not saved yet
+  const [seen, setSeen] = useState(stored);
+  if (stored !== seen) {
+    setSeen(stored);
+    if (!saver.busy) setPages(groupByPage(stored));
+  }
+
+  // no refresh while changes are on their way, and a last save as the page goes away
+  useEffect(() => {
+    const untrack = trackUnsaved(() => saver.busy);
+    const onHide = () => saver.leave();
+    const onVisibility = () => (document.visibilityState === "hidden" ? saver.leave() : void saver.flush());
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      untrack();
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+      saver.dispose();
+    };
+  }, [saver]);
+
+  return { pages, commit, undo: undoLast, canUndo, state };
+}

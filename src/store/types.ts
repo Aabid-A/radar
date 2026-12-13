@@ -2,6 +2,7 @@ import type { Paper } from "@/sources/arxiv/types";
 import type { LinkedRepo } from "@/sources/github/client";
 import type { ReadingPath } from "@/learn/types";
 import type { Citations } from "@/sources/openalex/client";
+import type { Mark, MarksChange } from "@/pdf/marks";
 
 /**
  * The judge's four scores (1-5), each with a reason. Declared here so the store needn't import the
@@ -179,6 +180,10 @@ export type Store = {
   getMix(owner: { anonId: string } | { readerId: string }): Promise<string | undefined>;
   /** Keep this owner's mix; undefined forgets it (back to the official ranking). */
   saveMix(owner: { anonId: string } | { readerId: string }, mix: string | undefined): Promise<void>;
+  /** This owner's marks on a paper's PDF, by page, then by id (the reader makes ids that sort in the order the marks were made). */
+  listMarks(owner: { anonId: string } | { readerId: string }, paperId: string): Promise<Mark[]>;
+  /** Apply a change to this owner's marks on a paper: removes first, then adds (an added id replaces the stored mark). */
+  saveMarks(owner: { anonId: string } | { readerId: string }, paperId: string, change: MarksChange): Promise<void>;
   /**
    * Count one attempt against `key` and return the attempts so far, this one included.
    * Atomic, so concurrent callers each get a different number. The count lives until `expiresAt`.

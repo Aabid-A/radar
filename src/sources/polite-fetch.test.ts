@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPoliteFetcher } from "./polite-fetch";
+import { createPoliteByteFetcher, createPoliteFetcher } from "./polite-fetch";
 
 const LIMIT = 10_000;
 
@@ -78,5 +78,31 @@ describe("a polite fetcher without a time limit", () => {
     const f = vi.fn(async () => status(429, { "retry-after": "765" }));
     expect(await outcome(fetcher(f)("u"))).toEqual({ result: "request failed with status 429", afterMs: 4 * 765_000 });
     expect(f).toHaveBeenCalledTimes(5);
+  });
+});
+
+describe("a polite byte fetcher", () => {
+  const bytes = (fetch: unknown) =>
+    createPoliteByteFetcher({
+      fetch: fetch as typeof globalThis.fetch,
+      minRequestIntervalMs: 0,
+      maxRetries: 0,
+      backoffBaseMs: 0,
+      userAgent: "test/0.1",
+      makeError: (m) => new Error(m),
+      maxBytes: 4,
+    })("u");
+
+  it("returns the body as bytes", async () => {
+    expect(await bytes(async () => new Response(new Uint8Array([1, 2, 3])))).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it("answers undefined on a 404", async () => {
+    expect(await bytes(async () => status(404))).toBeUndefined();
+  });
+
+  it("refuses a body over the limit, by its length header or its size", async () => {
+    await expect(bytes(async () => new Response("", { headers: { "content-length": "5" } }))).rejects.toThrow("larger than 4 bytes");
+    await expect(bytes(async () => new Response(new Uint8Array(5)))).rejects.toThrow("larger than 4 bytes");
   });
 });

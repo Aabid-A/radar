@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ReadingPath } from "@/learn/types";
 import type { Paper } from "@/sources/arxiv/types";
 import { isPersonal } from "@/config/mode";
+import { parseMark, type Mark } from "@/pdf/marks";
 import { MIGRATIONS } from "./migrations";
 import { openPostgres } from "./postgres";
 import { openSqlite } from "./sqlite";
@@ -380,6 +381,29 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
          ON CONFLICT (owner) DO UPDATE SET mix = excluded.mix, updated_at = excluded.updated_at`,
         [ownerKey(owner), mix, now().toISOString()],
       );
+    },
+
+    async listMarks(owner, paperId) {
+      const rows = await db.query("SELECT id, page, kind, data FROM marks WHERE owner = ? AND paper_id = ? ORDER BY page, id", [ownerKey(owner), paperId]);
+      // checked again on the way out, so a row from an older or newer shape can't break the reader
+      return rows.flatMap((r) => {
+        const mark = parseMark({ ...(JSON.parse(String(r.data)) as object), id: String(r.id), page: Number(r.page), kind: String(r.kind) });
+        return mark ? [mark] : [];
+      });
+    },
+
+    async saveMarks(owner, paperId, { add, remove }) {
+      const key = ownerKey(owner);
+      for (const id of remove) await db.run("DELETE FROM marks WHERE owner = ? AND paper_id = ? AND id = ?", [key, paperId, id]);
+      const at = now().toISOString();
+      for (const mark of add) {
+        const { id, page, kind, ...data }: Mark = mark;
+        await db.run(
+          `INSERT INTO marks (owner, paper_id, id, page, kind, data, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (owner, paper_id, id) DO UPDATE SET page = excluded.page, kind = excluded.kind, data = excluded.data, updated_at = excluded.updated_at`,
+          [key, paperId, id, page, kind, JSON.stringify(data), at],
+        );
+      }
     },
 
     async countAttempt(key, expiresAt) {

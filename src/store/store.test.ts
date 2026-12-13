@@ -291,3 +291,33 @@ describe("meaning vectors", () => {
     expect((await store.listVectors("m2")).size).toBe(0);
   });
 });
+
+describe("marks", () => {
+  const owner = { anonId: "personal" };
+  const stroke = (id: string, page: number) => ({ id, page, kind: "pen" as const, colour: "ink" as const, size: 2, points: [[1, 2, 0.5]] as [number, number, number][] });
+
+  it("keeps marks per paper and owner, by page then id, and applies removes and replacements", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    await store.saveMarks(owner, "p1", { add: [stroke("b", 2), stroke("c", 1), stroke("a", 1)], remove: [] });
+    await store.saveMarks(owner, "p2", { add: [stroke("a", 1)], remove: [] });
+    await store.saveMarks({ anonId: "other" }, "p1", { add: [stroke("z", 1)], remove: [] });
+    expect((await store.listMarks(owner, "p1")).map((m) => m.id)).toEqual(["a", "c", "b"]);
+
+    await store.saveMarks(owner, "p1", { add: [{ ...stroke("c", 1), colour: "red" }], remove: ["a", "never-stored"] });
+    const marks = await store.listMarks(owner, "p1");
+    expect(marks).toEqual([{ ...stroke("c", 1), colour: "red" }, stroke("b", 2)]);
+    expect(await store.listMarks(owner, "p2")).toEqual([stroke("a", 1)]);
+  });
+
+  it("skips a stored row that is no longer a valid mark", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const db = openSqlite(":memory:");
+    const store = createStore(db);
+    await store.migrate();
+    await store.saveMarks(owner, "p1", { add: [stroke("a", 1)], remove: [] });
+    await db.run("INSERT INTO marks (owner, paper_id, id, page, kind, data, updated_at) VALUES ('anon:personal', 'p1', 'b', 1, 'laser', '{}', 'x')");
+    expect((await store.listMarks(owner, "p1")).map((m) => m.id)).toEqual(["a"]);
+  });
+});
