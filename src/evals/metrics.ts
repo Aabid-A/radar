@@ -26,7 +26,8 @@ function ranks(values: number[]): number[] {
   return out;
 }
 
-function pearson(x: number[], y: number[]): number {
+/** Linear correlation. 0 if either side is constant. */
+export function pearson(x: number[], y: number[]): number {
   const n = x.length;
   const mx = x.reduce((s, v) => s + v, 0) / n;
   const my = y.reduce((s, v) => s + v, 0) / n;

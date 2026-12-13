@@ -19,6 +19,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "eval": "tsx --tsconfig tsconfig.json src/jobs/run-eval.ts",
+    "trial:finer-scores": "tsx --tsconfig tsconfig.json src/evals/finer-scores/run.ts",
     "eval:sample": "tsx --tsconfig tsconfig.json src/jobs/run-eval-sample.ts",
     "import:arxiv": "tsx --tsconfig tsconfig.json src/jobs/run-import-arxiv.ts",
     "judge:papers": "tsx --tsconfig tsconfig.json src/jobs/run-judge-papers.ts",
