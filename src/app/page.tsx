@@ -21,7 +21,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   return <Today query={await searchParams} />;
 }
 
-/** Today: what was judged on the latest day with any judging (ADR 0010), every industry or one, best first, at most 10. */
+/** Today: what was judged on the latest day with any judging, filled from the days before when it is short (ADR 0010), every industry or one, at most 10. */
 async function Today({ query }: { query: Record<string, string | string[] | undefined> }) {
   const industry = parseIndustry(query.industry);
   const now = new Date();
@@ -47,7 +47,7 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
       <header className="today-head">
         <p className="label">{formatDay(now)}</p>
         <h1>Today</h1>
-        {list.day && list.total > 0 && <p className="today-count">{countLine(list, list.day)}</p>}
+        {list.day && list.rows.length > 0 && <p className="today-count">{countLine(list, list.day, industry)}</p>}
         {status && <StatusLineText status={status} />}
       </header>
 
@@ -64,9 +64,9 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
       {list.rows.length > 0 ? (
         <>
           <ol className="today-list">
-            {list.rows.map(({ item, undo }) => (
+            {list.rows.map(({ item, undo, day }) => (
               <li key={item.paper.id}>
-                <ItemRow item={item} saved={given.has(`${item.paper.id}:save`)} hidden={undo} {...rowFacts(item, readerWeights(mix))} />
+                <ItemRow item={item} saved={given.has(`${item.paper.id}:save`)} hidden={undo} judgedDay={day} {...rowFacts(item, readerWeights(mix))} />
               </li>
             ))}
           </ol>

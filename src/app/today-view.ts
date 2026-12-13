@@ -2,7 +2,7 @@ import { INDUSTRIES, INDUSTRY_LABELS, RANK_CONFIG, type Industry } from "@/confi
 import { isIndustry, overallScore, type Weights } from "@/rank/rank";
 import { industriesOf } from "@/rank/search";
 import type { Taste } from "@/rank/similar";
-import { TODAY_SIZE, todayItems } from "@/rank/today";
+import { dayCutoff, TODAY_SIZE, todayItems } from "@/rank/today";
 import type { ReaderRanking } from "@/rank/top";
 import type { Paper } from "@/sources/arxiv/types";
 import type { Item, RankedItem } from "@/store/types";
@@ -28,29 +28,52 @@ export function todayFilters(active: Industry | undefined): TodayFilter[] {
 
 export type TodayRow = { item: RankedItem; undo: boolean };
 
-/**
- * Today's rows and the numbers above them. `day` is the day the list is from, in the status line's words, or
- * none before any paper is judged. `total` counts every paper judged that day that isn't hidden, `shown` how
- * many of those have a row, and `hidden` how many the reader hid, with or without Undo.
- */
-export type TodayList = { rows: TodayRow[]; total: number; shown: number; hidden: number; day?: string };
+/** A row on Today. `day` is set on a paper that fills in from an earlier day: that day, in rowDay's words. */
+export type TodayListRow = TodayRow & { day?: string };
 
 /**
- * Today's list from `items`: the papers judged on the latest day (see todayItems). A paper the reader marked
- * Not for me just now (`hiddenNow`) keeps its slot and shows Undo, so a slip costs nothing; the others in
- * `reader.hidden` stay out.
+ * Today's rows and the numbers above them. `day` is the latest day, in the status line's words, or none before
+ * any paper is judged. `total` counts every paper judged that day that isn't hidden, `shown` how many of those
+ * have a row, `filled` how many rows fill in from earlier days, and `hidden` how many papers of the latest day
+ * the reader hid, with or without Undo. Rows with Undo are in neither `shown` nor `filled`.
+ */
+export type TodayList = { rows: TodayListRow[]; total: number; shown: number; filled: number; hidden: number; day?: string };
+
+/**
+ * Today's list from `items`: the papers judged on the latest day, then, when that day is short, the best from
+ * the days before it (see todayItems). A paper the reader marked Not for me just now (`hiddenNow`) keeps its
+ * slot and shows Undo, so a slip costs nothing; the others in `reader.hidden` stay out.
  */
 export function todayList(items: readonly Item[], now: Date, reader: ReaderRanking, hiddenNow: ReadonlySet<string>, size: number = TODAY_SIZE): TodayList {
   const ranked = (hidden: ReadonlySet<string>) => todayItems(items, { ...reader, hidden }, RANK_CONFIG.weights, Infinity);
   const all = ranked(new Set());
-  const { rows, total } = keepSlots((hidden) => ranked(hidden).items, reader.hidden, hiddenNow, size);
+  if (all.judgedAt === undefined) return { rows: [], total: 0, shown: 0, filled: 0, hidden: 0 };
+  const cutoff = dayCutoff(all.judgedAt);
+  const total = ranked(reader.hidden ?? new Set()).total;
+  const rows = keepSlots((hidden) => ranked(hidden).items, reader.hidden, hiddenNow, size).rows.map(
+    (r): TodayListRow => (r.item.judgedAt! > cutoff ? r : { ...r, day: rowDay(new Date(r.item.judgedAt!), now) }),
+  );
   return {
     rows,
     total,
-    shown: rows.filter((r) => !r.undo).length,
+    shown: rows.filter((r) => !r.undo && r.day === undefined).length,
+    filled: rows.filter((r) => !r.undo && r.day !== undefined).length,
     hidden: all.total - total,
-    day: all.judgedAt === undefined ? undefined : dayWord(new Date(all.judgedAt), now),
+    day: dayWord(new Date(all.judgedAt), now),
   };
+}
+
+/** Whole calendar days on the laptop's clock from the day of `at` to the day of `now`. */
+const daysAgo = (at: Date, now: Date) =>
+  Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(at.getFullYear(), at.getMonth(), at.getDate())) / 86_400_000);
+
+/** The day a filling-in paper was judged, for its row: "yesterday", "Thursday" within the week, else "3 December". */
+export function rowDay(at: Date, now: Date): string {
+  const gap = daysAgo(at, now);
+  if (gap <= 0) return "today";
+  if (gap === 1) return "yesterday";
+  if (gap < 7) return new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(at);
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" }).format(at);
 }
 
 /**
@@ -108,10 +131,19 @@ const noun = (n: number) => (n === 1 ? "paper" : "papers");
 
 /**
  * The line under the heading. It counts papers by when they were judged, not published. When some of them
- * have no row it says how many show; hidden papers are in neither number.
+ * have no row it says how many show; hidden papers are in neither number. When rows fill in from earlier
+ * days it says how many, after what the latest day has (or why it has none).
  */
-export function countLine({ total, shown }: { total: number; shown: number }, day: string): string {
+export function countLine(
+  { total, shown, filled = 0, hidden = 0 }: { total: number; shown: number; filled?: number; hidden?: number },
+  day: string,
+  industry?: Industry,
+): string {
   const judged = `${total} ${noun(total)} judged ${day}`;
+  if (filled > 0) {
+    const earlier = `${filled} from earlier days`;
+    return total > 0 ? `${judged}, then ${earlier}` : `${emptyLine({ day, hidden }, industry)}: ${filled} ${noun(filled)} from earlier days`;
+  }
   return total > shown && shown > 0 ? `Top ${shown} of ${judged}` : `${judged}, best first`;
 }
 

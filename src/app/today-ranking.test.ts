@@ -43,7 +43,7 @@ async function radar() {
       const list = await loadToday(store, PERSONAL_OWNER, await loadReactions(store, PERSONAL_OWNER), options, time);
       return {
         ids: list.rows.map((r) => `${r.item.paper.id}${r.undo ? "(undo)" : ""}`),
-        line: list.rows.length > 0 ? countLine(list, list.day!) : emptyLine(list, options.industry),
+        line: list.rows.length > 0 ? countLine(list, list.day!, options.industry) : emptyLine(list, options.industry),
       };
     },
   };
@@ -79,20 +79,41 @@ describe("loadToday", () => {
     expect(await r.view(at(12, 19))).toEqual({ ids: ["evening", "morning"], line: "2 papers judged today, best first" });
   });
 
-  it("replaces the list with a new day's papers, from local midnight on", async () => {
+  it("puts a new day's papers first, from local midnight on", async () => {
     const r = await radar();
     await r.judge(at(11, 23, 59), [["late", 5]]);
     expect((await r.view(at(11, 23, 59))).ids).toEqual(["late"]);
     await r.judge(at(12, 0), [["midnight", 2]]);
     await r.judge(at(12, 6, 31), [["morning", 3]]);
-    expect(await r.view(at(12, 7))).toEqual({ ids: ["morning", "midnight"], line: "2 papers judged today, best first" });
+    expect(await r.view(at(12, 7))).toEqual({ ids: ["morning", "midnight", "late"], line: "2 papers judged today, then 1 from earlier days" });
   });
 
-  it("says when an industry had nothing judged on the latest day, though it had the day before", async () => {
+  it("fills a short morning to 10 from the days before", async () => {
+    const r = await radar();
+    await r.judge(at(4, 6, 31), many("old", 5)); // 8 days before: too old to fill in
+    await r.judge(at(9, 6, 31), many("w", 6));
+    await r.judge(at(11, 6, 31), many("y", 3));
+    await r.judge(at(12, 6, 31), [["a", 2], ["b", 5]]);
+    const { ids, line } = await r.view(at(12, 7));
+    expect(ids).toEqual(["b", "a", "y02", "y01", "y00", "w04", "w03", "w02", "w01", "w00"]);
+    expect(line).toBe("2 papers judged today, then 8 from earlier days");
+  });
+
+  it("keeps a re-judged paper on the day it was first judged", async () => {
+    const r = await radar();
+    await r.judge(at(11, 6, 31), [["y", 3]]);
+    await r.judge(at(12, 6, 31), [["t", 2]]);
+    await r.store.saveRejudged("y", {
+      opportunity: 10, opportunityReason: "o", commercial: 6, commercialReason: "c", difficulty: 5, difficultyReason: "d", barriers: 5, barriersReason: "b", scale: 10,
+    });
+    expect(await r.view(at(12, 7))).toEqual({ ids: ["t", "y"], line: "1 paper judged today, then 1 from earlier days" });
+  });
+
+  it("fills an industry with nothing on the latest day from the day before", async () => {
     const r = await radar();
     await r.judge(at(11, 6, 31), [["money", 5, "q-fin.TR"]]);
     await r.judge(at(12, 6, 31), [["locks", 3]]);
-    expect(await r.view(at(12, 7), { industry: "fintech" })).toEqual({ ids: [], line: "Nothing in Fintech judged today" });
+    expect(await r.view(at(12, 7), { industry: "fintech" })).toEqual({ ids: ["money"], line: "Nothing in Fintech judged today: 1 paper from earlier days" });
     expect((await r.view(at(12, 7), { industry: "security" })).ids).toEqual(["locks"]);
   });
 
@@ -141,8 +162,8 @@ describe("loadToday", () => {
       ["S", 4, "cs.CR", "prompt injection probes for browser agents"],
       ["U", 3, "cs.CR", "wash trading detection on large crypto exchanges"],
     ]);
-    expect((await r.view(at(12, 7))).ids).toEqual(["S", "U"]);
+    expect((await r.view(at(12, 7))).ids).toEqual(["S", "U", "liked"]);
     await r.press(at(12, 7), saveItem, "liked");
-    expect((await r.view(at(12, 7, 1))).ids).toEqual(["U", "S"]);
+    expect((await r.view(at(12, 7, 1))).ids).toEqual(["U", "S", "liked"]);
   });
 });

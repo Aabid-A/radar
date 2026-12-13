@@ -3,7 +3,7 @@ import { RANK_CONFIG } from "@/config/industries";
 import { TODAY_VISIT_KEY, type Item } from "@/store/types";
 import { mixToWeights } from "./mix";
 import { isIndustry, rerank } from "./rank";
-import { dayCutoff, todayItems } from "./today";
+import { dayCutoff, daysBeforeCutoff, FILL_DAYS, todayItems } from "./today";
 
 /** A time on the laptop's own clock, as the stored judged times are read. */
 const at = (day: number, h: number, m = 0) => new Date(2026, 11, day, h, m).toISOString();
@@ -46,16 +46,18 @@ describe("dayCutoff", () => {
 describe("todayItems", () => {
   const items = [item("sec", "cs.CR", 5, at(10, 9)), item("fin", "q-fin.TR", 4, at(10, 6, 31)), item("dev", "cs.SE", 3, at(10, 0)), item("old", "cs.CR", 5, at(9, 23, 59))];
 
-  it("takes the papers judged on the latest day, midnight included, from every industry", () => {
+  it("puts the papers judged on the latest day first, midnight included, from every industry", () => {
     const r = todayItems(items);
-    expect(ids(r)).toEqual(["sec", "fin", "dev"]);
+    expect(ids(r)).toEqual(["sec", "fin", "dev", "old"]);
     expect(r.total).toBe(3);
     expect(r.judgedAt).toBe(at(10, 9));
   });
 
-  it("works out the day before the industry filter, so an industry can be empty that day", () => {
+  it("works out the day before the industry filter, so an industry can have only earlier papers", () => {
     const r = todayItems([item("sec", "cs.CR", 3, at(10, 9)), item("fin", "q-fin.TR", 5, at(9, 9))], { industry: "fintech" });
-    expect(r).toEqual({ items: [], total: 0, judgedAt: at(10, 9) });
+    expect(ids(r)).toEqual(["fin"]);
+    expect(r.total).toBe(0);
+    expect(r.judgedAt).toBe(at(10, 9));
   });
 
   it("has no day before anything is judged", () => {
@@ -67,7 +69,7 @@ describe("todayItems", () => {
   });
 
   it("leaves out hidden items", () => {
-    const r = todayItems(items, { hidden: new Set(["sec"]) });
+    const r = todayItems(items, { hidden: new Set(["sec", "old"]) });
     expect(ids(r)).toEqual(["fin", "dev"]);
     expect(r.total).toBe(2);
   });
@@ -100,6 +102,51 @@ describe("todayItems", () => {
     expect(r.items).toHaveLength(10);
     expect(r.total).toBe(14);
     expect(r.items.map((i) => i.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+});
+
+describe("todayItems on a short day", () => {
+  const day = (d: number, prefix: string, n: number, cat = "cs.CR") =>
+    Array.from({ length: n }, (_, k) => item(`${prefix}${k}`, cat, 1 + (k % 5), at(d, 6, 31)));
+
+  it("fills up to 10 from the days before, newest day first, best first within a day", () => {
+    const r = todayItems([...day(12, "t", 2), ...day(11, "y", 3), ...day(9, "w", 6)]);
+    expect(ids(r)).toEqual(["t1", "t0", "y2", "y1", "y0", "w4", "w3", "w2", "w1", "w0"]);
+    expect(r.items.map((i) => i.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(r.total).toBe(2);
+    expect(r.judgedAt).toBe(at(12, 6, 31));
+  });
+
+  it("puts a better earlier paper after every paper of the latest day", () => {
+    const r = todayItems([item("today", "cs.CR", 1, at(12, 6, 31)), item("yesterday", "cs.CR", 5, at(11, 6, 31))]);
+    expect(ids(r)).toEqual(["today", "yesterday"]);
+  });
+
+  it("leaves a full day exactly as it was", () => {
+    const full = day(12, "t", 12);
+    expect(todayItems([...full, ...day(11, "y", 5, "cs.CR").map((i) => ({ ...i, judged: { ...i.judged, opportunity: 5 } }))])).toEqual(todayItems(full));
+  });
+
+  it(`fills only from the ${FILL_DAYS} days before the latest one`, () => {
+    const r = todayItems([...day(12, "t", 1), item("edge", "cs.CR", 1, at(12 - FILL_DAYS, 0)), item("gone", "cs.CR", 5, at(11 - FILL_DAYS, 23, 59))]);
+    expect(ids(r)).toEqual(["t0", "edge"]);
+    expect(ids(todayItems([...day(12, "t", 1), ...day(11, "y", 2)], {}, undefined, 10, 0))).toEqual(["t0"]);
+  });
+
+  it("leaves hidden papers and other industries out of the fill", () => {
+    const r = todayItems([...day(12, "t", 1, "q-fin.TR"), ...day(11, "y", 3), ...day(11, "f", 2, "q-fin.TR")], { industry: "fintech", hidden: new Set(["f1"]) });
+    expect(ids(r)).toEqual(["t0", "f0"]);
+  });
+
+  it("stops at the size", () => {
+    expect(todayItems([...day(12, "t", 2), ...day(11, "y", 9)], {}, undefined, 4).items).toHaveLength(4);
+  });
+});
+
+describe("daysBeforeCutoff", () => {
+  it("is the cutoff of a day that many calendar days before", () => {
+    expect(daysBeforeCutoff(at(12, 6, 31), 0)).toBe(dayCutoff(at(12, 6, 31)));
+    expect(daysBeforeCutoff(at(12, 6, 31), 7)).toBe(dayCutoff(at(5, 12)));
   });
 });
 
