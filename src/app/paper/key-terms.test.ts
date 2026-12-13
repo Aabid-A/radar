@@ -48,6 +48,14 @@ describe("keyTermsView", () => {
     expect(view?.kind === "note" && view.text).toContain("Open the PDF");
   });
 
+  it("doesn't promise the morning update for a paper the update has stopped trying", () => {
+    const view = keyTermsView("2412.01234", undefined, { status: "none" }, 3);
+    expect(view).toEqual({ kind: "note", text: expect.stringContaining("skips it") });
+    expect(view?.kind === "note" && view.text).not.toContain("next morning update");
+    // below the limit the update still tries
+    expect(keyTermsView("2412.01234", undefined, { status: "none" }, 2)).toEqual({ kind: "note", text: expect.stringContaining("next morning update") });
+  });
+
   it("passes on why the last try failed", () => {
     const view = keyTermsView("2412.01234", undefined, { status: "failed", why: "Gemini's quota is used up for now. The morning update will make it." });
     expect(view).toEqual({ kind: "note", text: "The key terms aren't ready. Gemini's quota is used up for now. The morning update will make it." });

@@ -1,4 +1,5 @@
 import type { MakingStatus } from "@/learn/breakdown-maker";
+import { BREAKDOWN_CONFIG } from "@/learn/breakdown-config";
 import type { StoredBreakdown } from "@/learn/types";
 import { readPagePath, readPath } from "./path";
 
@@ -17,8 +18,11 @@ export type KeyTermsView = { kind: "terms"; terms: KeyTermLink[] } | { kind: "no
  */
 export const NO_PDF_WHY = "arXiv has no PDF for this paper.";
 
-/** The section for a paper, from its stored breakdown or, with none, how making one stands. */
-export function keyTermsView(paperId: string, stored: StoredBreakdown | undefined, making: MakingStatus): KeyTermsView {
+/**
+ * The section for a paper, from its stored breakdown or, with none, how making one stands. `failures` counts the times its
+ * answers failed the check: past BREAKDOWN_CONFIG.maxFailures the update leaves the paper alone, so the note doesn't promise it.
+ */
+export function keyTermsView(paperId: string, stored: StoredBreakdown | undefined, making: MakingStatus, failures = 0): KeyTermsView {
   if (stored) {
     const terms = stored.breakdown.keyTerms.map(({ term, explanation, place }) => ({
       term,
@@ -31,6 +35,9 @@ export function keyTermsView(paperId: string, stored: StoredBreakdown | undefine
   }
   if (making.status === "making") return { kind: "note", text: "Radar is making this paper's key terms now. Reload in a minute to see them." };
   if (making.status === "failed") return making.why === NO_PDF_WHY ? undefined : { kind: "note", text: `The key terms aren't ready. ${making.why}` };
+  if (failures >= BREAKDOWN_CONFIG.maxFailures) {
+    return { kind: "note", text: "The key terms aren't ready: the model's answers for this paper didn't hold together, so the morning update skips it. Open the PDF to try once more." };
+  }
   return {
     kind: "note",
     text: "The key terms are being made with the paper's breakdown. Open the PDF to make them now, or they arrive with the next morning update.",

@@ -119,7 +119,8 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
       if (owner && saved) note = (await store.listSaved(owner)).find((s) => s.paper.id === paperId)?.note ?? "";
       if (isPersonal()) {
         score = await loadExploreScore(store, owner, reactions, paperId, new Date());
-        keyTerms = keyTermsView(paperId, await store.getBreakdown(paperId), breakdownMaker.status(paperId));
+        const failures = (await store.listBreakdownFailures()).get(paperId) ?? 0;
+        keyTerms = keyTermsView(paperId, await store.getBreakdown(paperId), breakdownMaker.status(paperId), failures);
       }
     }
   } finally {
