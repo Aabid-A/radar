@@ -3,16 +3,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openStoreFromEnv } from "@/store";
-import type { Judged } from "@/store/types";
+import { BREAKDOWN, fixturePaper, JUDGED } from "@/learn/fixture";
 import { PERSONAL_OWNER } from "../feedback/owner";
 import { review } from "./actions";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const broken = vi.hoisted(() => ({ store: false }));
+vi.mock("@/learn/review", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/learn/review")>();
+  return {
+    ...real,
+    answerReview: (...args: Parameters<typeof real.answerReview>) => (broken.store ? Promise.reject(new Error("database is locked")) : real.answerReview(...args)),
+  };
+});
 
-const judged: Judged = { scale: 10, opportunity: 5, opportunityReason: "", commercial: 5, commercialReason: "", difficulty: 5, difficultyReason: "", barriers: 5, barriersReason: "" };
-const paper = { id: "2612.00001", title: "T", authors: [], abstract: "", categories: ["cs.SE"], publishedAt: "2026-12-01", updatedAt: "2026-12-01", absUrl: "", pdfUrl: null };
-const questions = [0, 1, 2].map((i) => ({ question: `q${i}`, answer: `a${i}` }));
-const breakdown = { problem: "", keyIdea: "", steps: [], results: "", whyItMatters: "", keyTerms: [], questions };
+const paper = fixturePaper("2612.00001");
 const form = (fields: Record<string, string>) => {
   const data = new FormData();
   for (const [k, v] of Object.entries(fields)) data.set(k, v);
@@ -38,13 +43,15 @@ beforeEach(async () => {
   const store = openStoreFromEnv();
   await store.migrate();
   await store.savePapers([paper]);
-  await store.saveScores(paper.id, judged);
-  await store.saveBreakdown(paper.id, breakdown, 10);
+  await store.saveScores(paper.id, JUDGED);
+  await store.saveBreakdown(paper.id, BREAKDOWN, 10);
   await store.recordOpening(PERSONAL_OWNER, paper.id);
   await store.close();
   vi.setSystemTime(new Date("2026-12-14T09:00:00"));
 });
 afterEach(async () => {
+  broken.store = false;
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllEnvs();
   await rm(dir, { recursive: true, force: true });
@@ -79,5 +86,13 @@ describe("review action", () => {
     expect(await answer("0", "got")).toEqual({ kind: "failed" });
     vi.stubEnv("RADAR_MODE", "personal");
     expect(await cards()).toEqual([]);
+  });
+
+  it("logs why an answer couldn't be kept, without the question or answer, and says it failed", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    broken.store = true;
+    expect(await answer("0", "got")).toEqual({ kind: "failed" });
+    expect(log).toHaveBeenCalledWith("Couldn't keep a review answer: database is locked");
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(/picks the plan|learned verifier/);
   });
 });

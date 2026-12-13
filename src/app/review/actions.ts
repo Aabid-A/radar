@@ -24,7 +24,9 @@ export async function review(_previous: ReviewAck | null, formData: FormData): P
     await store.migrate();
     const card = await answerReview(store, PERSONAL_OWNER, paperId, question, result, now);
     ack = !card ? { kind: "not-due" } : result === "got" ? { kind: "got", days: daysUntil(card, now) } : { kind: "missed" };
-  } catch {
+  } catch (e) {
+    // the error only: never the paper's text or the reader's answer
+    console.error(`Couldn't keep a review answer: ${e instanceof Error ? e.message.slice(0, 300) : String(e)}`);
     return { kind: "failed" };
   } finally {
     await store.close();

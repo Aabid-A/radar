@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
-import type { Judged } from "@/store/types";
+import { BREAKDOWN, fixturePaper, JUDGED } from "./fixture";
 import { addDays, answerCard, answerReview, dayOf, daysUntil, dueReviews, loadDueReviews, REVIEW_GAPS, type OpenedPaper } from "./review";
 
 const at = (day: string, time = "09:00") => new Date(`${day}T${time}:00`);
@@ -90,19 +90,16 @@ describe("daysUntil", () => {
 });
 
 describe("loading and answering through the store", () => {
-  const judged: Judged = { scale: 10, opportunity: 5, opportunityReason: "", commercial: 5, commercialReason: "", difficulty: 5, difficultyReason: "", barriers: 5, barriersReason: "" };
-  const paper = (id: string) => ({ id, title: `Paper ${id}`, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
-  const breakdown = { problem: "", keyIdea: "", steps: [], results: "", whyItMatters: "", keyTerms: [], questions: questions(3) };
   const owner = { anonId: "personal" };
 
   async function setUp(openedOn: string) {
     let clock = at(openedOn);
     const store = createStore(openSqlite(":memory:"), () => clock);
     await store.migrate();
-    await store.savePapers([paper("read"), paper("unread"), paper("no-breakdown")]);
-    for (const id of ["read", "unread", "no-breakdown"]) await store.saveScores(id, judged);
-    await store.saveBreakdown("read", breakdown, 10);
-    await store.saveBreakdown("unread", breakdown, 10);
+    await store.savePapers([fixturePaper("read"), fixturePaper("unread"), fixturePaper("no-breakdown")]);
+    for (const id of ["read", "unread", "no-breakdown"]) await store.saveScores(id, JUDGED);
+    await store.saveBreakdown("read", BREAKDOWN, 10);
+    await store.saveBreakdown("unread", BREAKDOWN, 10);
     await store.recordOpening(owner, "read");
     await store.recordOpening(owner, "no-breakdown");
     return { store, setClock: (d: Date) => (clock = d) };

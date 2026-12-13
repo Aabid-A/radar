@@ -1,4 +1,7 @@
 import type { ModelAdapter } from "@/judge/model";
+import type { Paper } from "@/sources/arxiv/types";
+import type { Judged } from "@/store/types";
+import type { Breakdown } from "./types";
 
 /** The text of a short paper's three pages, as PDF.js would give it, for tests. */
 export const PAGES = [
@@ -42,3 +45,22 @@ export function scriptedModel(...replies: (string | Error)[]): ModelAdapter & { 
     calls: () => n,
   };
 }
+
+/** A paper for store tests, titled "Paper <id>". */
+export const fixturePaper = (id: string): Paper => ({
+  id,
+  title: `Paper ${id}`,
+  authors: [],
+  abstract: "",
+  categories: ["cs.CR"],
+  publishedAt: "2026-12-01T00:00:00Z",
+  updatedAt: "2026-12-01T00:00:00Z",
+  absUrl: id,
+  pdfUrl: null,
+});
+
+/** Middling scores, so a fixturePaper counts as judged. */
+export const JUDGED: Judged = { scale: 10, opportunity: 5, opportunityReason: "", commercial: 5, commercialReason: "", difficulty: 5, difficultyReason: "", barriers: 5, barriersReason: "" };
+
+/** A stored breakdown with GOOD_ANSWER's three review questions and nothing else. */
+export const BREAKDOWN: Breakdown = { problem: "", keyIdea: "", steps: [], results: "", whyItMatters: "", keyTerms: [], questions: GOOD_ANSWER.questions };
