@@ -5,12 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 /**
  * "unsaved": some marks hadn't reached the laptop, so the export would have missed them. "locked": the PDF is
  * encrypted, so no marks can be written into it. "unreadable": the laptop couldn't read the PDF to write them in.
- * "failed": the laptop couldn't be reached or couldn't make the file.
+ * "no-copy": the laptop had no copy of the PDF and couldn't fetch one from arXiv. "failed": the laptop couldn't be
+ * reached or couldn't make the file.
  */
-export type ExportState = "idle" | "exporting" | "unsaved" | "locked" | "unreadable" | "failed";
+export type ExportState = "idle" | "exporting" | "unsaved" | "locked" | "unreadable" | "no-copy" | "failed";
 
-/** What a refused export (src/app/export) says is wrong with the PDF. */
-async function refusal(res: Response): Promise<"locked" | "unreadable" | "failed"> {
+/** What a refused export (src/app/export) says is wrong: 502 is arXiv out of reach, 422 the PDF itself. */
+export async function refusal(res: Response): Promise<"locked" | "unreadable" | "no-copy" | "failed"> {
+  if (res.status === 502) return "no-copy";
   if (res.status !== 422) return "failed";
   const body = (await res.json().catch(() => undefined)) as { reason?: unknown } | undefined;
   return body?.reason === "locked" || body?.reason === "unreadable" ? body.reason : "failed";

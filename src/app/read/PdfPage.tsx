@@ -9,9 +9,7 @@ import {
   newMarkId,
   toPagePoint,
   touchesStroke,
-  type HighlightColour,
   type Mark,
-  type MarkColour,
   type Note,
   type PageSize,
   type Stroke,
@@ -28,15 +26,8 @@ import { caretAt, snapToWords, TEXT_LAYER_CLASS, type Caret } from "./selection-
 import { strokeOutline } from "@/pdf/mark-shapes";
 import { HighlightOutline, HighlightShape } from "./HighlightShape";
 import { highlightAt } from "./text-highlight";
+import { ERASER_RADIUS_PX, hoverPreview, STROKE_SIZE, type Tool } from "./tool";
 
-/**
- * What a pointer does on the page: draw with one of the strokes, erase whole strokes, pin a note to a spot, or
- * highlight text: select words, and tap a highlight to change its colour or remove it.
- */
-export type Tool = { kind: StrokeKind; colour: MarkColour } | { kind: "eraser" } | { kind: "note" } | { kind: "text"; colour: HighlightColour };
-
-/** Stroke widths at full pressure, in page units (a letter page is 612 wide). */
-export const STROKE_SIZE: Record<StrokeKind, number> = { pen: 2.6, highlighter: 14 };
 /**
  * Samples closer than this to the last one (page units, about a tenth of a millimetre) add nothing to the line, so
  * they are left out: a Pencil sends up to 240 a second, and a long stroke would otherwise reach the stored limit fast.
@@ -51,8 +42,6 @@ function addPoint(points: StrokePoint[], p: StrokePoint) {
 
 /** How long scrolling or a pinch must rest before the sharp part of a zoomed page is drawn again. */
 const DETAIL_SETTLE_MS = 150;
-/** The eraser's reach, in CSS pixels on screen, whatever the zoom. */
-const ERASER_RADIUS_PX = 10;
 /** How far a tap may wander, in CSS pixels, and still place a note or open a highlight. */
 const TAP_SLOP_PX = 8;
 
@@ -83,6 +72,12 @@ type Props = {
   /** The highlight whose menu is open, when it is on this page. */
   openHighlightId?: string;
 };
+
+/**
+ * When a finger last went down beside another one, on any page: a still finger lifting after that was part of a tap of
+ * several fingers, not a tap on a highlight. Shared by the pages, as the second finger may land on the next one.
+ */
+let otherFingerAt = -Infinity;
 
 /** Outlines are worked out once per stroke: marks never change, a changed one is a new object. */
 const outlines = new WeakMap<Stroke, string>();
@@ -350,15 +345,35 @@ export const PdfPage = memo(function PdfPage({
     }
   }
 
+  // Where a hovering Pencil will land (iPads that sense it above the screen send its moves with no button pressed).
+  // Moved outside React, as the stroke is; hidden as the Pencil touches down or leaves, and over a note or a menu.
+  const preview = useRef<HTMLDivElement>(null);
+  const shape = hoverPreview(tool, cssWidth / size.width);
+
+  function onHover(e: ReactPointerEvent<HTMLDivElement>) {
+    const el = preview.current;
+    if (!el) return;
+    if (e.pointerType !== "pen" || e.buttons !== 0 || !sizeKnown || (e.target as Element).closest?.(NO_PREVIEW)) return hidePreview();
+    const box = e.currentTarget.getBoundingClientRect();
+    el.style.transform = `translate(${e.clientX - box.left}px, ${e.clientY - box.top}px) translate(-50%, -50%)`;
+    el.dataset.on = "";
+  }
+
+  function hidePreview() {
+    if (preview.current) delete preview.current.dataset.on;
+  }
+
   const textHighlights = marks.filter(isTextHighlight);
   const openHighlight = openHighlightId ? textHighlights.find((h) => h.id === openHighlightId) : undefined;
 
   // With the text tool, the Pencil and the mouse select words by dragging across them (the Pencil's touches are
   // stopped in PdfReader, so it neither scrolls nor starts the system's selection). A finger is left to the system:
   // it scrolls, and a long press selects. A tap with any of them on a highlight opens its menu.
-  const selecting = useRef<{ pointerId: number; x: number; y: number; touch: boolean; moved: boolean; anchor: Caret | null } | null>(null);
+  const selecting = useRef<{ pointerId: number; x: number; y: number; at: number; touch: boolean; moved: boolean; anchor: Caret | null } | null>(null);
 
   function onTextPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    // a second finger: the tap is one of several fingers (an undo, PdfReader), so the first opens no highlight
+    if (e.pointerType === "touch" && !e.isPrimary) return void (otherFingerAt = e.timeStamp);
     if (tool.kind !== "text" || !sizeKnown || selecting.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     const touch = e.pointerType === "touch";
     if (!touch) {
@@ -372,7 +387,7 @@ export const PdfPage = memo(function PdfPage({
       // a selection this drag makes is highlighted as it ends: the toolbar doesn't ask for a colour meanwhile
       e.currentTarget.dataset.selecting = "";
     }
-    selecting.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, touch, moved: false, anchor: touch ? null : caretAt(e.clientX, e.clientY, e.currentTarget) };
+    selecting.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, touch, moved: false, anchor: touch ? null : caretAt(e.clientX, e.clientY, e.currentTarget) };
   }
 
   function onTextPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
@@ -403,8 +418,8 @@ export const PdfPage = memo(function PdfPage({
       return;
     }
     delete e.currentTarget.dataset.selecting;
-    // a tap: a finger's long press that selected words is no tap
-    if (s.touch && !document.getSelection()?.isCollapsed) return;
+    // a tap: a finger's long press that selected words is no tap, nor one finger of several
+    if (s.touch && (!document.getSelection()?.isCollapsed || otherFingerAt >= s.at)) return;
     const box = e.currentTarget.getBoundingClientRect();
     const hit = highlightAt(textHighlights, toPagePoint({ x: e.clientX, y: e.clientY }, box, size));
     if (hit) onOpenHighlight(hit);
@@ -423,6 +438,10 @@ export const PdfPage = memo(function PdfPage({
       data-rendered={rendered}
       data-tool={sizeKnown ? tool.kind : undefined}
       style={{ width: cssWidth, height: (cssWidth * size.height) / size.width }}
+      onPointerMove={onHover}
+      onPointerDown={hidePreview}
+      onPointerLeave={hidePreview}
+      onPointerCancel={hidePreview}
     >
       <svg
         className="reader-marks"
@@ -463,6 +482,20 @@ export const PdfPage = memo(function PdfPage({
         onPointerUp={(e) => onTextPointerEnd(e, true)}
         onPointerCancel={(e) => onTextPointerEnd(e, false)}
       />
+      <div
+        ref={preview}
+        className="pencil-preview"
+        data-shape={shape.shape}
+        data-see-through={shape.seeThrough || undefined}
+        style={
+          {
+            width: shape.width,
+            height: shape.height,
+            "--preview-colour": shape.colour === "note" ? "var(--note-marker)" : shape.colour && `var(--mark-${shape.colour})`,
+          } as CSSProperties
+        }
+        aria-hidden="true"
+      />
       {textHighlights.length > 0 && (
         <div className="reader-highlight-targets">
           {textHighlights.map((h) => (
@@ -481,6 +514,9 @@ export const PdfPage = memo(function PdfPage({
     </div>
   );
 });
+
+/** Where the hover preview doesn't show: over what a tap opens or types in, which isn't a mark on the page. */
+const NO_PREVIEW = ".note-marker, .note-editor, .highlight-menu";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

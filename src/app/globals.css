@@ -2430,8 +2430,14 @@ body:has(main.reader) .site-footer-personal {
 .reader-save[data-state="retrying"],
 .reader-save[data-state="refused"],
 .reader-save[data-state="export-unsaved"],
+.reader-save[data-state="export-no-copy"],
 .reader-save[data-state="export-failed"] {
   color: var(--accent);
+}
+
+/* what a two-finger tap did: said quietly, a shade brighter than the save status it stands in for */
+.reader-save[data-state="undone"] {
+  color: var(--ink);
 }
 
 /* a status's short words, for the iPad's width and below (ReaderToolbar) */
@@ -2535,6 +2541,39 @@ body:has(main.reader) .site-footer-personal {
 
 .reader-marks[data-tool="eraser"] {
   cursor: cell;
+}
+
+/*
+ * Where a hovering Pencil will land (PdfPage): the current tool's tip in its colour and size, the eraser's reach as a
+ * ring. Never takes a pointer, so a tap or a stroke goes to the page beneath.
+ */
+.pencil-preview {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  border-radius: 50%;
+  background: var(--preview-colour);
+  pointer-events: none;
+}
+
+.pencil-preview[data-on] {
+  display: block;
+}
+
+.pencil-preview[data-see-through] {
+  opacity: var(--highlight-opacity);
+}
+
+/* the eraser's reach: a dark ring with a white edge, seen on the white page and over dark ink alike */
+.pencil-preview[data-shape="ring"] {
+  border: var(--border-width) solid var(--mark-ink);
+  background: none;
+  box-shadow: 0 0 0 var(--border-width) var(--paper);
+}
+
+.pencil-preview[data-shape="caret"] {
+  border-radius: var(--border-width);
 }
 
 .reader-highlights,
@@ -2684,6 +2723,8 @@ body:has(main.reader) .site-footer-personal {
 .highlight-menu {
   position: absolute;
   z-index: 1;
+  /* placed by menuSpot (text-highlight.ts), from its height measured before it is first drawn */
+  top: var(--menu-top);
   left: clamp(var(--s2), calc(var(--menu-x) - var(--highlight-menu-width) / 2), calc(100% - var(--highlight-menu-width) - var(--s2)));
   display: flex;
   align-items: center;
@@ -2696,12 +2737,6 @@ body:has(main.reader) .site-footer-personal {
   color: var(--ink);
   box-shadow: 0 var(--s2) var(--s6) var(--backdrop);
   animation: note-editor-in var(--duration-enter) var(--ease);
-  scroll-margin: calc(var(--reader-toolbar-height, var(--tap-target)) + var(--s4)) 0 var(--s4);
-}
-
-/* placed by menuSpot (text-highlight.ts), on the page, from its height measured before it is first drawn */
-.highlight-menu {
-  top: var(--menu-top);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3064,11 +3099,11 @@ body:has(main.reader) .site-footer-personal {
  * reader), so the status stays on one line and the toolbar on one row
  */
 @media (max-width: 1100px) {
-  .reader-save-narrow {
+  .reader-save:not([data-narrow="ipad"]) .reader-save-narrow {
     display: inline;
   }
 
-  .reader-save-wide,
+  .reader-save:not([data-narrow="ipad"]) .reader-save-wide,
   .reader-export-label {
     position: absolute;
     width: var(--border-width);
@@ -3088,6 +3123,12 @@ body:has(main.reader) .site-footer-personal {
     gap: var(--s1);
   }
 
+  /* a status whose full words fit at 1024 (data-narrow="ipad") takes its short ones only here */
+  .reader-save[data-narrow="ipad"] .reader-save-narrow {
+    display: inline;
+  }
+
+  .reader-save[data-narrow="ipad"] .reader-save-wide,
   .reader-arxiv-label,
   .reader-back span {
     position: absolute;

@@ -23,12 +23,13 @@ type Measure = { menu: number; page: number; gap: number; margin: number; visibl
  * The part of a page on screen below the sticky toolbar, in CSS pixels from the page's top: where the menu can open
  * without the page being scrolled to it.
  */
-function visiblePart(page: HTMLElement): { visibleTop: number; visibleBottom: number } {
+function visiblePart(page: HTMLElement, style: CSSStyleDeclaration): { visibleTop: number; visibleBottom: number } {
   const box = page.getBoundingClientRect();
   const vv = window.visualViewport;
   const screenTop = vv?.offsetTop ?? 0;
   const screenBottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
-  const toolbar = document.querySelector(".reader-toolbar")?.getBoundingClientRect().bottom ?? 0;
+  // the toolbar sticks to the top of the screen at its measured height (PdfReader sets it); above the page otherwise
+  const toolbar = px(style, "--reader-toolbar-height");
   return { visibleTop: Math.max(screenTop, toolbar) - box.top, visibleBottom: screenBottom - box.top };
 }
 
@@ -63,7 +64,7 @@ export function HighlightMenu({ highlight, size, onColour, onRemove, onClose }: 
     if (!el || !page) return;
     const read = () => {
       const style = getComputedStyle(el);
-      const next: Measure = { menu: el.offsetHeight, page: page.clientWidth, gap: px(style, "--highlight-menu-gap"), margin: px(style, "--s2"), ...visiblePart(page) };
+      const next: Measure = { menu: el.offsetHeight, page: page.clientWidth, gap: px(style, "--highlight-menu-gap"), margin: px(style, "--s2"), ...visiblePart(page, style) };
       setMeasure((m) => (m && (Object.keys(next) as (keyof Measure)[]).every((k) => m[k] === next[k]) ? m : next));
     };
     read();

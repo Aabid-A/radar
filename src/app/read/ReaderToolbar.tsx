@@ -2,7 +2,7 @@
 
 import { memo, useRef, type ReactNode } from "react";
 import { MARK_COLOURS, type HighlightColour, type MarkColour, type StrokeKind } from "@/pdf/marks";
-import type { Tool } from "./PdfPage";
+import type { Tool } from "./tool";
 import { ZOOM_STEPS } from "./render-scale";
 import type { SaveState } from "./marks-saver";
 import type { ExportState } from "./use-export";
@@ -27,6 +27,8 @@ type Props = {
   exportState: ExportState;
   /** Downloads the paper with its marks drawn in. */
   onExport: () => void;
+  /** What a gesture just did, said in place of the status for a moment. */
+  gesture?: GestureNote;
 };
 
 export type TextSelection = "none" | "selected" | "too-many-lines";
@@ -43,10 +45,10 @@ const TOOLS: { kind: Tool["kind"]; label: string; icon: ReactNode }[] = [
 ];
 
 /**
- * What the status says: `short` on a wide screen; `narrow`, where given, at the iPad's width and below, so it stays on
- * one line beside the tools; `more` (with `short`) said to a screen reader and in the mouse's tooltip.
+ * What the status says: `short` on a wide screen; `narrow`, where given, below a wide laptop (or with `narrowOnIpad`
+ * only at the iPad's width and below, where `short` fits beside the tools at 1024), so it stays on one line; `more` (with `short`) said to a screen reader and in the mouse's tooltip.
  */
-type Status = { short: string; narrow?: string; more?: string };
+type Status = { short: string; narrow?: string; more?: string; narrowOnIpad?: boolean };
 
 /** The most characters a status shows at the iPad's width: what fits on one line beside the text tool's colours at 820. */
 export const NARROW_STATUS_CHARS = 10;
@@ -55,7 +57,7 @@ const SAVE_TEXT: Record<SaveState, Status> = {
   saved: { short: "Saved" },
   saving: { short: "Saving" },
   retrying: { short: "Not saved yet", narrow: "Not saved", more: "marks save once the laptop can be reached" },
-  refused: { short: "Some not saved", narrow: "Refused", more: "the laptop refused some marks" },
+  refused: { short: "Some not saved", narrow: "Part saved", more: "the laptop refused some marks" },
 };
 
 /**
@@ -63,18 +65,35 @@ const SAVE_TEXT: Record<SaveState, Status> = {
  * the Export button itself, and the save status stays.
  */
 const EXPORT_TEXT: Record<Exclude<ExportState, "idle" | "exporting">, Status> = {
-  unsaved: { short: "Not exported", narrow: "No export", more: "some marks haven't reached the laptop yet, try again in a moment" },
+  unsaved: { short: "Not exported", narrow: "Not ready", more: "some marks haven't reached the laptop yet, try again in a moment" },
   locked: { short: "PDF locked", more: "this PDF is encrypted, so marks can't be written into it; your marks are kept in Radar" },
   unreadable: {
     short: "PDF can't be read",
     narrow: "Unreadable",
     more: "the laptop couldn't read this PDF to write the marks into it; your marks are kept in Radar",
   },
+  "no-copy": {
+    short: "No PDF copy",
+    narrow: "No PDF",
+    more: "the laptop has no copy of this PDF and couldn't fetch one from arXiv, try again later; your marks are kept in Radar",
+  },
   failed: { short: "Export failed", narrow: "No export", more: "the laptop couldn't be reached or couldn't make the file" },
 };
 
-/** The status the toolbar shows: an export's failure while it is said, otherwise whether the marks are saved. */
-export function statusText(saveState: SaveState, exportState: ExportState): Status {
+/** What a gesture did, said where the save status is for a moment (PdfReader): an undo by a two-finger tap. */
+export type GestureNote = "undone" | "nothing-to-undo";
+
+const GESTURE_TEXT: Record<GestureNote, Status> = {
+  undone: { short: "Undone" },
+  "nothing-to-undo": { short: "Nothing to undo", narrow: "Nothing", narrowOnIpad: true },
+};
+
+/**
+ * The status the toolbar shows: what a gesture just did, for a moment; an export's failure while it is said; otherwise
+ * whether the marks are saved.
+ */
+export function statusText(saveState: SaveState, exportState: ExportState, gesture?: GestureNote): Status {
+  if (gesture) return GESTURE_TEXT[gesture];
   return exportState === "idle" || exportState === "exporting" ? SAVE_TEXT[saveState] : EXPORT_TEXT[exportState];
 }
 
@@ -114,6 +133,7 @@ export const ReaderToolbar = memo(function ReaderToolbar({
   onHighlightSelection,
   exportState,
   onExport,
+  gesture,
 }: Props) {
   // the colour each tool starts with, kept when the reader switches tools and back
   const lastColour = useRef<{ pen: MarkColour; highlighter: MarkColour; text: HighlightColour }>({ pen: "ink", highlighter: "yellow", text: "yellow" });
@@ -136,7 +156,7 @@ export const ReaderToolbar = memo(function ReaderToolbar({
   };
   const exporting = exportState === "exporting";
   const exportFailed = exportState === "idle" || exporting ? undefined : exportState;
-  const status = statusText(saveState, exportState);
+  const status = statusText(saveState, exportState, gesture);
   const colourKind: StrokeKind | undefined = tool.kind === "pen" ? "pen" : tool.kind === "highlighter" || tool.kind === "text" ? "highlighter" : undefined;
   return (
     <div className="reader-toolbar" role="toolbar" aria-label="Reader tools">
@@ -240,7 +260,7 @@ export const ReaderToolbar = memo(function ReaderToolbar({
             </button>
           </div>
 
-          <p className="reader-save" data-state={exportFailed ? `export-${exportFailed}` : saveState} role="status" title={status.more && `${status.short}: ${status.more}`}>
+          <p className="reader-save" data-state={gesture ?? (exportFailed ? `export-${exportFailed}` : saveState)} role="status" data-narrow={status.narrowOnIpad ? "ipad" : undefined} title={status.more && `${status.short}: ${status.more}`}>
             {/* the full words, hidden but still said where the narrow ones show */}
             <span className={status.narrow ? "reader-save-wide" : undefined}>{status.short}</span>
             {status.narrow && (
