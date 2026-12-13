@@ -1,16 +1,18 @@
 "use client";
 
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isTextHighlight, newMarkId, type HighlightColour, type Mark, type Note, type PageSize, type TextHighlight } from "@/pdf/marks";
 import { HighlightMenu } from "./HighlightMenu";
 import { NOTE_TEXT_ID, NoteEditor } from "./NoteEditor";
 import { closed, deleted, newNote, openNote, typed, type NoteOutcome, type NoteSession } from "./note-session";
-import { PdfPage, type Tool } from "./PdfPage";
+import { PdfPage } from "./PdfPage";
+import type { Tool } from "./tool";
 import { loadPdfJs } from "./pdfjs";
 import { nextZoom, stepDensity } from "./render-scale";
-import { ReaderToolbar, type TextSelection } from "./ReaderToolbar";
+import { ReaderToolbar, type GestureNote, type TextSelection } from "./ReaderToolbar";
+import { FingerTaps, type TouchPoint } from "./finger-tap";
 import type { MarksByPage, Step } from "./marks-by-page";
 import { highlightsOfSelection, selectedText, selectionKey } from "./selection-highlights";
 import { selectionAfterChange } from "./text-highlight";
@@ -167,6 +169,8 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
     };
   }, []);
 
+  const gesture = useFingerTaps(column, undo);
+
   // Cmd-Z or Ctrl-Z undoes the last mark; in a note's text or the header's search box it undoes typing, as in any text box
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -201,6 +205,7 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
         onHighlightSelection={text.highlightSelection}
         exportState={exporter.state}
         onExport={exporter.start}
+        gesture={gesture}
       />
       {failure && (
         <ReaderProblem
@@ -264,6 +269,60 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
 }
 
 const NO_MARKS: readonly Mark[] = [];
+
+/** How long the toolbar says what a two-finger tap did. */
+const GESTURE_NOTE_MS = 1_500;
+
+const touchPoints = (list: TouchList): TouchPoint[] =>
+  [...list].map((t) => ({ id: t.identifier, x: t.clientX, y: t.clientY, stylus: (t as Touch & { touchType?: string }).touchType === "stylus" }));
+
+/**
+ * A quick tap of two fingers on the pages undoes the last change, as in other note apps; the toolbar says "Undone"
+ * for a moment (the gesture note returned). Safari gives a web page no Pencil double-tap or squeeze, so this is the
+ * nearest gesture it can see. Read from the touch events without stopping any, so fingers still scroll and pinch
+ * (FingerTaps tells those apart). Three fingers would redo, but there is no redo yet. Not while a note's text is being
+ * typed: the tap is then the text box's.
+ */
+function useFingerTaps(column: RefObject<HTMLDivElement | null>, undo: () => boolean): GestureNote | undefined {
+  const [note, setNote] = useState<GestureNote>();
+  const latest = useRef(undo);
+  useEffect(() => {
+    latest.current = undo;
+  }, [undo]);
+
+  useEffect(() => {
+    const el = column.current;
+    if (!el) return;
+    const taps = new FingerTaps();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onStart = (e: TouchEvent) => {
+      // nothing else on the screen: any touch still remembered ended without the page hearing of it
+      if (e.touches.length === e.changedTouches.length) taps.reset();
+      taps.down(touchPoints(e.changedTouches), e.timeStamp);
+    };
+    const onMove = (e: TouchEvent) => taps.move(touchPoints(e.changedTouches));
+    const onEnd = (e: TouchEvent) => {
+      const fingers = taps.up(touchPoints(e.changedTouches), e.timeStamp, e.type === "touchcancel");
+      if (fingers !== 2 || isTypingIn(document.activeElement)) return;
+      setNote(latest.current() ? "undone" : "nothing-to-undo");
+      clearTimeout(timer);
+      timer = setTimeout(() => setNote(undefined), GESTURE_NOTE_MS);
+    };
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: true });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    el.addEventListener("touchcancel", onEnd, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onEnd);
+    };
+  }, [column]);
+
+  return note;
+}
 
 /**
  * The note open in the editor, if any: placing a new one, opening one, typing, closing and deleting (note-session.ts

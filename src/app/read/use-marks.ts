@@ -50,10 +50,12 @@ export function useMarks(saveUrl: string, stored: readonly Mark[]) {
   /** Shows and saves a step with no undo of its own: a note's text as it is typed (see note-session.ts). */
   const save = useCallback((step: Step) => apply(storableStep(step)), [apply]);
 
-  const undoLast = useCallback(() => {
+  /** Undoes the last step: false when there was none. */
+  const undoLast = useCallback((): boolean => {
     const step = history.pop();
     setCanUndo(history.size > 0);
     if (step) apply(reverse(step));
+    return !!step;
   }, [apply, history]);
 
   // marks from another device, brought by a refresh of the page, even one that lands while a save is on its way

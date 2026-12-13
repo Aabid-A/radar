@@ -9,9 +9,7 @@ import {
   newMarkId,
   toPagePoint,
   touchesStroke,
-  type HighlightColour,
   type Mark,
-  type MarkColour,
   type Note,
   type PageSize,
   type Stroke,
@@ -28,15 +26,8 @@ import { caretAt, snapToWords, TEXT_LAYER_CLASS, type Caret } from "./selection-
 import { strokeOutline } from "@/pdf/mark-shapes";
 import { HighlightOutline, HighlightShape } from "./HighlightShape";
 import { highlightAt } from "./text-highlight";
+import { ERASER_RADIUS_PX, hoverPreview, STROKE_SIZE, type Tool } from "./tool";
 
-/**
- * What a pointer does on the page: draw with one of the strokes, erase whole strokes, pin a note to a spot, or
- * highlight text: select words, and tap a highlight to change its colour or remove it.
- */
-export type Tool = { kind: StrokeKind; colour: MarkColour } | { kind: "eraser" } | { kind: "note" } | { kind: "text"; colour: HighlightColour };
-
-/** Stroke widths at full pressure, in page units (a letter page is 612 wide). */
-export const STROKE_SIZE: Record<StrokeKind, number> = { pen: 2.6, highlighter: 14 };
 /**
  * Samples closer than this to the last one (page units, about a tenth of a millimetre) add nothing to the line, so
  * they are left out: a Pencil sends up to 240 a second, and a long stroke would otherwise reach the stored limit fast.
@@ -51,8 +42,6 @@ function addPoint(points: StrokePoint[], p: StrokePoint) {
 
 /** How long scrolling or a pinch must rest before the sharp part of a zoomed page is drawn again. */
 const DETAIL_SETTLE_MS = 150;
-/** The eraser's reach, in CSS pixels on screen, whatever the zoom. */
-const ERASER_RADIUS_PX = 10;
 /** How far a tap may wander, in CSS pixels, and still place a note or open a highlight. */
 const TAP_SLOP_PX = 8;
 
@@ -350,6 +339,24 @@ export const PdfPage = memo(function PdfPage({
     }
   }
 
+  // Where a hovering Pencil will land (iPads that sense it above the screen send its moves with no button pressed).
+  // Moved outside React, as the stroke is; hidden as the Pencil touches down or leaves, and over a note or a menu.
+  const preview = useRef<HTMLDivElement>(null);
+  const shape = hoverPreview(tool, cssWidth / size.width);
+
+  function onHover(e: ReactPointerEvent<HTMLDivElement>) {
+    const el = preview.current;
+    if (!el) return;
+    if (e.pointerType !== "pen" || e.buttons !== 0 || !sizeKnown || (e.target as Element).closest?.(NO_PREVIEW)) return hidePreview();
+    const box = e.currentTarget.getBoundingClientRect();
+    el.style.transform = `translate(${e.clientX - box.left}px, ${e.clientY - box.top}px) translate(-50%, -50%)`;
+    el.dataset.on = "";
+  }
+
+  function hidePreview() {
+    if (preview.current) delete preview.current.dataset.on;
+  }
+
   const textHighlights = marks.filter(isTextHighlight);
   const openHighlight = openHighlightId ? textHighlights.find((h) => h.id === openHighlightId) : undefined;
 
@@ -423,6 +430,10 @@ export const PdfPage = memo(function PdfPage({
       data-rendered={rendered}
       data-tool={sizeKnown ? tool.kind : undefined}
       style={{ width: cssWidth, height: (cssWidth * size.height) / size.width }}
+      onPointerMove={onHover}
+      onPointerDown={hidePreview}
+      onPointerLeave={hidePreview}
+      onPointerCancel={hidePreview}
     >
       <svg
         className="reader-marks"
@@ -463,6 +474,20 @@ export const PdfPage = memo(function PdfPage({
         onPointerUp={(e) => onTextPointerEnd(e, true)}
         onPointerCancel={(e) => onTextPointerEnd(e, false)}
       />
+      <div
+        ref={preview}
+        className="pencil-preview"
+        data-shape={shape.shape}
+        data-see-through={shape.seeThrough || undefined}
+        style={
+          {
+            width: shape.width,
+            height: shape.height,
+            "--preview-colour": shape.colour === "note" ? "var(--note-marker)" : shape.colour && `var(--mark-${shape.colour})`,
+          } as CSSProperties
+        }
+        aria-hidden="true"
+      />
       {textHighlights.length > 0 && (
         <div className="reader-highlight-targets">
           {textHighlights.map((h) => (
@@ -481,6 +506,9 @@ export const PdfPage = memo(function PdfPage({
     </div>
   );
 });
+
+/** Where the hover preview doesn't show: over what a tap opens or types in, which isn't a mark on the page. */
+const NO_PREVIEW = ".note-marker, .note-editor, .highlight-menu";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
