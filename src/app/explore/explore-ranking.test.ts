@@ -8,6 +8,7 @@ import type { Store } from "@/store/types";
 import { exploreRanking, loadListReader, loadExploreScore } from "./explore-ranking";
 import { MAX_ROWS, PAGE_SIZE, weightsOf } from "./explore-view";
 import { parseMix } from "@/rank/mix";
+import { notForMe, saveItem } from "@/rank/feedback";
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
@@ -73,11 +74,13 @@ describe("the paper page's score and Explore's", () => {
 
   it("moves with a like, as the row does", async () => {
     const store = await open();
-    const before = await paperScore(store, id(13));
+    // id(18) shares id(13)'s topic, so liking id(13) lifts it; id(13) itself stays (#136)
+    const before = [await paperScore(store, id(13)), await paperScore(store, id(18))];
     await store.saveFeedback(PERSONAL_OWNER, id(13), "thumbs_up");
-    const after = await paperScore(store, id(13));
-    expect(after).toBeGreaterThan(before!);
-    expect(after).toBe((await exploreRows(store, MAX_ROWS)).find((r) => r.id === id(13))!.score);
+    const after = [await paperScore(store, id(13)), await paperScore(store, id(18))];
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).toBeGreaterThan(before[1]!);
+    expect(after[0]).toBe((await exploreRows(store, MAX_ROWS)).find((r) => r.id === id(13))!.score);
   });
 
   it("scores a paper past Explore's last row and a hidden one, and knows none for a paper that isn't there", async () => {
@@ -96,5 +99,30 @@ describe("the paper page's score and Explore's", () => {
     await store.saveMix(PERSONAL_OWNER, "92,10");
     await paperScore(store, id(4));
     expect(await store.getMix(PERSONAL_OWNER)).toBe("92,10");
+  });
+});
+
+describe("a saved paper in Explore (#136)", () => {
+  beforeEach(() => vi.stubEnv("RADAR_MODE", "personal"));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("gains nothing from its own save, and keeps its slot and score while Not for me shows Undo", async () => {
+    const store = await open();
+    const before = await paperScore(store, id(13));
+    // id(13) and id(18) share a topic; saving both must lift neither
+    await saveItem(store, PERSONAL_OWNER, id(18));
+    await saveItem(store, PERSONAL_OWNER, id(13));
+    const reader = await loadListReader(store, PERSONAL_OWNER, await loadReactions(store, PERSONAL_OWNER), undefined, now);
+    const { boost } = exploreRanking(await store.listItems(), reader, MAX_ROWS);
+    expect(boost?.get(id(13))).toBeUndefined();
+    expect(boost?.get(id(18))).toBeUndefined();
+    expect(await paperScore(store, id(13))).toBe(before);
+
+    const rows = await exploreRows(store, MAX_ROWS);
+    const slot = rows.findIndex((r) => r.id === id(13));
+    await notForMe(store, PERSONAL_OWNER, id(13));
+    const undo = await exploreRows(store, MAX_ROWS);
+    expect(undo[slot]).toEqual({ ...rows[slot]!, undo: true });
+    expect(undo.map((r) => r.id)).toEqual(rows.map((r) => r.id));
   });
 });

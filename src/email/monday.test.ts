@@ -180,16 +180,16 @@ describe("personal ranking in the Monday email (ADR 0006)", () => {
   const pi: RankedItem = { ...item(11), paper: { ...item(11).paper, id: "pi", title: "Prompt injection filters for browser agents", abstract: "Browser agents act on prompt injection hidden in pages." } };
   const old = { ...item(99).paper, id: "old", title: "Prompt injection attacks on browser agents", abstract: "We catalogue prompt injection payloads that browser agents follow." };
 
-  async function withReader(kind?: string, injectionAt = 11) {
+  async function withReader(kind?: string, injectionAt = 11, rated = ["old"]) {
     const store = createStore(openSqlite(":memory:"));
     await store.migrate();
-    await store.savePapers([old]);
+    await store.savePapers([old, pi.paper]);
     // the prompt-injection paper takes rank `injectionAt`; database papers fill the other places
     const at = (n: number): RankedItem => (n === injectionAt ? { ...pi, rank: n, combined: 10 - n } : db(n));
     await store.publishBriefing("security", week, Array.from({ length: 10 }, (_, n) => at(n + 1)), [at(11)]);
     const r = await store.upsertReader("a@b.co");
     await store.setIndustries(r.id, ["security"]);
-    if (kind) await store.saveFeedback({ readerId: r.id }, "old", kind);
+    if (kind) for (const id of rated) await store.saveFeedback({ readerId: r.id }, id, kind);
     const sent: Email[] = [];
     await sendMondayEmails({ store, secret, baseUrl: "https://radar.test", send: async (e: Email) => void sent.push(e) }, week);
     return sent[0]!.text;
@@ -205,6 +205,10 @@ describe("personal ranking in the Monday email (ADR 0006)", () => {
 
   it("a save counts as a like", async () => {
     expect(Number(rankOf(await withReader("save"), "Prompt injection filters"))).toBeLessThanOrEqual(10);
+  });
+
+  it("a saved paper isn't lifted by its own save or by a similar saved paper (#136)", async () => {
+    expect(rankOf(await withReader("save", 11, ["old", "pi"]), "Prompt injection filters")).toBeUndefined();
   });
 
   it("a thumbs-down on a paper pushes a similar one down or out of the reader's ten", async () => {

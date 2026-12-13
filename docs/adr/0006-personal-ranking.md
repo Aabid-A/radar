@@ -23,6 +23,12 @@ one.
   times its similarity to the closest liked paper. It loses the same for the
   closest disliked paper. Similarity at or below `similarityFloor` (0.1) counts
   as 0, so unrelated papers don't move. Both values are in `RANK_CONFIG`.
+- **No lift for what the reader already has.** A liked paper gains nothing
+  from liked papers: not from its own thumbs-up or save, and not from another
+  liked paper (#136). The reader already has it, and the boost is there to
+  bring up new papers like it. A disliked paper still loses the full boost
+  from its own thumbs-down, and a liked paper can still be pushed down by a
+  disliked one.
 - **Where.** The Monday email ranks each reader's briefing (its 10 items plus
   candidates) with the boost, and says so. On the top list the official order
   becomes the reader's own ("Ranked for you"), for any reader with ratings,
@@ -45,8 +51,15 @@ one.
   reader with ratings. Readers without ratings pay nothing. At about 300 new
   papers a week per industry, caching term counts per paper is needed within a
   few months.
-- A rated paper is as similar as can be to itself, so it gains or loses the full
-  boost too, on top of the shared thumb count.
+- A disliked paper is as similar as can be to itself, so it loses the full
+  boost too, on top of the shared thumb count. A liked paper used to gain the
+  full boost the same way, which kept papers the reader had saved at the top of
+  their lists in place of new ones (#136). Now it moves only by the shared
+  thumb count, which a personal Radar doesn't have, so saving a paper there
+  leaves its score as it was.
+- Not for me on a saved paper turns its save into a dislike. While Undo shows,
+  the paper counts as liked again, so it and the papers like it keep their
+  slots.
 - At the official point, a reader with ratings sees their own order. The
   "Official" preset and the rank-move badges compare against that order.
 - The tokenizer reads Latin letters only. Papers in other scripts get no boost.
