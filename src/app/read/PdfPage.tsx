@@ -19,11 +19,12 @@ import {
   type StrokePoint,
   type TextHighlight,
 } from "@/pdf/marks";
+import { cutText } from "./cut-text";
 import { wholeStrokes, type Step } from "./marks-by-page";
 import { noteSpot } from "./note-spot";
 import { loadPdfJs } from "./pdfjs";
 import { detailArea, MAX_CANVAS_PIXELS, needsDetail, renderScale } from "./render-scale";
-import { caretAt, TEXT_LAYER_CLASS, type Caret } from "./selection-highlights";
+import { caretAt, snapToWords, TEXT_LAYER_CLASS, type Caret } from "./selection-highlights";
 import { strokeOutline } from "./stroke-outline";
 import { highlightAt } from "./text-highlight";
 
@@ -78,8 +79,8 @@ type Props = {
   sizeKnown: boolean;
   /** With the text tool: the Pencil or the mouse has selected words on this page and let go. */
   onSelected: () => void;
-  /** A highlight tapped with the text tool (on line `line`), or chosen from the keyboard. */
-  onOpenHighlight: (highlight: TextHighlight, line: number) => void;
+  /** A highlight tapped with the text tool, or chosen from the keyboard. */
+  onOpenHighlight: (highlight: TextHighlight) => void;
   /** The highlight whose menu is open, when it is on this page. */
   openHighlightId?: string;
 };
@@ -390,20 +391,23 @@ export const PdfPage = memo(function PdfPage({
     const s = selecting.current;
     if (!s || s.pointerId !== e.pointerId) return;
     selecting.current = null;
-    delete e.currentTarget.dataset.selecting;
     if (!keep) {
+      delete e.currentTarget.dataset.selecting;
       if (!s.touch) document.getSelection()?.removeAllRanges();
       return;
     }
     if (s.moved) {
+      if (!s.touch) snapToWords(e.currentTarget);
+      delete e.currentTarget.dataset.selecting;
       if (!s.touch) onSelected();
       return;
     }
+    delete e.currentTarget.dataset.selecting;
     // a tap: a finger's long press that selected words is no tap
     if (s.touch && !document.getSelection()?.isCollapsed) return;
     const box = e.currentTarget.getBoundingClientRect();
     const hit = highlightAt(textHighlights, toPagePoint({ x: e.clientX, y: e.clientY }, box, size));
-    if (hit) onOpenHighlight(hit.highlight, hit.line);
+    if (hit) onOpenHighlight(hit);
   }
 
   const strokes = marks.filter(isStroke);
@@ -498,7 +502,7 @@ const MARKER_PREVIEW = 80;
  */
 function NoteMarker({ note, size, open, onOpen }: { note: Note; size: PageSize; open: boolean; onOpen: (note: Note) => void }) {
   const text = note.text.trim().replace(/\s+/g, " ");
-  const preview = text.length > MARKER_PREVIEW ? `${text.slice(0, MARKER_PREVIEW - 1)}…` : text;
+  const preview = cutText(text, MARKER_PREVIEW);
   const spot = noteSpot(note, size);
   return (
     <button
@@ -528,9 +532,9 @@ function NoteMarker({ note, size, open, onOpen }: { note: Note; size: PageSize; 
  * A highlight's way in from the keyboard: a button over its first line, seen only when it has the focus (a ring round
  * the line). A tap opens a highlight by where it lands (PdfPage), so these take no pointer.
  */
-function HighlightTarget({ highlight, size, open, onOpen }: { highlight: TextHighlight; size: PageSize; open: boolean; onOpen: (h: TextHighlight, line: number) => void }) {
+function HighlightTarget({ highlight, size, open, onOpen }: { highlight: TextHighlight; size: PageSize; open: boolean; onOpen: (h: TextHighlight) => void }) {
   const [x, y, w, h] = highlight.rects[0]!;
-  const words = highlight.text.length > MARKER_PREVIEW ? `${highlight.text.slice(0, MARKER_PREVIEW - 1)}…` : highlight.text;
+  const words = cutText(highlight.text, MARKER_PREVIEW);
   return (
     <button
       type="button"
@@ -539,7 +543,7 @@ function HighlightTarget({ highlight, size, open, onOpen }: { highlight: TextHig
       aria-expanded={open}
       aria-label={words ? `Highlight: ${words}` : "Highlight"}
       style={{ left: `${(100 * x) / size.width}%`, top: `${(100 * y) / size.height}%`, width: `${(100 * w) / size.width}%`, height: `${(100 * h) / size.height}%` }}
-      onClick={() => onOpen(highlight, 0)}
+      onClick={() => onOpen(highlight)}
     />
   );
 }

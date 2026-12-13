@@ -2,11 +2,10 @@
 
 import { useEffect, useRef, type CSSProperties } from "react";
 import { MARK_COLOURS, type HighlightColour, type PageSize, type TextHighlight } from "@/pdf/marks";
+import { menuSpot } from "./text-highlight";
 
 type Props = {
   highlight: TextHighlight;
-  /** The line it was opened from: the menu sits next to it. */
-  line: number;
   size: PageSize;
   onColour: (colour: HighlightColour) => void;
   onRemove: () => void;
@@ -16,15 +15,12 @@ type Props = {
 
 const COLOUR_NAMES: Record<HighlightColour, string> = { yellow: "Yellow", green: "Green", pink: "Pink" };
 
-/** A highlight tapped in the lower part of a page opens its menu above the line tapped; higher up, below it. */
-const OPENS_BELOW_UNTIL = 0.8;
-
 /**
- * A tapped highlight's menu: its colour, and Remove. On the page beside the highlight, scrolling with it. A tap on a
- * highlight selects no text, so the iPad's own menu for a selection never opens beside it. Escape or a tap anywhere
- * else closes it.
+ * A tapped highlight's menu: its colour, and Remove. On the page below the highlight's lowest line (above its highest,
+ * near the foot of the page), so it never covers the highlight, and scrolling with it. A tap on a highlight selects
+ * no text, so the iPad's own menu for a selection never opens beside it. Escape or a tap anywhere else closes it.
  */
-export function HighlightMenu({ highlight, line, size, onColour, onRemove, onClose }: Props) {
+export function HighlightMenu({ highlight, size, onColour, onRemove, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   useEffect(() => {
@@ -56,18 +52,14 @@ export function HighlightMenu({ highlight, line, size, onColour, onRemove, onClo
     };
   }, []);
 
-  const anchor = highlight.rects[Math.min(line, highlight.rects.length - 1)]!;
-  const below = (anchor[1] + anchor[3]) / size.height < OPENS_BELOW_UNTIL;
-  const style = {
-    "--menu-x": `${(100 * (anchor[0] + anchor[2] / 2)) / size.width}%`,
-    "--menu-y": `${(100 * (below ? anchor[1] + anchor[3] : anchor[1])) / size.height}%`,
-  } as CSSProperties;
+  const spot = menuSpot(highlight, size);
+  const style = { "--menu-x": `${(100 * spot.x) / size.width}%`, "--menu-y": `${(100 * spot.y) / size.height}%` } as CSSProperties;
 
   return (
     <div
       ref={menu}
       className="highlight-menu"
-      data-side={below ? "below" : "above"}
+      data-side={spot.side}
       style={style}
       role="group"
       aria-label={`Highlight on page ${highlight.page}`}

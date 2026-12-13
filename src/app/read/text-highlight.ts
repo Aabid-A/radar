@@ -1,3 +1,4 @@
+import { cutText } from "./cut-text";
 import { ESCAPED_IN_JSON, MARK_LIMITS, roundRect, type HighlightColour, type PageRect, type PageSize, type TextHighlight } from "@/pdf/marks";
 
 /** Boxes smaller than this on either side (page units) are a line break or an empty span, not text. */
@@ -46,11 +47,35 @@ export function lineRects(boxes: readonly PageRect[], page: PageSize): PageRect[
  * space, and cut at the limit with an ellipsis, never between the two halves of a character.
  */
 export function highlightText(selected: string): string {
-  const text = selected.replace(new RegExp(`(?:\\s|${ESCAPED_IN_JSON.source})+`, "g"), " ").trim();
-  if (text.length <= MARK_LIMITS.highlightText) return text;
-  let cut = MARK_LIMITS.highlightText - 1;
-  if (/[\uD800-\uDBFF]/.test(text[cut - 1]!)) cut--;
-  return `${text.slice(0, cut).trimEnd()}…`;
+  return cutText(selected.replace(new RegExp(`(?:\\s|${ESCAPED_IN_JSON.source})+`, "g"), " ").trim(), MARK_LIMITS.highlightText);
+}
+
+const words = new Intl.Segmenter(undefined, { granularity: "word" });
+
+/** The word of `text` that `i` falls inside (strictly: not at its edges), if any. */
+function wordAround(text: string, i: number): { start: number; end: number } | undefined {
+  for (const s of words.segment(text)) {
+    if (s.isWordLike && s.index < i && i < s.index + s.segment.length) return { start: s.index, end: s.index + s.segment.length };
+  }
+  return undefined;
+}
+
+/** A selection's start moved back to the start of the word it falls inside; unchanged between words. */
+export const wordStart = (text: string, i: number): number => wordAround(text, i)?.start ?? i;
+
+/** A selection's end moved on to the end of the word it falls inside; unchanged between words. */
+export const wordEnd = (text: string, i: number): number => wordAround(text, i)?.end ?? i;
+
+/** Where the word that `text` ends with starts, or `text.length` when it ends between words. */
+export function trailingWordStart(text: string): number {
+  const last = [...words.segment(text)].at(-1);
+  return last?.isWordLike ? last.index : text.length;
+}
+
+/** Where the word that `text` starts with ends, or 0 when it starts between words. */
+export function leadingWordEnd(text: string): number {
+  const first = words.segment(text)[Symbol.iterator]().next().value;
+  return first?.isWordLike ? first.segment.length : 0;
 }
 
 /** Why a selection can't become a highlight: nothing on the page is selected, or too many lines for one. */
@@ -64,11 +89,31 @@ export function textHighlight(at: { id: string; page: number; colour: HighlightC
   return { id: at.id, page: at.page, kind: "text-highlight", colour: at.colour, rects, text: highlightText(selected) };
 }
 
-/** The highlight under a spot on the page, the newest first as it is drawn on top, and which of its lines it is on. */
-export function highlightAt(highlights: readonly TextHighlight[], [x, y]: [number, number]): { highlight: TextHighlight; line: number } | undefined {
-  for (let i = highlights.length - 1; i >= 0; i--) {
-    const line = highlights[i]!.rects.findIndex(([rx, ry, w, h]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h);
-    if (line >= 0) return { highlight: highlights[i]!, line };
-  }
-  return undefined;
+/**
+ * What the toolbar says about the text tool's selection after it changes. `selection`: the words selected now, as a
+ * key (selectionKey), or null; `tooLong`: the key of the selection last found too long for one highlight. The hint
+ * that it was too long stays only while that same selection does.
+ */
+export function selectionAfterChange(selection: string | null, tooLong: string | null): "none" | "selected" | "too-many-lines" {
+  if (selection === null) return "none";
+  return selection === tooLong ? "too-many-lines" : "selected";
+}
+
+/** The highlight under a spot on the page, the newest first, as it is drawn on top. */
+export function highlightAt(highlights: readonly TextHighlight[], [x, y]: [number, number]): TextHighlight | undefined {
+  return highlights.findLast((h) => h.rects.some(([rx, ry, w, h2]) => x >= rx && x <= rx + w && y >= ry && y <= ry + h2));
+}
+
+/** A highlight in the lower part of a page opens its menu above it; higher up, below it. */
+const MENU_BELOW_UNTIL = 0.8;
+
+/**
+ * Where a highlight's menu opens, so it never covers the highlight: below its lowest line, or above its highest when
+ * the lowest is near the foot of the page. `x` is the middle of that line, `y` its bottom or top edge (page units).
+ */
+export function menuSpot(highlight: TextHighlight, page: PageSize): { side: "below" | "above"; x: number; y: number } {
+  const lowest = highlight.rects.reduce((a, b) => (b[1] + b[3] > a[1] + a[3] ? b : a));
+  const highest = highlight.rects.reduce((a, b) => (b[1] < a[1] ? b : a));
+  if ((lowest[1] + lowest[3]) / page.height < MENU_BELOW_UNTIL) return { side: "below", x: lowest[0] + lowest[2] / 2, y: lowest[1] + lowest[3] };
+  return { side: "above", x: highest[0] + highest[2] / 2, y: highest[1] };
 }

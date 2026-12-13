@@ -2614,8 +2614,9 @@ body:has(main.reader) .site-footer-personal {
 }
 
 /*
- * A tapped highlight's menu: its colours and Remove, below its last line (above its first, low on a page), kept
- * inside the page sideways. It scrolls with the page.
+ * A tapped highlight's menu: its colours and Remove, below its lowest line (above its highest, near the foot of the
+ * page; menuSpot in text-highlight.ts), so it never covers the highlight. Kept inside the page sideways; it scrolls
+ * with the page.
  */
 .highlight-menu {
   position: absolute;

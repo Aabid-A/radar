@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MARK_LIMITS, parseMark, type PageRect, type TextHighlight } from "@/pdf/marks";
-import { highlightAt, highlightText, lineRects, textHighlight } from "./text-highlight";
+import { highlightAt, highlightText, leadingWordEnd, lineRects, menuSpot, selectionAfterChange, textHighlight, trailingWordStart, wordEnd, wordStart } from "./text-highlight";
 
 const letter = { width: 612, height: 792 };
 
@@ -55,6 +55,30 @@ describe("lineRects", () => {
   it("gives nothing for nothing selected", () => expect(lineRects([], letter)).toEqual([]));
 });
 
+describe("snapping a selection to whole words", () => {
+  const line = "a render of the reference does.";
+
+  it("moves a start inside a word back to the word's start, and an end inside one on to its end", () => {
+    expect(wordStart(line, 5)).toBe(2); // "ren|der" -> "|render"
+    expect(wordEnd(line, 5)).toBe(8); // "ren|der" -> "render|"
+  });
+
+  it("leaves an edge that is already between words", () => {
+    expect(wordStart(line, 2)).toBe(2);
+    expect(wordEnd(line, 8)).toBe(8);
+    expect(wordEnd(line, 9)).toBe(9); // just past the space
+  });
+
+  it("never takes in the punctuation after a word", () => expect(wordEnd(line, 29)).toBe(30)); // "doe|s." -> "does|."
+
+  it("finds the word a run of text ends or starts with, for a word split over two runs", () => {
+    expect(trailingWordStart("the pose drive")).toBe(9);
+    expect(trailingWordStart("the pose ")).toBe(9);
+    expect(leadingWordEnd("s a 3D Gaussian")).toBe(1);
+    expect(leadingWordEnd(" a 3D")).toBe(0);
+  });
+});
+
 describe("highlightText", () => {
   it("makes runs of spaces, line breaks and control characters one space", () => {
     expect(highlightText("  Attention is\nall you\u0000 need.\t")).toBe("Attention is all you need.");
@@ -86,19 +110,45 @@ describe("textHighlight", () => {
   });
 });
 
+describe("selectionAfterChange", () => {
+  it("drops the too-long hint once the selection changes, so a shorter one can be highlighted", () => {
+    expect(selectionAfterChange("a:0-b:9", "a:0-c:4")).toBe("selected");
+  });
+
+  it("keeps the hint while the selection found too long stays", () => {
+    expect(selectionAfterChange("a:0-c:4", "a:0-c:4")).toBe("too-many-lines");
+  });
+
+  it("says words are selected, or none", () => {
+    expect(selectionAfterChange("a:0-b:9", null)).toBe("selected");
+    expect(selectionAfterChange(null, "a:0-c:4")).toBe("none");
+  });
+});
+
 describe("highlightAt", () => {
   const h = (id: string, rects: PageRect[]): TextHighlight => ({ id, page: 1, kind: "text-highlight", colour: "yellow", rects, text: id });
 
   it("finds the highlight under a spot, the newest where two overlap", () => {
     const older = h("a", [[10, 10, 100, 10]]);
     const newer = h("b", [[50, 10, 100, 10]]);
-    expect(highlightAt([older, newer], [20, 15])).toEqual({ highlight: older, line: 0 });
-    expect(highlightAt([older, newer], [60, 15])).toEqual({ highlight: newer, line: 0 });
+    expect(highlightAt([older, newer], [20, 15])).toBe(older);
+    expect(highlightAt([older, newer], [60, 15])).toBe(newer);
     expect(highlightAt([older, newer], [60, 30])).toBeUndefined();
   });
 
-  it("says which line of a highlight is under the spot", () => {
-    const two = h("c", [[10, 10, 100, 10], [10, 22, 60, 10]]);
-    expect(highlightAt([two], [30, 25])).toEqual({ highlight: two, line: 1 });
+});
+
+describe("menuSpot", () => {
+  const h = (rects: PageRect[]): TextHighlight => ({ id: "h", page: 1, kind: "text-highlight", colour: "yellow", rects, text: "t" });
+
+  it("opens below the lowest line, clear of every line", () => {
+    // across a column: the right column's lines come first, the left column's lowest line last
+    const across = h([[316, 90, 80, 10], [316, 102, 236, 10], [72, 600, 236, 10], [72, 612, 120, 10]]);
+    expect(menuSpot(across, letter)).toEqual({ side: "below", x: 132, y: 622 });
+  });
+
+  it("opens above the highest line when the highlight is near the foot of the page", () => {
+    const low = h([[72, 700, 236, 10], [72, 712, 100, 10]]);
+    expect(menuSpot(low, letter)).toEqual({ side: "above", x: 190, y: 700 });
   });
 });

@@ -12,7 +12,8 @@ import { loadPdfJs } from "./pdfjs";
 import { nextZoom, stepDensity } from "./render-scale";
 import { ReaderToolbar, type TextSelection } from "./ReaderToolbar";
 import type { MarksByPage, Step } from "./marks-by-page";
-import { highlightsOfSelection, selectedText } from "./selection-highlights";
+import { highlightsOfSelection, selectedText, selectionKey } from "./selection-highlights";
+import { selectionAfterChange } from "./text-highlight";
 import { useMarks } from "./use-marks";
 
 type Props = {
@@ -225,7 +226,7 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
                 openHighlightId={text.opened?.page === i + 1 ? text.opened.id : undefined}
               >
                 {text.opened?.page === i + 1 && (
-                  <HighlightMenu highlight={text.opened} line={text.line} size={size} onColour={text.recolour} onRemove={text.remove} onClose={text.close} />
+                  <HighlightMenu highlight={text.opened} size={size} onColour={text.recolour} onRemove={text.remove} onClose={text.close} />
                 )}
                 {notes.session?.note.page === i + 1 && (
                   <NoteEditor
@@ -363,14 +364,16 @@ function useNotes(commit: (step: Step) => void, save: (step: Step) => void) {
  */
 function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) => void, sizeOf: (page: number) => PageSize | undefined) {
   const [selection, setSelection] = useState<TextSelection>("none");
-  const [openAt, setOpenAt] = useState<{ id: string; line: number } | null>(null);
+  // the selection last found too long for one highlight, while the reader shortens it
+  const tooLong = useRef<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const active = tool.kind === "text";
   // away from the text tool, nothing is selected and no highlight's menu is open
   const [wasActive, setWasActive] = useState(active);
   if (active !== wasActive) {
     setWasActive(active);
     setSelection("none");
-    setOpenAt(null);
+    setOpenId(null);
   }
 
   // Whether words are selected, for the toolbar. Away from the text tool the text can't be selected; a selection
@@ -383,7 +386,8 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
     // a drag of the Pencil or the mouse is highlighted as it ends (PdfPage), so only a finger's selection waits
     const onChange = () => {
       if (document.querySelector("[data-selecting]")) return;
-      setSelection((was) => (selectedText() ? (was === "too-many-lines" ? was : "selected") : "none"));
+      const range = selectedText();
+      setSelection(selectionAfterChange(range ? selectionKey(range) : null, tooLong.current));
     };
     document.addEventListener("selectionchange", onChange);
     return () => document.removeEventListener("selectionchange", onChange);
@@ -394,7 +398,11 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
       const range = selectedText();
       if (!range) return;
       const made = highlightsOfSelection(range, c, sizeOf);
-      if (made === "too-many-lines") return setSelection("too-many-lines");
+      if (made === "too-many-lines") {
+        tooLong.current = selectionKey(range);
+        return setSelection("too-many-lines");
+      }
+      tooLong.current = null;
       document.getSelection()?.removeAllRanges();
       setSelection("none");
       if (made !== "empty") commit({ added: made, removed: [] });
@@ -406,20 +414,20 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
     if (tool.kind === "text") highlightSelection(tool.colour);
   }, [tool, highlightSelection]);
 
-  const open = useCallback((h: TextHighlight, line: number) => {
+  const open = useCallback((h: TextHighlight) => {
     document.getSelection()?.removeAllRanges();
-    setOpenAt({ id: h.id, line });
+    setOpenId(h.id);
   }, []);
 
   // the open highlight as it stands now: a refresh or an undo may have changed or removed it
-  const opened = openAt ? [...pages.values()].flat().find((m): m is TextHighlight => m.id === openAt.id && isTextHighlight(m)) : undefined;
+  const opened = openId ? [...pages.values()].flat().find((m): m is TextHighlight => m.id === openId && isTextHighlight(m)) : undefined;
 
   const close = useCallback(
     (refocus: boolean) => {
-      setOpenAt(null);
-      if (refocus && openAt) document.querySelector<HTMLElement>(`[data-highlight-id="${openAt.id}"]`)?.focus({ preventScroll: true });
+      setOpenId(null);
+      if (refocus && openId) document.querySelector<HTMLElement>(`[data-highlight-id="${openId}"]`)?.focus({ preventScroll: true });
     },
-    [openAt],
+    [openId],
   );
 
   const recolour = useCallback(
@@ -433,12 +441,12 @@ function useTextHighlights(tool: Tool, pages: MarksByPage, commit: (step: Step) 
   const remove = useCallback(() => {
     if (!opened) return;
     commit({ added: [], removed: [opened] });
-    setOpenAt(null);
+    setOpenId(null);
     // without scrolling: the toolbar sticks to the top, and the page stays where the reader is
     document.querySelector<HTMLElement>('[data-tool-button="text"]')?.focus({ preventScroll: true });
   }, [commit, opened]);
 
-  return { selection, highlightSelection, onSelected, open, opened, line: openAt?.line ?? 0, close, recolour, remove };
+  return { selection, highlightSelection, onSelected, open, opened, close, recolour, remove };
 }
 
 /** Why the PDF isn't here, and what to do. The toolbar's "arXiv PDF" stays as the way to the original. */
