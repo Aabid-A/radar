@@ -14,7 +14,10 @@ export function columns<T extends readonly string[]>(header: string[], names: T,
   return idx;
 }
 
-/** Rating fields of a row, or null when the row isn't rated (id, opportunity 1-5, difficulty 1-5 and why needed). */
+/**
+ * Rating fields of a row, or null when the row isn't rated (id, opportunity 1-5, difficulty 1-5 and why needed). The owner
+ * rates 1-5 while the judge scores 1-10 (ADR 0013): the eval compares orders only, so the scales needn't match.
+ */
 export function ratingOf(row: string[], [id, opp, diff, bar, why]: number[]): Rating | null {
   const get = (i: number | undefined) => (i === undefined ? "" : (row[i] ?? "").trim());
   const barriers = get(bar);

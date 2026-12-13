@@ -6,7 +6,7 @@ import type { Paper } from "@/sources/arxiv/types";
 import { FAILURES_IN_A_ROW } from "./judge-papers";
 import { embedNewPapers, NO_EMBEDDING_KEY } from "./embed-papers";
 
-const scores = { opportunity: 4, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 2, difficultyReason: "r", barriers: 1, barriersReason: "r" };
+const scores = { opportunity: 4, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 2, difficultyReason: "r", barriers: 1, barriersReason: "r" , scale: 5 as const};
 const paper = (id: string, day: number): Paper => ({
   id, title: `Paper ${id}`, authors: ["A"], abstract: `About ${id}`, categories: ["cs.CR"],
   publishedAt: `2026-12-${String(day).padStart(2, "0")}T10:00:00Z`, updatedAt: "2026-12-01T10:00:00Z", absUrl: `https://arxiv.org/abs/${id}`, pdfUrl: null,

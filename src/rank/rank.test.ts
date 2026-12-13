@@ -9,7 +9,7 @@ import { combinedScore, isWeek, itemsFor, overallScore, rankItems, rerank, weekO
 
 const judged = (o: number, c = 3, d = 3, b = 1) => ({
   opportunity: o, opportunityReason: `why ${o}`, commercial: c, commercialReason: "c",
-  difficulty: d, difficultyReason: "d", barriers: b, barriersReason: "b",
+  difficulty: d, difficultyReason: "d", barriers: b, barriersReason: "b", scale: 5 as const,
 });
 const item = (id: string, o: number, extra: Partial<Item> & { cat?: string; at?: string } = {}): Item => ({
   paper: {
@@ -135,10 +135,45 @@ describe("publishing", () => {
   });
 });
 
+describe("scores on two scales", () => {
+  const onTen = (o: number, c = 5, d = 5, b = 1) => ({ ...judged(o, c, d, b), scale: 10 as const });
+  const official = RANK_CONFIG.weights;
+
+  it("ranks a 1-5 paper as the 1-10 paper at the same place on its scale: 4 of 5 is 7.75 of 10", () => {
+    expect(combinedScore(judged(4, 3, 3, 1))).toBeCloseTo(combinedScore(onTen(7.75, 5.5, 5.5, 1)));
+    expect(combinedScore(judged(5, 5, 1, 1))).toBe(combinedScore(onTen(10, 10, 1, 1)));
+  });
+
+  it("never reads a 4 of 5 as a 4 of 10", () => {
+    const old = { ...item("old", 4), judged: judged(4, 3, 3, 1) };
+    const fresh = { ...item("new", 4), judged: onTen(4, 5, 5, 1) };
+    expect(rankItems([fresh, old]).map((i) => i.paper.id)).toEqual(["old", "new"]);
+    // 7 of 10 is just below 4 of 5 (7.75 of 10), 8 of 10 just above it
+    expect(rankItems([old, { ...fresh, judged: onTen(8, 5.5, 5.5, 1) }]).map((i) => i.paper.id)).toEqual(["new", "old"]);
+    expect(rankItems([fresh, old].map((i) => (i === fresh ? { ...i, judged: onTen(7, 5.5, 5.5, 1) } : i))).map((i) => i.paper.id)).toEqual(["old", "new"]);
+  });
+
+  it("gives the best and worst paper on either scale 100 and 0, and the middle 50", () => {
+    for (const best of [judged(5, 5, 1, 1), onTen(10, 10, 1, 1)]) expect(overallScore(combinedScore(best))).toBe(100);
+    for (const worst of [judged(1, 1, 5, 5), onTen(1, 1, 10, 10)]) expect(overallScore(combinedScore(worst))).toBe(0);
+    expect(overallScore(combinedScore(onTen(5.5, 5.5, 5.5, 5.5)))).toBe(50);
+    expect(overallScore(combinedScore(judged(3, 3, 3, 3)), official)).toBe(overallScore(combinedScore(onTen(5.5, 5.5, 5.5, 5.5)), official));
+  });
+
+  it("orders the pad's corners the same way on both scales", () => {
+    for (const w of [mixToWeights({ x: 0, y: 0 }), mixToWeights({ x: 100, y: 0 }), mixToWeights({ x: 0, y: 100 }), mixToWeights({ x: 100, y: 100 })]) {
+      const a = { ...item("a", 4), judged: judged(4, 2, 3, 2) };
+      const b = { ...item("b", 4), judged: onTen(5, 9, 6, 2) };
+      const sameOnTen = { ...a, judged: onTen(7.75, 3.25, 5.5, 3.25) };
+      expect(rerank([a, b], w).map((i) => i.paper.id)).toEqual(rerank([sameOnTen, b], w).map((i) => i.paper.id));
+    }
+  });
+});
+
 describe("overall score", () => {
   /** The paper with the best (or worst) combined score these weights allow: each axis at its high or low end. */
   const extremePaper = (w: Weights, which: "best" | "worst") => {
-    const score = (weight: number) => ((weight >= 0) === (which === "best") ? 5 : 1);
+    const score = (weight: number) => ((weight >= 0) === (which === "best") ? 5 : 1); // on 1-5, as stored before ADR 0013
     return judged(score(w.opportunity), score(w.commercial), score(w.difficulty), score(w.barriers));
   };
   const official = RANK_CONFIG.weights;
@@ -168,7 +203,7 @@ describe("overall score", () => {
   });
   it("gives papers the order calls a tie the same score, whatever the floating-point noise", () => {
     const w = { opportunity: 1, commercial: 0, difficulty: 0, barriers: 0 };
-    const half = 1 + 4 * 0.625; // scales to 62.5, right on the rounding edge
+    const half = 1 + 9 * 0.625; // scales to 62.5, right on the rounding edge
     expect(overallScore(half - 1e-10, w)).toBe(overallScore(half + 1e-10, w));
   });
   it("clamps scores that thumbs or a boost push outside the range, and copes with zero weights", () => {

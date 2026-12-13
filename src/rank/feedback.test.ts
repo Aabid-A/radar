@@ -3,11 +3,12 @@ import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Item } from "@/store/types";
 import { keepNote, notForMe, saveItem, undoNotForMe } from "./feedback";
+import { RANK_CONFIG } from "@/config/industries";
 import { rankItems } from "./rank";
 
 const item = (id: string, o: number): Item => ({
   paper: { id, title: id, authors: ["A"], abstract: "x", categories: ["cs.RO"], publishedAt: "2026-12-09T10:00:00Z", updatedAt: "2026-12-09T10:00:00Z", absUrl: "u", pdfUrl: null },
-  judged: { opportunity: o, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 3, difficultyReason: "r", barriers: 1, barriersReason: "r" },
+  judged: { opportunity: o, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 3, difficultyReason: "r", barriers: 1, barriersReason: "r" , scale: 5 as const},
   citationCount: null,
   repos: [],
 });
@@ -152,10 +153,10 @@ describe("ranking with feedback", () => {
   const items = [item("low", 3), item("high", 4)];
   it("lets thumbs up lift an item above a higher-scored one", () => {
     const up = new Map([["low", 8]]);
-    expect(rankItems(items, 10, up, 0.5).map((i) => i.paper.id)).toEqual(["low", "high"]);
+    expect(rankItems(items, 10, up, RANK_CONFIG.feedbackWeight).map((i) => i.paper.id)).toEqual(["low", "high"]);
   });
   it("lets thumbs down sink an item", () => {
-    expect(rankItems(items, 10, new Map([["high", -8]]), 0.5)[0]!.paper.id).toBe("low");
+    expect(rankItems(items, 10, new Map([["high", -8]]), RANK_CONFIG.feedbackWeight)[0]!.paper.id).toBe("low");
   });
   it("ignores feedback when the weight is 0", () => {
     expect(rankItems(items, 10, new Map([["low", 99]]), 0)[0]!.paper.id).toBe("high");

@@ -31,7 +31,7 @@ async function radar() {
       );
       for (const [id, opportunity] of papers)
         await store.saveScores(id, {
-          opportunity, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b",
+          opportunity, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b", scale: 5 as const,
         });
     },
     async press(time: Date, action: typeof notForMe, id: string) {

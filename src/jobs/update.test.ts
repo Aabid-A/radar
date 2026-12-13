@@ -6,6 +6,7 @@ import { failedResult, failureLine, failureReason, runUpdate, updateOutcome, typ
 const ok: UpdateSteps = {
   importPapers: async () => ({ fetched: 40, added: 12, skipped: 28 }),
   judge: async () => ({ judged: 12, skipped: 0, waiting: 0, quotaReached: false }),
+  rejudge: async () => ({ rejudged: 0, skipped: 0, waiting: 0, quotaReached: false }),
   embed: async () => ({ embedded: 12, failed: 0, waiting: 0, quotaReached: false }),
   enrich: async () => ({ enriched: 9, notFound: 3, retried: 0 }),
   countWaiting: async () => 0,
@@ -38,15 +39,43 @@ describe("runUpdate", () => {
         throw new Error("arXiv did not answer");
       },
       judge: async () => (order.push("judge"), ok.judge()),
+      rejudge: async () => (order.push("rejudge"), ok.rejudge()),
       embed: async () => (order.push("embed"), ok.embed()),
       enrich: async () => (order.push("enrich"), ok.enrich()),
       countWaiting: ok.countWaiting,
     });
-    expect(order).toEqual(["import", "judge", "embed", "enrich"]);
+    expect(order).toEqual(["import", "judge", "rejudge", "embed", "enrich"]);
     expect(r.ok).toBe(false);
     expect(r.lines[0]).toBe("Import: failed (arXiv did not answer). Run `npm run update` again later.");
     expect(r.lines[1]).toBe("Judge: 12 papers judged");
     expect(r.failed).toEqual({ step: "Import", reason: "arXiv did not answer" });
+  });
+
+  it("judges stored papers again after new ones, without making the run partial", async () => {
+    const r = await runUpdate({ ...ok, rejudge: async () => ({ rejudged: 188, skipped: 2, waiting: 212, quotaReached: false }) });
+    expect(r.lines[2]).toBe("Rejudge: 188 papers judged again on the 1-10 scale, 2 skipped, 212 wait for the next update");
+    expect(r.waiting).toBe(0);
+    expect(updateOutcome(r)).toBe("ok");
+  });
+
+  it("says when the quota ran out while judging again, and the run doesn't fail", async () => {
+    const r = await runUpdate({ ...ok, rejudge: async () => ({ rejudged: 40, skipped: 0, waiting: 360, quotaReached: true }) });
+    expect(r.lines[2]).toBe("Rejudge: 40 papers judged again on the 1-10 scale, 360 wait for the next update, the model's quota is used up for now");
+    expect(updateOutcome(r)).toBe("ok");
+  });
+
+  it("says nothing about judging again once every paper is on the 1-10 scale", async () => {
+    expect((await runUpdate(ok)).lines.some((l) => l.startsWith("Rejudge"))).toBe(false);
+  });
+
+  it("leaves judging again for the next update when new papers used up the quota or judging failed", async () => {
+    let calls = 0;
+    const rejudge = async () => (calls++, ok.rejudge());
+    const spent = await runUpdate({ ...ok, rejudge, judge: async () => ({ judged: 5, skipped: 0, waiting: 7, quotaReached: true }) });
+    expect(spent.ok).toBe(true);
+    const failed = await runUpdate({ ...ok, rejudge, judge: async () => { throw new Error("Gemini call failed (HTTP 500)"); } });
+    expect(failed.lines.filter((l) => l.includes("failed"))).toHaveLength(1);
+    expect(calls).toBe(0);
   });
 
   it("still counts the waiting papers when the judge step failed", async () => {

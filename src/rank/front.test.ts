@@ -9,7 +9,7 @@ const paper = (id: string, category: string, publishedAt: string): Paper => ({
   id, title: `Paper ${id}`, authors: ["A"], abstract: "x", categories: [category], publishedAt, updatedAt: publishedAt, absUrl: `u/${id}`, pdfUrl: null,
 });
 const judged = (opportunity: number): Judged => ({
-  opportunity, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b",
+  opportunity, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b", scale: 5 as const,
 });
 
 describe("frontPage", () => {

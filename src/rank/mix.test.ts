@@ -16,8 +16,8 @@ describe("mix weights", () => {
   });
 
   it("ranks easier papers higher toward the easy corner", () => {
-    const easy = { opportunity: 3, commercial: 3, difficulty: 1, barriers: 3 } as never;
-    const hard = { opportunity: 3, commercial: 3, difficulty: 5, barriers: 3 } as never;
+    const easy = { scale: 5, opportunity: 3, commercial: 3, difficulty: 1, barriers: 3 } as never;
+    const hard = { scale: 5, opportunity: 3, commercial: 3, difficulty: 5, barriers: 3 } as never;
     const w = mixToWeights({ x: 0, y: 100 });
     expect(combinedScore(easy, w)).toBeGreaterThan(combinedScore(hard, w));
   });

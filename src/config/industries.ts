@@ -66,6 +66,11 @@ export const JUDGE_CONFIG = {
   model: "gemini-flash-lite-latest",
   /** Papers judged per run. */
   maxPapersPerRun: 200,
+  /**
+   * Papers judged again per run on the judge's scale (ADR 0013), after new papers. 200 a day re-judges the ~400
+   * papers scored 1-5 in about two days of the free Gemini quota; once none are left, it makes no calls.
+   */
+  maxRejudgePerRun: 200,
   /** Free-tier limits are low: back off on 429 and 5xx. */
   maxRetries: 5,
   backoffBaseMs: 15000,
@@ -122,15 +127,19 @@ export const RANK_CONFIG = {
   briefingSize: 10,
   /** Items frozen with a briefing: the official top `briefingSize` plus the rest as candidates for readers' own weights. */
   candidatePoolSize: 30,
-  /** Combined score = sum of weight x score. Opportunity leads; difficulty and barriers count against. */
+  /** Combined score = sum of weight x score, each score on 1-10 (src/rank/scale.ts). Opportunity leads; difficulty and barriers count against. */
   weights: { opportunity: 3, commercial: 2, difficulty: -1, barriers: -1 },
-  /** Added to the combined score for each net thumb (thumbs up minus thumbs down) an item has had from readers. 0 turns feedback off. */
-  feedbackWeight: 0.5,
+  /**
+   * Added to the combined score for each net thumb (thumbs up minus thumbs down) an item has had from readers. 0 turns
+   * feedback off. 1.125 is the 0.5 it was on the 1-5 scale, stretched to 1-10 (x 9/4), so a thumb weighs as much as before.
+   */
+  feedbackWeight: 1.125,
   /**
    * Personal ranking (ADR 0006): most points a paper gains (or loses) for being like one the
-   * reader liked (or disliked). 6 is two steps on the opportunity score. 0 turns it off.
+   * reader liked (or disliked). 13.5 is two steps on a 1-5 opportunity score (4.5 on 1-10), as it was before
+   * scores went to 1-10. 0 turns it off.
    */
-  personalWeight: 6,
+  personalWeight: 13.5,
   /** Word-overlap similarity (0..1) at or below which two papers count as unrelated. */
   similarityFloor: 0.1,
 } as const;

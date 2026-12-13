@@ -84,7 +84,7 @@ a:focus-visible {
   color: var(--faint);
 }
 
-/* the four scores on one quiet row: a name and five dots each */
+/* the four scores on one quiet row: a name and a dot per point of the scale each (five or ten) */
 .scores {
   display: flex;
   flex-wrap: wrap;

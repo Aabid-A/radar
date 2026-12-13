@@ -43,14 +43,19 @@ workflow sets it.
   To rate, copy a paper's `id` from `to-rate.csv` into a new row and fill in the
   rest. Rows with id, opportunity, difficulty and why filled in (scores 1-5)
   count as rated; a filled `barriers` must also be 1-5.
+
+  The ratings stay 1-5 although the judge scores 1-10 (ADR 0013). The eval
+  compares orders, not numbers (Spearman rank correlation), so the two scales
+  don't need to match: a judge whose 1-10 scores put the papers in the owner's
+  order gets full marks.
 - `seeds.csv`: high-opportunity papers added by hand, so the set has strong
   positives a random sample rarely gives. Header
   `id,title,abstract,link,opportunity,difficulty,barriers,why`; each row carries
   its own text, so a seed needn't be in the store. Seeds join the eval set ahead
   of sampled papers (they survive the `maxPapers` cap). An id may be in
   `ratings.csv` or `seeds.csv`, not both.
-- `src/judge/prompts/rubric.md`: the rating rules in words. The judge prompt
-  loads it, so changing it goes through the gate.
+- `src/judge/prompts/rubric.md`: the rating rules in words, on the judge's 1-10
+  scale. The judge prompt loads it, so changing it goes through the gate.
 
 No rated rows in either file means "no rated papers yet".
 
@@ -72,7 +77,8 @@ tokens spent per paper.
 
 Each run scores every paper; `measureRun` in `src/evals/metrics.ts` compares the
 judge's opportunity scores with the owner's (Spearman rank correlation, and
-top-5 overlap with ties at the cut-off included). `summarize` turns the runs
+top-5 overlap with ties at the cut-off included). Both measure order only, so
+the judge's 1-10 scale and the owner's 1-5 ratings compare directly. `summarize` turns the runs
 into the output:
 
 ```json

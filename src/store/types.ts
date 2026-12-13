@@ -5,10 +5,17 @@ import type { Citations } from "@/sources/openalex/client";
 import type { Mark, MarksChange } from "@/pdf/marks";
 
 /**
- * The judge's four scores (1-5), each with a reason. Declared here so the store needn't import the
- * judge; src/judge/judge.ts re-exports it.
+ * The highest score of a scale: the judge scores 1-10 (ADR 0013); papers judged before it are 1-5 until
+ * judged again. Scores on different scales are never compared as they are: see src/rank/scale.ts.
+ */
+export type ScoreScale = 5 | 10;
+
+/**
+ * The judge's four scores, each with a reason, and the scale they are on. Declared here so the store
+ * needn't import the judge; src/judge/judge.ts re-exports it.
  */
 export type Judged = {
+  scale: ScoreScale;
   opportunity: number;
   opportunityReason: string;
   commercial: number;
@@ -93,8 +100,17 @@ export type Store = {
   /** Store the outcome of one enrichment attempt. A paper with no citations is kept and marked not enriched. */
   saveEnrichment(paperId: string, result: { citations: Citations | null; repos: LinkedRepo[] }): Promise<void>;
   getEnrichment(paperId: string): Promise<Enrichment | undefined>;
-  /** Store (or replace) the judge's scores and reasons for a paper. */
+  /** Store (or replace) the judge's scores and reasons for a paper, judged now. */
   saveScores(paperId: string, judged: Judged): Promise<void>;
+  /**
+   * Replace a judged paper's scores with ones from judging it again, keeping when it was first judged, so
+   * Today doesn't count it as new. Returns false (and stores nothing) when the paper has no scores.
+   */
+  saveRejudged(paperId: string, judged: Judged): Promise<boolean>;
+  /** Judged papers whose scores are on a scale below `scale`, newest first; with `categories`, only papers in at least one of them. */
+  listPapersToRejudge(scale: ScoreScale, limit: number, categories?: readonly string[]): Promise<Paper[]>;
+  /** How many papers `listPapersToRejudge` would give without a limit. */
+  countPapersToRejudge(scale: ScoreScale, categories?: readonly string[]): Promise<number>;
   /** Unjudged papers, newest first; with `categories`, only papers in at least one of them. */
   listPapersToJudge(limit: number, categories?: readonly string[]): Promise<Paper[]>;
   /** How many papers `listPapersToJudge` would give without a limit. */

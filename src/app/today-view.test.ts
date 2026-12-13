@@ -11,7 +11,7 @@ const at = (day: number, h = 6, m = 31) => new Date(2026, 11, day, h, m).toISOSt
 
 const item = (id: string, cats: string[], o: number, judgedAt = at(12)): Item => ({
   paper: { id, title: id, authors: [], abstract: "x", categories: cats, publishedAt: "2026-12-11T00:00:00Z", updatedAt: "2026-12-11T00:00:00Z", absUrl: id, pdfUrl: null },
-  judged: { opportunity: o, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" },
+  judged: { opportunity: o, opportunityReason: "o", commercial: 3, commercialReason: "c", difficulty: 3, difficultyReason: "d", barriers: 3, barriersReason: "b" , scale: 5 as const},
   citationCount: null,
   repos: [],
   judgedAt,
@@ -52,10 +52,11 @@ describe("rowFacts", () => {
   it("gives a score that follows the list's order, personal boost included", () => {
     const items = [item("low", ["cs.CR"], 2), item("high", ["cs.CR"], 5)];
     // the boost lifts the low paper to the top; its score must not be lower than the paper below it
-    const { items: ranked } = todayItems(items, { boost: new Map([["low", 12]]) });
+    const { items: ranked } = todayItems(items, { boost: new Map([["low", 27]]) });
     expect(ranked.map((i) => i.paper.id)).toEqual(["low", "high"]);
     const scores = ranked.map((i) => rowFacts(i, RANK_CONFIG.weights).score);
-    expect(scores).toEqual([82, 71]); // (18 + 5) / 28 and (15 + 5) / 28
+    // on the 1-10 range: (40.5 + 11.25) / 63 and (33.75 + 11.25) / 63, the same as (18 + 5) / 28 and (15 + 5) / 28 on 1-5
+    expect(scores).toEqual([82, 71]);
   });
 });
 

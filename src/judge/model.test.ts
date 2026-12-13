@@ -44,8 +44,8 @@ describe("claudeAdapter", () => {
   it("passes invalid JSON on for the judge's own check to refuse", async () => {
     const model = claudeAdapter({ client: fakeClient(async () => reply("{not json")) });
     await expect(judgePaper(model, paper)).rejects.toThrow("judge output is not valid JSON");
-    const wrong = claudeAdapter({ client: fakeClient(async () => reply(JSON.stringify({ ...GOOD, commercial: 9 }))) });
-    await expect(judgePaper(wrong, paper)).rejects.toThrow("commercial must be a whole number 1-5");
+    const wrong = claudeAdapter({ client: fakeClient(async () => reply(JSON.stringify({ ...GOOD, commercial: 11 }))) });
+    await expect(judgePaper(wrong, paper)).rejects.toThrow("commercial must be a whole number 1-10");
   });
 
   it("fails on a refusal or a cut-off reply instead of reading it", async () => {

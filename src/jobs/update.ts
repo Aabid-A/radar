@@ -3,11 +3,13 @@ import type { RunOutcome } from "@/local/update-runs";
 import type { EmbedSummary } from "./embed-papers";
 import type { EnrichSummary } from "./enrich-papers";
 import type { ImportSummary } from "./import-arxiv";
-import type { JudgeSummary } from "./judge-papers";
+import type { JudgeSummary, RejudgeSummary } from "./judge-papers";
 
 export type UpdateSteps = {
   importPapers: () => Promise<ImportSummary>;
   judge: () => Promise<JudgeSummary>;
+  /** Judge stored papers again on the judge's scale (ADR 0013). Papers left on the old scale don't make the run partial. */
+  rejudge: () => Promise<RejudgeSummary>;
   /** Give judged papers their meaning vectors. Papers left without one don't make the run partial. */
   embed: () => Promise<EmbedSummary>;
   enrich: () => Promise<EnrichSummary>;
@@ -61,7 +63,8 @@ export function failureLine(name: string, e: unknown): string {
 }
 
 /**
- * One update of a laptop Radar: import new papers, then judge, embed and enrich them. A step that
+ * One update of a laptop Radar: import new papers, then judge them, judge stored papers again on the judge's
+ * scale (ADR 0013), and embed and enrich them. A step that
  * fails is reported and the rest still run (judging and enriching only need what's stored);
  * whatever wasn't done is picked up by the next update.
  */
@@ -70,10 +73,12 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   let ok = true;
   let waiting: number | undefined;
   let failed: UpdateFailure | undefined;
-  const step = async <T>(name: string, run: () => Promise<T>, say: (r: T) => string) => {
+  /** `say` gives the step's line, or nothing for a step with nothing to report. */
+  const step = async <T>(name: string, run: () => Promise<T>, say: (r: T) => string | undefined) => {
     log(`${name}...`);
     try {
-      lines.push(`${name}: ${say(await run())}`);
+      const line = say(await run());
+      if (line !== undefined) lines.push(`${name}: ${line}`);
     } catch (e) {
       ok = false;
       failed ??= { step: name, reason: failureReason(e) };
@@ -81,14 +86,29 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
     }
   };
   await step("Import", steps.importPapers, (r) => `${r.added} new papers (${r.fetched} fetched, ${r.skipped} already stored)`);
+  let judged = false;
+  let judgeQuotaReached = false;
   await step("Judge", steps.judge, (r) => {
+    judged = true;
     waiting = r.waiting;
+    judgeQuotaReached = r.quotaReached;
     return [`${r.judged} papers judged`, r.skipped ? `${r.skipped} skipped` : "", r.waiting ? `${r.waiting} wait for the next update` : "", r.quotaReached ? "the model's quota is used up for now" : ""]
       .filter(Boolean)
       .join(", ");
   });
   // If even the count fails, the judge step's failure already says what went wrong.
   waiting ??= await steps.countWaiting().catch(() => 0);
+  // New papers come first: with the quota spent on them, judging old ones again waits for the next update, which
+  // the run doesn't count as partial or failed. It waits too when judging failed, since the same model would fail
+  // again and the judge step already says why. Once every paper is on the 1-10 scale the step says nothing.
+  if (judged && !judgeQuotaReached)
+    await step("Rejudge", steps.rejudge, (r) =>
+      r.rejudged === 0 && r.waiting === 0
+        ? undefined
+        : [`${r.rejudged} papers judged again on the 1-10 scale`, r.skipped ? `${r.skipped} skipped` : "", r.waiting ? `${r.waiting} wait for the next update` : "", r.quotaReached ? "the model's quota is used up for now" : ""]
+            .filter(Boolean)
+            .join(", "),
+    );
   await step("Embed", steps.embed, (r) =>
     r.skipped
       ? `skipped (${r.skipped})`

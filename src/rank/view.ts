@@ -4,8 +4,12 @@
  * order comes from the reader's mix (see mix.ts).
  */
 import type { RankedItem } from "@/store/types";
+import { onRankScale, rankScore } from "./scale";
 
-/** Highest value of a score; a limit of MAX_LEVEL hides nothing. */
+/**
+ * Highest limit level; a limit of MAX_LEVEL hides nothing. Limits are levels from 1 to 5, as saved views and links
+ * carry them; a paper's score is compared on the same 1-10 range whatever scale it has (src/rank/scale.ts).
+ */
 export const MAX_LEVEL = 5;
 
 export type View = { maxDifficulty: number; maxBarriers: number };
@@ -52,5 +56,6 @@ export function parseStoredView(raw: string | null): View {
 
 /** Items within the difficulty and barriers limits, in the order given. Returns a new array. */
 export function applyView<T extends Pick<RankedItem, "judged">>(items: readonly T[], view: View): T[] {
-  return items.filter((i) => i.judged.difficulty <= view.maxDifficulty && i.judged.barriers <= view.maxBarriers);
+  const within = (score: number, level: number) => level >= MAX_LEVEL || score <= onRankScale(level, MAX_LEVEL) + 1e-9;
+  return items.filter((i) => within(rankScore(i.judged, "difficulty"), view.maxDifficulty) && within(rankScore(i.judged, "barriers"), view.maxBarriers));
 }

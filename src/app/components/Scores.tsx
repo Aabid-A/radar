@@ -10,16 +10,18 @@ export const AXES = [
 
 export type Axis = (typeof AXES)[number][0];
 
-/** A score as five dots, filled up to the score, with the number for screen readers. */
+/** A score as a dot per point of the paper's scale (five or ten), filled up to the score, with the number for screen readers. */
 export function ScoreDots({ judged, axis }: { judged: Judged; axis: Axis }) {
   return (
     <>
       <span className="dots" aria-hidden="true">
-        {[1, 2, 3, 4, 5].map((n) => (
+        {Array.from({ length: judged.scale }, (_, i) => i + 1).map((n) => (
           <span key={n} className="dot" data-filled={n <= judged[axis]} />
         ))}
       </span>
-      <span className="visually-hidden">{judged[axis]} of 5</span>
+      <span className="visually-hidden">
+        {judged[axis]} of {judged.scale}
+      </span>
     </>
   );
 }

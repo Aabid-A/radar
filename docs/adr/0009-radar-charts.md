@@ -1,5 +1,8 @@
 # 9. A radar chart and a score out of 100 on each row
 
+Scores went from 1-5 to 1-10 in ADR 0013: the turned-around points are now 11
+minus the score, and a paper still on 1-5 is drawn as a share of its scale.
+
 ## Context
 
 ADR 0007 gave each row one five-dot **overall score** and kept the four
