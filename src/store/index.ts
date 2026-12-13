@@ -47,12 +47,19 @@ function toReader(r: Record<string, unknown>): Reader {
   };
 }
 
-/** A stored scale: 10, or 5 for anything else (rows and briefings from before scales were recorded are 1-5). */
-const toScale = (v: unknown): ScoreScale => (Number(v) === 10 ? 10 : 5);
+/**
+ * A stored scale, 5 or 10 (ADR 0013). Anything else is an error: read as 1-5, a score from some other scale would
+ * rank silently wrong. Rows stored before scales were recorded already read 5, from the column's default.
+ */
+function toScale(v: unknown): ScoreScale {
+  const n = Number(v);
+  if (n === 5 || n === 10) return n;
+  throw new Error(`Unknown score scale ${String(v)}: scores are stored on 5 or 10`);
+}
 
 /** A briefing's frozen items. Briefings published before scales were recorded have none: their scores are 1-5. */
 function frozenItems(json: unknown): RankedItem[] {
-  return (JSON.parse(String(json)) as RankedItem[]).map((i) => ({ ...i, judged: { ...i.judged, scale: toScale(i.judged.scale) } }));
+  return (JSON.parse(String(json)) as RankedItem[]).map((i) => ({ ...i, judged: { ...i.judged, scale: toScale(i.judged.scale ?? 5) } }));
 }
 
 /** One key per owner for tables keyed by owner (visits). */

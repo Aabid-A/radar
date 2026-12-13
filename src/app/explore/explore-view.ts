@@ -132,7 +132,8 @@ export type SearchMode = "meaning" | "words";
 
 /**
  * The line under Explore's heading during a search for `q`. By meaning every word typed counts, so none is
- * left out.
+ * left out; of the `total`, only the first `close` are close in meaning, and the rest (papers without a vector
+ * yet) are named as word matches.
  */
 export function searchCount(
   total: number,
@@ -141,9 +142,15 @@ export function searchCount(
   since: Since,
   industry: Industry | undefined,
   mode: SearchMode = "words",
+  close: number = total,
 ): string {
   const where = industry ? ` in ${INDUSTRY_LABELS[industry]}` : "";
-  if (mode === "meaning") return `${total} ${noun(total)} close to “${q}”${where} ${timeWords[since]}, closest first.`;
+  if (total === 0) return `No papers ${mode === "meaning" ? "close to" : "matching"} “${q}”${where} ${timeWords[since]}.${mode === "words" ? leftOut(query) : ""}`;
+  if (mode === "meaning" && close > 0) {
+    const rest = total - close;
+    return `${close} ${noun(close)} close to “${q}”${where} ${timeWords[since]}, closest first${rest > 0 ? `, then ${rest} matching its words` : ""}.`;
+  }
+  if (mode === "meaning") return `${total} ${noun(total)} matching “${q}”${where} ${timeWords[since]}, best match first.`;
   return `${total} ${noun(total)} matching “${q}”${where} ${timeWords[since]}, best match first.${leftOut(query)}`;
 }
 
@@ -161,10 +168,11 @@ export const searchHint = (mode: SearchMode): string => (mode === "meaning" ? "T
 /** The one line Explore shows when a search went by words because search by meaning wasn't possible. */
 export function wordsBecauseLine(because: WordsBecause): string {
   const why: Record<WordsBecause, string> = {
-    quota: "today's Gemini quota for search by meaning is used up",
-    failed: "search by meaning couldn't reach Gemini just now",
-    "no-key": "search by meaning needs a GEMINI_API_KEY",
-    "no-vectors": "these papers don't have meaning vectors yet",
+    limit: "Gemini asked Radar to slow down. Try again in a minute.",
+    slow: "search by meaning took too long. Try again.",
+    failed: "search by meaning isn't answering just now.",
+    "no-key": "search by meaning isn't switched on.",
+    "no-vectors": "these papers can't be searched by meaning until the next update.",
   };
-  return `Matched by words only: ${why[because]}.`;
+  return `Matched by words only: ${why[because]}`;
 }

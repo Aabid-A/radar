@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { onRankScale, rankScore } from "@/rank/scale";
 import { strengths } from "@/rank/strengths";
 import type { Judged, RankedItem } from "@/store/types";
 
@@ -27,9 +28,18 @@ describe("the radar chart's shape", () => {
     expect(shape(renderToStaticMarkup(createElement(RadarChart, { strengths: strengths(judged) })))).toBe("200,80 300,160 200,220 160,160");
   });
 
-  it("draws a paper still on 1-5 in the same frame: 4 of 5 sits where 8 of 10 does", () => {
+  it("draws a paper still on 1-5 where ranking puts it: 1-5 moved onto 1-10 with 1 staying 1, so 4 of 5 sits at 7.75 of 10", () => {
+    const asRanked = strengths(onFive).map((s) => ({ ...s, value: onRankScale(s.value, s.max), max: 10 as const }));
     for (const chart of [RadarMark, RadarChart])
-      expect(shape(renderToStaticMarkup(createElement(chart, { strengths: strengths(onFive) })))).toBe(shape(renderToStaticMarkup(createElement(chart, { strengths: strengths(judged) }))));
+      expect(shape(renderToStaticMarkup(createElement(chart, { strengths: strengths(onFive) })))).toBe(shape(renderToStaticMarkup(createElement(chart, { strengths: asRanked }))));
+  });
+
+  it("never draws two papers the same when they rank apart: 3 of 5 (5.5) and 6 of 10 differ", () => {
+    const three = { ...onFive, opportunity: 3 };
+    const six = { ...judged, opportunity: 6 };
+    const top = (j: Judged) => shape(renderToStaticMarkup(createElement(RadarMark, { strengths: strengths(j) })))!.split(" ")[0];
+    expect(rankScore(three, "opportunity")).not.toBe(rankScore(six, "opportunity"));
+    expect(top(three)).not.toBe(top(six));
   });
 
   it("reaches the outer ring for a paper that is best at everything, on either scale", () => {

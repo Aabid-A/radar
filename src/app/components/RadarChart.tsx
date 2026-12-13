@@ -1,3 +1,4 @@
+import { onRankScale, RANK_SCALE } from "@/rank/scale";
 import type { Strength } from "@/rank/strengths";
 
 type Point = readonly [x: number, y: number];
@@ -5,8 +6,11 @@ type Point = readonly [x: number, y: number];
 /** The chart's rings: the edge is the top of any scale, and the four inside it are fifths of the way out. */
 const RINGS = 5;
 
-/** How many rings out a point sits: its share of its own scale, so a 4 of 5 and an 8 of 10 sit in the same place. */
-const reach = (s: Strength): number => (s.value / s.max) * RINGS;
+/**
+ * How many rings out a point sits: its score moved onto 1-10 the way ranking moves it (ADR 0013), so two papers
+ * drawn the same also rank the same. A 4 of 5 sits at 7.75 of 10; the top of either scale is the edge.
+ */
+const reach = (s: Strength): number => (onRankScale(s.value, s.max) / RANK_SCALE) * RINGS;
 
 /** The chart's corners for four values in chart order (top, right, bottom, left), `step` units from the centre per point. */
 export function corners([cx, cy]: Point, step: number, [top, right, bottom, left]: readonly number[]): Point[] {

@@ -330,6 +330,20 @@ describe("score scales", () => {
     await db.run("INSERT INTO briefings (industry, week, items, candidates, published_at) VALUES ('security', '2026-11-30', ?, '[]', '2026-12-01T00:00:00Z')", [JSON.stringify([frozen])]);
     expect((await store.getBriefing("security", "2026-11-30"))!.items[0]!.judged.scale).toBe(5);
   });
+  it("refuses a stored score on any scale other than 5 or 10, rather than reading it as 1-5", async () => {
+    const { db, store } = await open();
+    await store.savePapers([p("a", 1)]);
+    await store.saveScores("a", onTen);
+    await db.run("UPDATE paper_scores SET scale = 7 WHERE paper_id = 'a'");
+    await expect(store.listItems()).rejects.toThrow("Unknown score scale 7");
+  });
+
+  it("refuses a briefing whose scores name an unknown scale", async () => {
+    const { db, store } = await open();
+    const frozen = { paper: p("a", 1), judged: { ...onFive, scale: 100 }, citationCount: null, repos: [], rank: 1, combined: 10 };
+    await db.run("INSERT INTO briefings (industry, week, items, candidates, published_at) VALUES ('security', '2026-11-30', ?, '[]', '2026-12-01T00:00:00Z')", [JSON.stringify([frozen])]);
+    await expect(store.getBriefing("security", "2026-11-30")).rejects.toThrow("Unknown score scale 100");
+  });
 });
 
 describe("meaning vectors", () => {

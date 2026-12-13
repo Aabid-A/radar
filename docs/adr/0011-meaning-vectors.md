@@ -36,7 +36,9 @@ ADR 0006 already named Gemini embeddings as the later swap for word overlap.
 - **When.** The **update run** has an Embed step after judging, for papers
   judged and not yet embedded, up to 500 a run. `npm run embed:papers` does
   the same by hand, so the papers judged before this change get vectors in one
-  go: 400 papers is 20 calls. A spent quota ends the step normally, as with
+  go: 400 papers is 20 calls. A batch Gemini refuses is split in halves, and
+  each half tried the same way (#157): one bad paper among 20 costs about 9
+  more calls, not 20, and leaves out only itself. A spent quota ends the step normally, as with
   judging (ADR 0008); papers left without a vector don't make the run partial,
   because search finds them by words meanwhile.
 
@@ -44,9 +46,15 @@ ADR 0006 already named Gemini embeddings as the later swap for word overlap.
 
 - **One call per search.** The query goes to the same adapter in its query
   form, and must answer within `EMBED_CONFIG.queryTimeoutMs` (3 s), retries
-  included: a reader is waiting. On a spent quota, an error or the time limit,
-  the search goes by words and says so in one line. No paper's vector is made
-  at search time.
+  included: a reader is waiting. On a rate limit (HTTP 429), an error or the
+  time limit, the search goes by words and says so in one line, in reader
+  words. A 429 inside those few seconds may be a per-minute limit, and the
+  adapter's message doesn't say which, so search never calls it the day's
+  quota. No paper's vector is made at search time.
+- **A query's vector is kept a while** (#157), in memory on the server: up to
+  100 searches for 30 minutes, keyed by the exact text and the model label.
+  "Show more" and a filter change reuse it instead of a new call. A failure is
+  never kept, so the next search tries again.
 - **A line relative to the best match.** Closeness is the dot product of the
   two vectors. A paper is kept when its closeness is within `SEARCH_CONFIG.gap`
   (0.07) of the best match among the papers searched, and at least

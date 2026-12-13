@@ -87,7 +87,7 @@ describe("embedding judged papers", () => {
     expect([...(await store.listVectors("old@3")).keys()]).toEqual(["p0"]);
   });
 
-  it("tries a failed batch one paper at a time, so only the paper Gemini refuses is left out", async () => {
+  it("tries a failed batch again in parts, so only the paper Gemini refuses is left out", async () => {
     const store = await storeWith(5);
     const sent: string[][] = [];
     const picky: EmbeddingAdapter = {
@@ -101,7 +101,7 @@ describe("embedding judged papers", () => {
     };
     const lines: string[] = [];
     expect(await embedNewPapers({ embedder: picky, store, batchSize: 3, log: (l) => lines.push(l) })).toEqual({ embedded: 4, failed: 1, waiting: 1, quotaReached: false });
-    // newest first: the second batch holds the refused paper, and is tried again paper by paper
+    // newest first: the second batch holds the refused paper, and is tried again in halves
     expect(sent).toEqual([["Paper p4", "Paper p3", "Paper p2"], ["Paper p1", "Paper p0"], ["Paper p1"], ["Paper p0"]]);
     expect([...(await store.listVectors("m@3")).keys()].sort()).toEqual(["p0", "p2", "p3", "p4"]);
     expect(lines[0]).toBe("skipped paper p1: Gemini call failed (HTTP 400): invalid content");
@@ -109,7 +109,24 @@ describe("embedding judged papers", () => {
     expect(await embedNewPapers({ embedder: picky, store })).toMatchObject({ embedded: 0, failed: 1, waiting: 1 });
   });
 
-  it("stops at the quota even while trying papers one at a time", async () => {
+  it("splits a refused batch in halves, so finding the one bad paper takes a few calls, not one per paper", async () => {
+    const store = await storeWith(8);
+    const sizes: number[] = [];
+    const picky: EmbeddingAdapter = {
+      model: "m@3",
+      async embedDocuments(docs) {
+        sizes.push(docs.length);
+        if (docs.some((d) => d.title === "Paper p0")) throw new Error("Gemini call failed (HTTP 400): invalid content");
+        return docs.map(() => [1, 0, 0]);
+      },
+      embedQuery: async () => [1, 0, 0],
+    };
+    expect(await embedNewPapers({ embedder: picky, store, batchSize: 8 })).toEqual({ embedded: 7, failed: 1, waiting: 1, quotaReached: false });
+    // newest first, so p0 is last: 8, then the good half and the half with p0, and so on down to p0 alone
+    expect(sizes).toEqual([8, 4, 4, 2, 2, 1, 1]);
+  });
+
+  it("stops at the quota even while trying the halves of a refused batch", async () => {
     const store = await storeWith(3);
     let calls = 0;
     const adapter: EmbeddingAdapter = {
@@ -122,7 +139,8 @@ describe("embedding judged papers", () => {
       },
       embedQuery: async () => [1, 0, 0],
     };
-    expect(await embedNewPapers({ embedder: adapter, store, batchSize: 3 })).toEqual({ embedded: 1, failed: 0, waiting: 2, quotaReached: true });
+    // the refused 3 split into 2 (embedded) and 1 (stopped by the quota)
+    expect(await embedNewPapers({ embedder: adapter, store, batchSize: 3 })).toEqual({ embedded: 2, failed: 0, waiting: 1, quotaReached: true });
   });
 
   it("fails the step when batches fail in a row", async () => {

@@ -14,6 +14,10 @@ import type { Item } from "@/store/types";
  * "Tune ranking": a disclosure holding the mix pad and mix map. The mix is kept on the server for the
  * reader, the same on every device (#94). Letting go of the point stores the new mix, and the server ranks
  * the list again from its first page.
+ *
+ * During a search it names no first paper: the list goes closest match first, and the mix only orders papers
+ * that match equally, so "Ranked first here" would name a paper the search may not even hold. The map still
+ * shows how the mix ranks the top list.
  */
 export function TuneRanking({
   pool,
@@ -21,6 +25,7 @@ export function TuneRanking({
   storedMix,
   firstId,
   first,
+  searching = false,
 }: {
   /** The papers whose territories the map draws: the list's top and the top at points across the pad. */
   pool: Item[];
@@ -30,6 +35,8 @@ export function TuneRanking({
   /** The list's first paper, as the server ranked it for the stored mix. */
   firstId: string | undefined;
   first: string | undefined;
+  /** The list is a search's results. */
+  searching?: boolean;
 }) {
   const router = useRouter();
   const panelId = useId();
@@ -48,9 +55,10 @@ export function TuneRanking({
   const map = useMemo(() => buildMixMap(pool, weightsFor), [pool, weightsFor]);
   const weights = weightsFor(mix);
   // At the mix the list was ranked for, its own first paper (thumbs and personal ranking included); elsewhere the map's leader.
-  const leader = sameMix(mix, rankedMix) || pool.length === 0 ? undefined : leaderFor(pool, weights);
+  // During a search the list's first paper is the closest match, not the map's: the map's leader is highlighted, unnamed.
+  const leader = (sameMix(mix, rankedMix) && !searching) || pool.length === 0 ? undefined : leaderFor(pool, weights);
   const leaderId = leader ? leader.paper.id : firstId;
-  const leaderTitle = leader ? leader.paper.title : first;
+  const leaderTitle = searching ? undefined : leader ? leader.paper.title : first;
 
   /** Stores a mix; the server ranks the list again, which starts again from its first page. */
   const keepMix = useCallback(
@@ -95,6 +103,7 @@ export function TuneRanking({
       <section id={panelId} className="tune-panel" aria-label="Tune ranking" hidden={!open}>
         <p className="meta">Drag the point toward what matters to you. The list follows when you let go.</p>
         <MixPad mix={mix} weights={weights} presets={presets} map={map} leaderId={leaderId} first={leaderTitle} onChange={setDraft} onCommit={commit} />
+        {searching && <p className="meta">In a search, the closest matches come first; your mix only orders papers that match equally.</p>}
         <p className="meta">Your mix is the same on every device. Your Saves and Not for me also shape the order.</p>
       </section>
     </>

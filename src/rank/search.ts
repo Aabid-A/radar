@@ -106,16 +106,18 @@ function best(items: readonly RankedItem[], score: (item: RankedItem) => number)
 /**
  * The matching items in the order of `ranked` (the reader's ranking of every item) where they tie. With
  * `meaning`, the papers close enough to the query (see `Meaning`), closest first, then those without a vector that match by
- * words; without it, the word matches, best first. Returns at most `limit` and how many matched in all.
+ * words; without it, the word matches, best first. Returns at most `limit`, how many matched in all, and how many of
+ * those are close in meaning (`close`, the first ones; 0 by words).
  */
 export function search(
   ranked: readonly RankedItem[],
   query: Extract<Query, { kind: "ok" }>,
   limit: number = MAX_RESULTS,
   meaning?: Meaning,
-): { results: RankedItem[]; total: number } {
+): Found {
   const byWords = (items: readonly RankedItem[]) => best(items, (item) => matchScore(item.paper, query));
   let matched: RankedItem[];
+  let close: RankedItem[] = [];
   if (!meaning) {
     matched = byWords(ranked);
   } else {
@@ -128,14 +130,17 @@ export function search(
     // the best match among the papers searched sets the line, so it moves with the filters
     const cutoff = closenessCutoff(of.values(), meaning);
     // shifted so that every close paper scores above 0, and `best` keeps exactly those
-    const close = best(ranked, (item) => {
+    close = best(ranked, (item) => {
       const c = of.get(item.paper.id) ?? -Infinity;
       return c >= cutoff ? c - cutoff + 1 : 0;
     });
     matched = [...close, ...byWords(ranked.filter((item) => !vectors.has(item.paper.id)))];
   }
-  return { results: matched.slice(0, limit), total: matched.length };
+  return { results: matched.slice(0, limit), total: matched.length, close: close.length };
 }
+
+/** A search's results: at most the limit asked for, how many matched in all, and how many of those by meaning. */
+export type Found = { results: RankedItem[]; total: number; close: number };
 
 /**
  * Every item of `items` that matches, by meaning when `meaning` is given, else by words (see `search`). Equal
@@ -148,7 +153,7 @@ export function searchItems(
   reader: Pick<ReaderRanking, "feedback" | "mix">,
   taste: Taste,
   meaning?: Meaning,
-): { results: RankedItem[]; total: number } {
+): Found {
   const found = search(readerRanked(items, reader), query, Infinity, meaning);
   if (!hasTaste(taste) || found.total === 0) return found;
   const boost = personalBoost(found.results.map((i) => i.paper), taste);
