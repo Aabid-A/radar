@@ -261,3 +261,33 @@ describe("saved workspace", () => {
     expect((await store.listFeedback(owner)).filter((f) => f.paperId === "old")).toEqual([{ paperId: "old", kind: "thumbs_down" }]);
   });
 });
+
+describe("meaning vectors", () => {
+  const scores = { opportunity: 4, opportunityReason: "r", commercial: 3, commercialReason: "r", difficulty: 2, difficultyReason: "r", barriers: 1, barriersReason: "r" };
+  const p = (id: string) => ({ id, title: id, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
+
+  it("keeps a vector as compact text and reads it back at 32-bit precision", async () => {
+    const { packVector, unpackVector } = await import(".");
+    const v = [0.6, -0.8, 1e-3];
+    expect(packVector(v)).toHaveLength(16);
+    expect([...unpackVector(packVector(v))]).toEqual([...Float32Array.from(v)]);
+  });
+
+  it("reads many papers' vectors in one go, only the given model's, and replaces a paper's vector", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    await store.savePapers(["a", "b", "c"].map(p));
+    for (const id of ["a", "b", "c"]) await store.saveScores(id, scores);
+    await store.saveVector("a", "m1", [1, 0]);
+    await store.saveVector("b", "m1", [0, 1]);
+    await store.saveVector("c", "m2", [1, 0]);
+    expect([...(await store.listVectors("m1")).keys()].sort()).toEqual(["a", "b"]);
+    expect([...(await store.listVectors("m1", ["b", "c"])).keys()]).toEqual(["b"]);
+    expect((await store.listVectors("m1", [])).size).toBe(0);
+    expect((await store.listPapersToEmbed("m1", 10)).map((x) => x.id)).toEqual(["c"]);
+    await store.saveVector("c", "m1", [0, 1]);
+    expect(await store.countPapersToEmbed("m1")).toBe(0);
+    expect((await store.listVectors("m2")).size).toBe(0);
+  });
+});

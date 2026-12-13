@@ -81,6 +81,23 @@ export const JUDGE_CONFIG = {
   },
 } as const;
 
+/**
+ * Meaning vectors (ADR 0011): Gemini only, whichever provider judges. A changed model or size gives
+ * new vectors; old ones are never compared with new ones.
+ */
+export const EMBED_CONFIG = {
+  /** Gemini embedding model. Changing it re-embeds every judged paper, one batch at a time. */
+  model: "gemini-embedding-2",
+  /** Numbers per vector. 768 is one of the sizes Google recommends, a quarter of the full 3072. */
+  dimensions: 768,
+  /** Papers given vectors per run: above the 402 judged now, so one run catches up. */
+  maxPapersPerRun: 500,
+  /** Papers per call. Small, in case Google counts each paper in a call as one request. */
+  batchSize: 20,
+  /** Gap between calls: 20 papers every 15 s stays under the free tier's 100 requests a minute even then. */
+  minRequestIntervalMs: 15000,
+} as const;
+
 export const RANK_CONFIG = {
   /** Items in one weekly briefing. */
   briefingSize: 10,

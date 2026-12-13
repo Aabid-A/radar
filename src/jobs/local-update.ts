@@ -1,18 +1,18 @@
 import { categoriesFor } from "@/config/industries";
-import { MISSING_CREDENTIAL, modelAdapter, ModelSetupError, modelProvider, type ModelProvider } from "@/judge/model";
+import { embeddingAdapter, MISSING_CREDENTIAL, modelAdapter, ModelSetupError, modelProvider, type ModelProvider } from "@/judge/model";
 import { databaseLabel } from "@/local/env";
 import { createArxivClient } from "@/sources/arxiv/client";
 import { createFileCache } from "@/sources/file-cache";
 import { createGithubClient } from "@/sources/github/client";
 import { createOpenAlexClient } from "@/sources/openalex/client";
 import { openStoreFromEnv } from "@/store";
+import { embedNewPapers } from "./embed-papers";
 import { enrichPapers } from "./enrich-papers";
 import { importArxiv } from "./import-arxiv";
 import { judgeNewPapers } from "./judge-papers";
 import { failedResult, runUpdate, type UpdateResult } from "./update";
 
-
-/** The update steps both `npm run update` and the autopilot run: check the key, open the store, import, judge, enrich. Keys are read, never logged. */
+/** The update steps both `npm run update` and the autopilot run: check the key, open the store, import, judge, embed, enrich. Keys are read, never logged. */
 export async function runLocalUpdate(databaseUrl: string): Promise<UpdateResult> {
   const db = databaseLabel(databaseUrl);
   let provider: ModelProvider;
@@ -39,6 +39,8 @@ export async function runLocalUpdate(databaseUrl: string): Promise<UpdateResult>
       {
         importPapers: () => importArxiv({ client: createArxivClient({ cache: createFileCache(".cache/arxiv") }), store, log: console.log }),
         judge: () => judgeNewPapers({ model: modelAdapter(), store, log: console.log }),
+        // Gemini makes the vectors even when Claude judges; with no Gemini key the step says so and skips.
+        embed: () => embedNewPapers({ embedder: embeddingAdapter(), store, log: console.log }),
         enrich: () =>
           enrichPapers({
             openAlex: createOpenAlexClient({ cache: createFileCache(".cache/openalex") }),

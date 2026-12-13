@@ -1,8 +1,10 @@
+import { inspect } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
+import type { GoogleGenAI } from "@google/genai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isQuotaError } from "@/jobs/judge-papers";
 import { JUDGED_SCHEMA, judgePaper } from "./judge";
-import { claudeAdapter, geminiAdapter, ModelSetupError, modelProvider } from "./model";
+import { claudeAdapter, geminiAdapter, geminiEmbedder, ModelSetupError, modelProvider } from "./model";
 
 const GOOD = {
   opportunity: 4,
@@ -170,4 +172,51 @@ describe.each([
       expect(await outcome(LIMIT, async () => limited({ "retry-after": "765" }))).toMatchObject({ afterMs: 0, calls: 1 });
     });
   }
+});
+
+describe("geminiEmbedder", () => {
+  type Call = { model: string; contents: { parts: { text: string }[] }[]; config: { outputDimensionality: number } };
+  const fakeGemini = (embed: (call: Call) => Promise<unknown>) => {
+    const embedContent = vi.fn(embed);
+    return { client: { models: { embedContent } } as unknown as Pick<GoogleGenAI, "models">, embedContent };
+  };
+  const docs = [{ title: "Cheap agents", text: "We make agents cheap." }, { title: " ", text: "No title here." }];
+  const noWait = async () => {};
+
+  it("sends each paper as its own document, and scales every vector to length 1", async () => {
+    const { client, embedContent } = fakeGemini(async () => ({ embeddings: [{ values: [3, 4] }, { values: [0, 2] }] }));
+    const embedder = geminiEmbedder({ client, model: "gemini-embedding-2", dimensions: 2, sleep: noWait });
+    expect(embedder.model).toBe("gemini-embedding-2@2");
+    expect(await embedder.embedDocuments(docs)).toEqual([[0.6, 0.8], [0, 1]]);
+    const call = embedContent.mock.calls[0]![0];
+    expect(call.model).toBe("gemini-embedding-2");
+    expect(call.config.outputDimensionality).toBe(2);
+    expect(call.contents.map((c) => c.parts[0]!.text)).toEqual(["title: Cheap agents | text: We make agents cheap.", "title: none | text: No title here."]);
+  });
+
+  it.each([
+    ["too few vectors", { embeddings: [{ values: [1, 0] }] }, "1 vectors for 2 papers"],
+    ["the wrong size", { embeddings: [{ values: [1, 0, 0] }, { values: [1, 0] }] }, "isn't 2 numbers"],
+    ["a vector of zeros", { embeddings: [{ values: [0, 0] }, { values: [1, 0] }] }, "empty vector"],
+  ])("refuses a reply with %s", async (_name, reply, message) => {
+    const { client } = fakeGemini(async () => reply);
+    await expect(geminiEmbedder({ client, dimensions: 2, sleep: noWait }).embedDocuments(docs)).rejects.toThrow(message);
+  });
+
+  it("reports a spent quota as a quota error, without the key", async () => {
+    const { client } = fakeGemini(async () => {
+      throw Object.assign(new Error("Resource has been exhausted"), { status: 429 });
+    });
+    const e = await geminiEmbedder({ client, dimensions: 2, sleep: noWait }).embedDocuments(docs).catch((e: unknown) => e);
+    expect(isQuotaError(e)).toBe(true);
+  });
+
+  it("never puts the key in an error", async () => {
+    const key = "AIza-secret-test-key";
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ error: { code: 400, message: "bad request" } }), { status: 400 }));
+    const e = await geminiEmbedder({ apiKey: key, dimensions: 2, sleep: noWait }).embedDocuments(docs).catch((e: unknown) => e);
+    fetchMock.mockRestore();
+    expect(String((e as Error).message)).toContain("(HTTP 400)");
+    expect(inspect(e)).not.toContain(key);
+  });
 });

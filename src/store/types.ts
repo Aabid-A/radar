@@ -98,6 +98,17 @@ export type Store = {
   listPapersToJudge(limit: number, categories?: readonly string[]): Promise<Paper[]>;
   /** How many papers `listPapersToJudge` would give without a limit. */
   countPapersToJudge(categories?: readonly string[]): Promise<number>;
+  /** Store (or replace) a paper's meaning vector, made by the embedding model `model` names (ADR 0011). */
+  saveVector(paperId: string, model: string, vector: readonly number[]): Promise<void>;
+  /** Judged papers with no meaning vector from `model` (none yet, or one from another model), newest first. */
+  listPapersToEmbed(model: string, limit: number): Promise<Paper[]>;
+  /** How many papers `listPapersToEmbed` would give without a limit. */
+  countPapersToEmbed(model: string): Promise<number>;
+  /**
+   * Meaning vectors made by `model`, by paper id, read in one query; with `paperIds`, only those papers.
+   * Vectors from any other model are left out, so an old vector is never compared with a new one.
+   */
+  listVectors(model: string, paperIds?: readonly string[]): Promise<Map<string, Float32Array>>;
   /** Judged papers, newest first; optionally only those in `categories`, published on or after `since` (ISO date), or the one paper `paperId`. */
   listItems(filter?: { categories?: readonly string[]; since?: string; judgedAfter?: string; paperId?: string }): Promise<Item[]>;
   /** When the most recently judged paper was judged (ISO), or undefined before the first is judged. */
