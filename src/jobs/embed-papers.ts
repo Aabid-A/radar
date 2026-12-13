@@ -16,7 +16,8 @@ export const NO_EMBEDDING_KEY = "no GEMINI_API_KEY, and meaning vectors come fro
  * Give judged papers a meaning vector from the embedding model, a batch per call, saving each batch as
  * it goes. Papers with a vector from another model count as having none, so a changed model re-embeds
  * them. As with judging, a spent quota is a normal end: the rest wait for the next run. A batch that
- * fails on its own is tried again next run; failures in a row fail the step.
+ * fails on its own is tried again one paper at a time, so one paper Gemini won't take leaves out only
+ * itself; that one is tried again next run. Failures in a row fail the step.
  */
 export async function embedNewPapers(deps: {
   embedder: EmbeddingAdapter | undefined;
@@ -38,19 +39,31 @@ export async function embedNewPapers(deps: {
   let failed = 0;
   let inARow = 0;
   let quotaReached = false;
+  /**
+   * Embeds and saves `group` in one call; false when it fails on its own. The quota or a setup problem ends the
+   * run. Papers that fail one at a time count toward the failures in a row; a batch is retried paper by paper first.
+   */
+  const embedGroup = async (group: typeof papers): Promise<boolean> => {
+    try {
+      const vectors = await embedder.embedDocuments(group.map((p) => ({ title: p.title, text: p.abstract })));
+      for (const [k, p] of group.entries()) await store.saveVector(p.id, embedder.model, vectors[k]!);
+      embedded += group.length;
+      inARow = 0;
+      return true;
+    } catch (e) {
+      if (isQuotaError(e) || e instanceof ModelSetupError) throw e;
+      if (group.length > 1) return false;
+      if (++inARow >= FAILURES_IN_A_ROW) throw e;
+      failed++;
+      log(`skipped paper ${group[0]!.id}: ${e instanceof Error ? e.message : "embedding failed"}`);
+      return false;
+    }
+  };
   try {
     for (let start = 0; start < papers.length; start += size) {
       const batch = papers.slice(start, start + size);
-      try {
-        const vectors = await embedder.embedDocuments(batch.map((p) => ({ title: p.title, text: p.abstract })));
-        for (const [k, p] of batch.entries()) await store.saveVector(p.id, embedder.model, vectors[k]!);
-        embedded += batch.length;
-        inARow = 0;
-      } catch (e) {
-        if (isQuotaError(e) || e instanceof ModelSetupError || ++inARow >= FAILURES_IN_A_ROW) throw e;
-        failed += batch.length;
-        log(`skipped ${batch.length} papers from ${batch[0]!.id}: ${e instanceof Error ? e.message : "embedding failed"}`);
-      }
+      // one paper Gemini won't take fails its whole batch: then try them one at a time, so only that one waits
+      if (!(await embedGroup(batch)) && batch.length > 1) for (const p of batch) await embedGroup([p]);
     }
   } catch (e) {
     if (!isQuotaError(e)) throw e;

@@ -1,6 +1,7 @@
 import { INDUSTRY_LABELS, RANK_CONFIG, type Industry } from "@/config/industries";
 import { formatMix, mixToWeights, type Mix } from "@/rank/mix";
 import type { Weights } from "@/rank/rank";
+import type { WordsBecause } from "@/rank/meaning-search";
 import { MIN_WORD_LETTERS, type Query } from "@/rank/search";
 import { readerRanked, type ReaderRanking, type Since } from "@/rank/top";
 import type { Item, RankedItem } from "@/store/types";
@@ -126,15 +127,44 @@ export function searchRows(results: readonly RankedItem[], hidden: ReadonlySet<s
 
 const leftOut = (query: Exclude<Query, { kind: "empty" }>) => (query.ignored.length > 0 ? ` Left out: ${query.ignored.join(", ")} (too short).` : "");
 
-/** The line under Explore's heading during a search for `q`. */
-export function searchCount(total: number, q: string, query: Extract<Query, { kind: "ok" }>, since: Since, industry: Industry | undefined): string {
+/** How a search ranked: by meaning (ADR 0011), or by words when that wasn't possible. */
+export type SearchMode = "meaning" | "words";
+
+/**
+ * The line under Explore's heading during a search for `q`. By meaning every word typed counts, so none is
+ * left out.
+ */
+export function searchCount(
+  total: number,
+  q: string,
+  query: Extract<Query, { kind: "ok" }>,
+  since: Since,
+  industry: Industry | undefined,
+  mode: SearchMode = "words",
+): string {
   const where = industry ? ` in ${INDUSTRY_LABELS[industry]}` : "";
+  if (mode === "meaning") return `${total} ${noun(total)} close to “${q}”${where} ${timeWords[since]}, closest first.`;
   return `${total} ${noun(total)} matching “${q}”${where} ${timeWords[since]}, best match first.${leftOut(query)}`;
 }
 
 /** What Explore says when a search finds nothing, or the words are too short to search. */
-export function searchEmpty(query: Exclude<Query, { kind: "empty" }>, since: Since, industry: Industry | undefined): string {
+export function searchEmpty(query: Exclude<Query, { kind: "empty" }>, since: Since, industry: Industry | undefined, mode: SearchMode = "words"): string {
   if (query.kind === "short") return `Type a word of at least ${MIN_WORD_LETTERS} letters to search.${leftOut(query)}`;
   const where = industry ? ` in ${INDUSTRY_LABELS[industry]}` : "";
-  return since === "any" ? `No judged papers${where} mention all of those words` : `No papers${where} ${timeWords[since]} mention all of those words`;
+  const papers = since === "any" ? `No judged papers${where}` : `No papers${where} ${timeWords[since]}`;
+  return mode === "meaning" ? `${papers} come close to that search` : `${papers} mention all of those words`;
+}
+
+/** What to try when a search finds nothing in all time. */
+export const searchHint = (mode: SearchMode): string => (mode === "meaning" ? "Try describing it in other words." : "Try fewer or shorter words.");
+
+/** The one line Explore shows when a search went by words because search by meaning wasn't possible. */
+export function wordsBecauseLine(because: WordsBecause): string {
+  const why: Record<WordsBecause, string> = {
+    quota: "today's Gemini quota for search by meaning is used up",
+    failed: "search by meaning couldn't reach Gemini just now",
+    "no-key": "search by meaning needs a GEMINI_API_KEY",
+    "no-vectors": "these papers don't have meaning vectors yet",
+  };
+  return `Matched by words only: ${why[because]}.`;
 }

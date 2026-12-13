@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { categoriesFor, RANK_CONFIG } from "@/config/industries";
 import { isPersonal } from "@/config/mode";
+import { embeddingAdapter } from "@/judge/model";
+import { searchBy, type SearchBy } from "@/rank/meaning-search";
 import { parseQuery, searchItems, type Query } from "@/rank/search";
 import { sinceDate, topList } from "@/rank/top";
 import { openStoreFromEnv } from "@/store";
@@ -24,9 +26,11 @@ import {
   parseLimit,
   searchCount,
   searchEmpty,
+  searchHint,
   searchRows,
   timeFilters,
   weightsOf,
+  wordsBecauseLine,
   type ExploreState,
 } from "./explore-view";
 import { exploreRanking, loadListReader } from "./explore-ranking";
@@ -57,6 +61,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
   let given: Set<string>;
   let pool: Item[];
   let personal = false;
+  let by: SearchBy | undefined;
   try {
     await store.migrate();
     const owner = await feedbackOwner(store, false);
@@ -70,8 +75,10 @@ async function Explore({ query, links }: { query: Record<string, string | string
     const { boost } = ranking;
     personal = (boost?.size ?? 0) > 0;
     if (search.kind === "ok") {
-      // ranked by the stored mix, like the top list, so equal matches and their scores agree
-      const found = searchItems(items, search, { feedback, mix: state.mix }, taste);
+      // by meaning when Gemini answers in time (one call), else by words; ranked by the stored mix, like the
+      // top list, so ties and scores agree
+      by = await searchBy(links.q!, embeddingAdapter(), store, items.map((i) => i.paper.id));
+      const found = searchItems(items, search, { feedback, mix: state.mix }, taste, by.by === "meaning" ? by.meaning : undefined);
       list = { rows: searchRows(found.results, reactions.hidden, state.limit), total: found.total };
     } else if (search.kind === "short") {
       list = { rows: [], total: 0 };
@@ -91,6 +98,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
     await store.close();
   }
   const weights = weightsOf(state.mix);
+  const mode = by?.by ?? "words";
   const more = moreHref(links, list.total);
   const first = list.rows.find((r) => !r.undo)?.item;
 
@@ -104,11 +112,12 @@ async function Explore({ query, links }: { query: Record<string, string | string
             exploreCount(list.total, state.since, state.industry, personal)
           ) : (
             <>
-              {search.kind === "ok" ? searchCount(list.total, links.q ?? "", search, state.since, state.industry) : searchEmpty(search, state.since, state.industry)}{" "}
+              {search.kind === "ok" ? searchCount(list.total, links.q ?? "", search, state.since, state.industry, mode) : searchEmpty(search, state.since, state.industry)}{" "}
               <Link href={exploreHref({ ...links, q: undefined, limit: PAGE_SIZE })}>Clear search</Link>
             </>
           )}
         </p>
+        {by?.by === "words" && <p className="meta">{wordsBecauseLine(by.because)}</p>}
       </header>
 
       <form className="explore-search" action="/explore" role="search">
@@ -169,7 +178,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
         </>
       ) : search.kind === "short" ? null : (
         <section className="today-end" aria-labelledby="explore-empty">
-          <h2 id="explore-empty">{search.kind === "ok" ? searchEmpty(search, state.since, state.industry) : exploreEmpty(state.since, state.industry)}</h2>
+          <h2 id="explore-empty">{search.kind === "ok" ? searchEmpty(search, state.since, state.industry, mode) : exploreEmpty(state.since, state.industry)}</h2>
           {state.since !== "any" ? (
             <>
               <p className="meta">Older papers are under All time.</p>
@@ -178,7 +187,7 @@ async function Explore({ query, links }: { query: Record<string, string | string
               </Link>
             </>
           ) : search.kind === "ok" ? (
-            <p className="meta">Try fewer or shorter words.</p>
+            <p className="meta">{searchHint(mode)}</p>
           ) : (
             <p className="meta">Papers appear here after the next update: run npm run update to fetch some.</p>
           )}

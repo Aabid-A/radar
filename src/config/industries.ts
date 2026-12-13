@@ -96,6 +96,25 @@ export const EMBED_CONFIG = {
   batchSize: 20,
   /** Gap between calls: 20 papers every 15 s stays under the free tier's 100 requests a minute even then. */
   minRequestIntervalMs: 15000,
+  /** Most time a search waits for its query's vector, retries included, before it falls back to word search. */
+  queryTimeoutMs: 3000,
+  /** Longest search text embedded; the rest is cut. A search box line, not a document. */
+  maxQueryChars: 500,
+} as const;
+
+export const SEARCH_CONFIG = {
+  /**
+   * Which papers a search by meaning keeps (ADR 0011). Closeness is the dot product of two unit-length meaning
+   * vectors. Against a query, every paper here lands in a narrow band (about 0.58 to 0.83 on five real
+   * searches), so no fixed line separates a topic from the rest: at 0.6, "making coding agents cheaper" kept
+   * 344 of 400 papers. So a paper is kept when it is within `gap` of the best match among the papers searched,
+   * and at least `floor`, which stops a search with no good match from keeping its weak best ones. On those
+   * five searches this keeps about 10 papers for the coding one, 25 for "detecting deepfakes", 35 for
+   * "privacy tools for hospitals" and 9 for "startup ideas in climate and energy". `npm run search:compare`
+   * shows what each search keeps.
+   */
+  gap: 0.07,
+  floor: 0.62,
 } as const;
 
 export const RANK_CONFIG = {

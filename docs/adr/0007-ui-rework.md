@@ -24,6 +24,11 @@ Personal mode is rebuilt around one daily job: catching up on what's new.
   industry and time filters, **search**, and Tune ranking (the **mix** pad and
   **mix map**, in a panel). Saved keeps its Building and Exploring groups,
   restyled.
+  Search on Explore, and the header's box (over all time), rank by meaning
+  since #141: papers whose **meaning vector** is close enough to the query's,
+  closest first, then judged papers without a vector yet, by words. When
+  Gemini can't answer, search goes by words and says so in one line
+  (ADR 0011). The hosted `/search` page still goes by words.
 - **A page per paper.** It shows the four **scores** with their **reasons**,
   the paper's details, and its **reading path**. The Learn pages are folded
   into it. Old industry, search and learn URLs redirect, keeping their filters

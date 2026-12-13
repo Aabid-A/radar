@@ -18,6 +18,8 @@ import {
   parseLimit,
   searchCount,
   searchEmpty,
+  searchHint,
+  wordsBecauseLine,
   searchRows,
   timeFilters,
   undoSince,
@@ -178,6 +180,24 @@ describe("search", () => {
     expect(searchCount(1, "ai agents", ok("ai agents"), "week", "fintech")).toBe(
       "1 paper matching “ai agents” in Fintech this week, best match first. Left out: ai (too short).",
     );
+  });
+
+  it("says a search by meaning found papers close to what was typed, every word counted", () => {
+    expect(searchCount(12, "privacy tools for hospitals", ok("privacy tools for hospitals"), "any", undefined, "meaning")).toBe(
+      "12 papers close to “privacy tools for hospitals” from any time, closest first.",
+    );
+    expect(searchCount(1, "ai agents", ok("ai agents"), "week", "fintech", "meaning")).toBe("1 paper close to “ai agents” in Fintech this week, closest first.");
+    expect(searchEmpty(ok("passkeys"), "month", undefined, "meaning")).toBe("No papers this month come close to that search");
+    expect(searchEmpty(ok("passkeys"), "any", "security", "meaning")).toBe("No judged papers in Security come close to that search");
+    expect(searchHint("meaning")).toBe("Try describing it in other words.");
+    expect(searchHint("words")).toBe("Try fewer or shorter words.");
+  });
+
+  it("says in one plain line why a search went by words", () => {
+    expect(wordsBecauseLine("quota")).toBe("Matched by words only: today's Gemini quota for search by meaning is used up.");
+    expect(wordsBecauseLine("failed")).toBe("Matched by words only: search by meaning couldn't reach Gemini just now.");
+    expect(wordsBecauseLine("no-key")).toBe("Matched by words only: search by meaning needs a GEMINI_API_KEY.");
+    expect(wordsBecauseLine("no-vectors")).toBe("Matched by words only: these papers don't have meaning vectors yet.");
   });
 
   it("says when nothing matches or the words are too short", () => {
