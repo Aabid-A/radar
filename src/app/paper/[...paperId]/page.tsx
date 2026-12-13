@@ -7,6 +7,7 @@ import { HiddenNotice, NotForMeForm, SaveForm } from "@/app/components/PaperActi
 import { RadarChart, StrengthReasons } from "@/app/components/RadarChart";
 import { AXES, ScoreDots } from "@/app/components/Scores";
 import { loadExploreScore } from "@/app/explore/explore-ranking";
+import { breakdownMaker } from "@/app/breakdown/maker";
 import { loadReadingPath } from "@/app/learn/reading-path";
 import { INDUSTRY_LABELS } from "@/config/industries";
 import { isPersonal } from "@/config/mode";
@@ -15,6 +16,7 @@ import { strengths } from "@/rank/strengths";
 import { pdfLink } from "@/sources/arxiv/parse";
 import { openStoreFromEnv } from "@/store";
 import { MAX_NOTE_LENGTH, type Item, type Judged } from "@/store/types";
+import { keyTermsView, type KeyTermsView } from "../key-terms";
 import { NoteBox } from "../NoteBox";
 import { idFromSegments, readPath } from "../path";
 
@@ -61,9 +63,38 @@ function JudgeScores({ judged }: { judged: Judged }) {
   );
 }
 
+/** The terms the paper assumes, from its breakdown, each opening the reader where the paper uses it (ADR 0014). */
+function KeyTerms({ view }: { view: NonNullable<KeyTermsView> }) {
+  return (
+    <section aria-labelledby="key-terms">
+      <h2 id="key-terms" className="paper-path-title">
+        Key terms
+      </h2>
+      {view.kind === "note" ? (
+        <p className="paper-path-note">{view.text}</p>
+      ) : (
+        <>
+          <p className="meta">What the paper assumes you know. Each one opens the PDF where the paper uses it.</p>
+          <dl className="paper-terms">
+            {view.terms.map((t) => (
+              <div key={t.term}>
+                <dt>
+                  <a href={t.href}>{t.term}</a>
+                  {t.page !== null && <span className="meta">Page {t.page}</span>}
+                </dt>
+                <dd>{t.explanation}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+    </section>
+  );
+}
+
 /**
  * A paper's own page: its radar chart (the four scores as dots on the hosted site) and the judge's reasons, the paper's details,
- * the reader's note and its reading path.
+ * the reader's note, and on a laptop Radar the key terms from its breakdown; the hosted site keeps its reading path.
  */
 export default async function PaperPage({ params }: { params: Promise<{ paperId: string[] }> }) {
   // a catch-all, so old-style arXiv ids with a slash ("cs/0501001") reach this page too
@@ -75,6 +106,8 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
   let note = "";
   /** The overall score, in personal mode only: the hosted site has no Explore to match. */
   let score: number | undefined;
+  /** The key-terms section, in personal mode only: breakdowns are made on the laptop (ADR 0014). */
+  let keyTerms: KeyTermsView;
   try {
     await store.migrate();
     [item] = await store.listItems({ paperId });
@@ -84,7 +117,10 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
       saved = reactions.given.has(`${paperId}:save`);
       hidden = reactions.hidden.has(paperId);
       if (owner && saved) note = (await store.listSaved(owner)).find((s) => s.paper.id === paperId)?.note ?? "";
-      if (isPersonal()) score = await loadExploreScore(store, owner, reactions, paperId, new Date());
+      if (isPersonal()) {
+        score = await loadExploreScore(store, owner, reactions, paperId, new Date());
+        keyTerms = keyTermsView(paperId, await store.getBreakdown(paperId), breakdownMaker.status(paperId));
+      }
     }
   } finally {
     await store.close();
@@ -175,20 +211,24 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
         </dl>
       </section>
 
-      <section aria-labelledby="background">
-        <h2 id="background" className="paper-path-title">
-          Read the background first
-        </h2>
-        <p className="meta">The papers this one builds on, foundations first.</p>
-        <Suspense fallback={<PathLoading />}>
-          <ReadingPathSteps paperId={paper.id} />
-        </Suspense>
-      </section>
+      {isPersonal() ? (
+        keyTerms && <KeyTerms view={keyTerms} />
+      ) : (
+        <section aria-labelledby="background">
+          <h2 id="background" className="paper-path-title">
+            Read the background first
+          </h2>
+          <p className="meta">The papers this one builds on, foundations first.</p>
+          <Suspense fallback={<PathLoading />}>
+            <ReadingPathSteps paperId={paper.id} />
+          </Suspense>
+        </section>
+      )}
     </main>
   );
 }
 
-/** The reading path, streamed in after the rest of the page: the first build takes about half a minute. */
+/** The hosted site's reading path, streamed in after the rest of the page: the first build takes about half a minute. */
 async function ReadingPathSteps({ paperId }: { paperId: string }) {
   const store = openStoreFromEnv();
   let loaded: Awaited<ReturnType<typeof loadReadingPath>>;
