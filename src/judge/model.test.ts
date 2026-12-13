@@ -1,8 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isQuotaError } from "@/jobs/judge-papers";
 import { JUDGED_SCHEMA, judgePaper } from "./judge";
-import { claudeAdapter, ModelSetupError, modelProvider } from "./model";
+import { claudeAdapter, geminiAdapter, ModelSetupError, modelProvider } from "./model";
 
 const GOOD = {
   opportunity: 4,
@@ -88,4 +88,86 @@ describe("modelProvider", () => {
     expect(modelProvider({ RADAR_MODEL_PROVIDER: " Claude " })).toBe("claude");
     expect(() => modelProvider({ RADAR_MODEL_PROVIDER: "openai" })).toThrow("must be gemini or claude");
   });
+});
+
+const LIMIT = 20_000;
+
+// Both real SDKs on a fake network and clock, so their own retries and timeouts count too.
+describe.each([
+  {
+    provider: "gemini",
+    answer: { candidates: [{ content: { role: "model", parts: [{ text: "{}" }] } }] },
+    adapter: (maxCallMs?: number) => geminiAdapter({ apiKey: "test", maxCallMs }),
+    firstWaitMs: 15_000,
+  },
+  {
+    provider: "claude",
+    answer: { content: [{ type: "text", text: "{}" }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } },
+    adapter: (maxCallMs?: number) => claudeAdapter({ client: new Anthropic({ apiKey: "test", maxRetries: 5 }), maxCallMs }),
+    firstWaitMs: 500,
+  },
+])("$provider's waits", ({ provider, answer, adapter, firstWaitMs }) => {
+  const limited = (headers?: Record<string, string>) => Response.json({ error: { message: "quota" } }, { status: 429, headers });
+  const neverAnswers = (_url: unknown, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+  /** Stands for a step that ignores the abort signal, such as a credential lookup. */
+  const ignoresTheSignal = () => new Promise<Response>(() => {});
+
+  /** How a call ended and after how long on the fake clock, within an hour. */
+  async function outcome(maxCallMs: number | undefined, reply: (url: unknown, init?: RequestInit) => Promise<Response>) {
+    const f = vi.fn(reply);
+    vi.stubGlobal("fetch", f);
+    const start = Date.now();
+    let ended: { result: string; afterMs: number } | undefined;
+    const end = (result: string) => void (ended = { result, afterMs: Date.now() - start });
+    void adapter(maxCallMs).generateJson("x").then(end, (e: Error) => end(e.message));
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
+    return { ...(ended ?? { result: "still open", afterMs: Infinity }), calls: f.mock.calls.length };
+  }
+
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("gives up within the limit on a 429 every time", async () => {
+    const { result, afterMs } = await outcome(LIMIT, async () => limited());
+    expect(result).toContain("HTTP 429");
+    expect(afterMs).toBeLessThan(LIMIT);
+  });
+
+  it("retries a 429 when the wait fits", async () => {
+    let calls = 0;
+    const { result, afterMs } = await outcome(LIMIT, async () => (calls++ === 0 ? limited() : Response.json(answer)));
+    expect(result).toBe("{}");
+    expect(afterMs).toBe(firstWaitMs);
+  });
+
+  it.each([["never answers", neverAnswers], ["ignores the abort signal", ignoresTheSignal]])("ends a call that %s at the limit", async (_name, reply) => {
+    expect(await outcome(LIMIT, reply)).toMatchObject({ result: expect.stringContaining("no full answer within 20000 ms"), afterMs: LIMIT });
+  });
+
+  it("keeps its waits and retries without a limit, as for judging", async () => {
+    // Gemini backs off by itself; the Claude SDK follows Retry-After
+    const { result, afterMs, calls } = await outcome(undefined, async () => limited({ "retry-after": "100" }));
+    expect(result).toContain("HTTP 429");
+    expect({ calls, afterMs }).toEqual({ calls: 6, afterMs: provider === "gemini" ? 465_000 : 500_000 });
+  });
+
+  if (provider === "gemini") {
+    it("doesn't count the gap between calls towards the limit", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(answer)).mockImplementation(neverAnswers));
+      const model = adapter(LIMIT);
+      await model.generateJson("first");
+      const start = Date.now();
+      const second = model.generateJson("second").catch(() => Date.now() - start);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(await second).toBe(7000 + LIMIT);
+    });
+  } else {
+    it("gives up at once when Retry-After is longer than the time left", async () => {
+      expect(await outcome(LIMIT, async () => limited({ "retry-after": "765" }))).toMatchObject({ afterMs: 0, calls: 1 });
+    });
+  }
 });

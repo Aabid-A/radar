@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { GoogleGenAI } from "@google/genai";
 import { JUDGE_CONFIG } from "@/config/industries";
+import { withTimeLimit } from "@/sources/time-limit";
 
 /**
  * A JSON schema for a reply, kept to what every provider accepts: types, `enum`, `required` and
@@ -31,9 +32,12 @@ export function modelProvider(env: Record<string, string | undefined> = process.
   return name as ModelProvider;
 }
 
+/** Most time one model call may take, waits and retries included. Unset for judging: no limit. */
+type CallLimit = { maxCallMs?: number };
+
 /** The adapter for the provider RADAR_MODEL_PROVIDER names. */
-export function modelAdapter(env: Record<string, string | undefined> = process.env): ModelAdapter {
-  return modelProvider(env) === "claude" ? claudeAdapter() : geminiAdapter();
+export function modelAdapter(env: Record<string, string | undefined> = process.env, limit: CallLimit = {}): ModelAdapter {
+  return modelProvider(env) === "claude" ? claudeAdapter(limit) : geminiAdapter(limit);
 }
 
 /** A problem no retry or next paper will fix (no credential, no credit): the run should stop and say so. */
@@ -49,12 +53,32 @@ export const MISSING_CREDENTIAL: Record<ModelProvider, string> = {
     "separate from a claude.ai plan), or add a line\n  ANTHROPIC_API_KEY=<your key>\nto .env.local in this folder (it is git-ignored).",
 };
 
-type Options = { apiKey?: string; model?: string; sleep?: (ms: number) => Promise<void> };
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+type Options = CallLimit & { apiKey?: string; model?: string; sleep?: (ms: number) => Promise<void> };
 
 const retryable = (e: unknown) => {
   const status = (e as { status?: number }).status;
   return status === 429 || (status !== undefined && status >= 500);
 };
+
+/** Asks until there is an answer, the retries run out, or the next wait doesn't fit in `maxMs`. */
+function askWithRetries<T>(
+  ask: (signal?: AbortSignal) => Promise<T>,
+  opts: { maxMs?: number; sleep: (ms: number) => Promise<void>; backoff: (e: unknown, attempt: number) => number },
+): Promise<T> {
+  return withTimeLimit(opts.maxMs, async ({ signal, fits }) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await ask(signal);
+      } catch (e) {
+        const wait = opts.backoff(e, attempt);
+        if (!retryable(e) || attempt >= JUDGE_CONFIG.maxRetries || !fits(wait)) throw e;
+        await opts.sleep(wait);
+      }
+    }
+  });
+}
 
 /** Gemini adapter. The key comes from GEMINI_API_KEY and is never logged or put in errors. */
 export function geminiAdapter(opts: Options = {}): ModelAdapter {
@@ -62,7 +86,7 @@ export function geminiAdapter(opts: Options = {}): ModelAdapter {
   if (!apiKey) throw new Error("GEMINI_API_KEY is not set");
   // `||`, not `??`: an empty GEMINI_MODEL= line (as in .env.example) means "use the default".
   const model = opts.model || process.env.GEMINI_MODEL || JUDGE_CONFIG.model;
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const sleep = opts.sleep ?? pause;
   const ai = new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
   let last = 0;
   return {
@@ -71,32 +95,37 @@ export function geminiAdapter(opts: Options = {}): ModelAdapter {
       const wait = last + JUDGE_CONFIG.minRequestIntervalMs - Date.now();
       if (wait > 0) await sleep(wait);
       last = Date.now();
-      for (let attempt = 0; ; attempt++) {
-        try {
-          const res = await ai.models.generateContent({
-            model,
-            contents: prompt,
-            config: { responseMimeType: "application/json", temperature: 0 },
-          });
-          if (!res.text) throw new Error("Gemini returned no text");
-          return res.text;
-        } catch (e) {
-          if (!retryable(e) || attempt >= JUDGE_CONFIG.maxRetries) {
-            const status = (e as { status?: number }).status;
-            throw new Error(`Gemini call failed${status ? ` (HTTP ${status})` : ""}: ${e instanceof Error ? e.message.slice(0, 300) : "error"}`);
-          }
-          await sleep(JUDGE_CONFIG.backoffBaseMs * 2 ** attempt);
-        }
+      const ask = async (abortSignal?: AbortSignal) => {
+        const res = await ai.models.generateContent({
+          model,
+          contents: prompt,
+          config: { responseMimeType: "application/json", temperature: 0, abortSignal },
+        });
+        if (!res.text) throw new Error("Gemini returned no text");
+        return res.text;
+      };
+      try {
+        return await askWithRetries(ask, { maxMs: opts.maxCallMs, sleep, backoff: (_e, attempt) => JUDGE_CONFIG.backoffBaseMs * 2 ** attempt });
+      } catch (e) {
+        const status = (e as { status?: number }).status;
+        throw new Error(`Gemini call failed${status ? ` (HTTP ${status})` : ""}: ${e instanceof Error ? e.message.slice(0, 300) : "error"}`);
       }
     },
   };
 }
 
-type ClaudeOptions = { client?: Pick<Anthropic, "messages">; model?: string };
+/** The wait before the next try: what Retry-After says, or the Claude SDK's own back-off (0.5 s, doubling). */
+function claudeBackoff(e: unknown, attempt: number): number {
+  const seconds = Number(e instanceof Anthropic.APIError ? e.headers?.get("retry-after") : undefined);
+  return seconds > 0 ? seconds * 1000 : 500 * 2 ** attempt;
+}
+
+type ClaudeOptions = CallLimit & { client?: Pick<Anthropic, "messages">; model?: string };
 
 /**
  * Claude adapter. Credentials come from the SDK's own lookup (ANTHROPIC_API_KEY, or a profile from
- * `ant auth login`); they are never read, logged or put in errors here. The SDK retries 429 and 5xx.
+ * `ant auth login`); they are never read, logged or put in errors here. The SDK retries 429 and 5xx,
+ * except under a time limit: it would sleep through a long Retry-After, so the retries happen here.
  */
 export function claudeAdapter(opts: ClaudeOptions = {}): ModelAdapter {
   // `||`, not `??`: an empty CLAUDE_MODEL= line means "use the default".
@@ -107,12 +136,20 @@ export function claudeAdapter(opts: ClaudeOptions = {}): ModelAdapter {
     async generateJson(prompt, schema) {
       let res: Anthropic.Message;
       try {
-        res = await client.messages.create({
+        const request: Anthropic.MessageCreateParamsNonStreaming = {
           model,
           max_tokens: JUDGE_CONFIG.claude.maxTokens,
           output_config: { effort: JUDGE_CONFIG.claude.effort, ...(schema && { format: { type: "json_schema", schema } }) },
           messages: [{ role: "user", content: prompt }],
-        });
+        };
+        res =
+          opts.maxCallMs === undefined
+            ? await client.messages.create(request)
+            : await askWithRetries((signal) => client.messages.create(request, { signal, maxRetries: 0 }), {
+                maxMs: opts.maxCallMs,
+                sleep: pause,
+                backoff: claudeBackoff,
+              });
       } catch (e) {
         if (e instanceof Anthropic.CredentialsError || e instanceof Anthropic.AuthenticationError) throw new ModelSetupError(MISSING_CREDENTIAL.claude);
         if (e instanceof Anthropic.PaymentRequiredError) throw new ModelSetupError("The Claude Console account has no credit left. Add credit in the Console's billing settings.");

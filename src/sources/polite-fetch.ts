@@ -1,5 +1,7 @@
 // Shared by every source adapter: cache, minimum interval between requests, back-off on 429 and 5xx.
 // No personal details in the User-Agent (see CODING_STANDARDS.md).
+import { TimeLimitError, withTimeLimit, type TimeLimit } from "./time-limit";
+
 export type ResponseCache = {
   get(key: string): Promise<{ body: string; storedAt: number } | undefined>;
   set(key: string, body: string, storedAt: number): Promise<void>;
@@ -14,6 +16,8 @@ export type PoliteFetchDeps = {
   maxRetries: number;
   backoffBaseMs: number;
   cacheTtlMs: number;
+  /** Most time one `getText` call may take, its waits, retries and reading the body included. Unset: no limit. */
+  maxTotalMs?: number;
   userAgent: string;
   /** Extra request headers, for example an API token read from the environment. Never logged. */
   headers?: Record<string, string>;
@@ -34,13 +38,11 @@ export function createPoliteFetcher(deps: PoliteFetchDeps) {
     lastRequestAt = now();
   }
 
-  return async function getText(url: string): Promise<string | undefined> {
-    const cached = await deps.cache?.get(url);
-    if (cached && now() - cached.storedAt < deps.cacheTtlMs) return cached.body;
-
+  async function request(url: string, { signal, fits }: TimeLimit): Promise<string | undefined> {
     for (let attempt = 0; ; attempt++) {
       await rateLimit();
-      const res = await doFetch(url, { headers: { "User-Agent": deps.userAgent, ...deps.headers } });
+      // With a signal, retries are real on a page: without one, Next.js answers a repeated fetch with the first reply.
+      const res = await doFetch(url, { headers: { "User-Agent": deps.userAgent, ...deps.headers }, signal });
       if (res.ok) {
         const body = await res.text();
         await deps.cache?.set(url, body, now());
@@ -49,11 +51,23 @@ export function createPoliteFetcher(deps: PoliteFetchDeps) {
       if (res.status === 404) return undefined;
       const rateLimited = res.status === 429 || (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0");
       const retryable = rateLimited || res.status >= 500;
-      if (!retryable || attempt >= deps.maxRetries) {
+      const retryAfter = Number(res.headers.get("retry-after"));
+      const wait = retryAfter > 0 ? retryAfter * 1000 : deps.backoffBaseMs * 2 ** attempt;
+      if (!retryable || attempt >= deps.maxRetries || !fits(wait)) {
         throw deps.makeError(`request failed with status ${res.status}`);
       }
-      const retryAfter = Number(res.headers.get("retry-after"));
-      await sleep(retryAfter > 0 ? retryAfter * 1000 : deps.backoffBaseMs * 2 ** attempt);
+      await sleep(wait);
+    }
+  }
+
+  return async function getText(url: string): Promise<string | undefined> {
+    const cached = await deps.cache?.get(url);
+    if (cached && now() - cached.storedAt < deps.cacheTtlMs) return cached.body;
+    try {
+      return await withTimeLimit(deps.maxTotalMs, (limit) => request(url, limit), now);
+    } catch (e) {
+      if (e instanceof TimeLimitError) throw deps.makeError(`request got ${e.message}`);
+      throw e;
     }
   };
 }
