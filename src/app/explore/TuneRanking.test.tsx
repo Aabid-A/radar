@@ -15,8 +15,9 @@ const item = (id: string, o: number): Item => ({
   repos: [],
 });
 const pool = [item("top", 9), item("next", 6)];
-const panel = (searching: boolean) =>
-  renderToStaticMarkup(createElement(TuneRanking, { pool, defaults: RANK_CONFIG.weights, storedMix: null, firstId: "found", first: "The closest match", searching }));
+const panel = (searching: boolean, firstId = "found") =>
+  renderToStaticMarkup(createElement(TuneRanking, { pool, defaults: RANK_CONFIG.weights, storedMix: null, firstId, first: "The closest match", searching }));
+const art = (html: string) => /<svg class="mix-map-art".*?<\/svg>/.exec(html)?.[0];
 
 describe("Tune ranking", () => {
   it("names the list's first paper on the top list", () => {
@@ -30,9 +31,15 @@ describe("Tune ranking", () => {
     expect(html).toContain("In a search, the closest matches come first; your mix only orders papers that match equally.");
   });
 
-  it("names no paper on the map during a search, and lights up no region", () => {
+  it("names no paper on the map during a search", () => {
     expect(panel(false)).toContain('class="mix-place"');
     expect(panel(true)).not.toContain('class="mix-place"');
-    expect(panel(true)).not.toContain("data-here");
+  });
+
+  it("draws the map's regions and tones during a search exactly as on the top list, the leader's region lit", () => {
+    // on the top list the list's first paper is the map's leader, "top"
+    const top = art(panel(false, "top"));
+    expect(top).toContain("data-here");
+    expect(art(panel(true))).toBe(top);
   });
 });

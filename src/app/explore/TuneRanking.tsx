@@ -17,7 +17,7 @@ import type { Item } from "@/store/types";
  *
  * During a search it names no first paper: the list goes closest match first, and the mix only orders papers
  * that match equally, so "Ranked first here", and the map's names of who ranks first where, would name papers
- * the search may not even hold. The map keeps its regions and point.
+ * the search may not even hold. The map keeps its regions, tones and point, as on the top list.
  */
 export function TuneRanking({
   pool,
@@ -55,7 +55,8 @@ export function TuneRanking({
   const map = useMemo(() => buildMixMap(pool, weightsFor), [pool, weightsFor]);
   const weights = weightsFor(mix);
   // At the mix the list was ranked for, its own first paper (thumbs and personal ranking included); elsewhere the map's leader.
-  const leader = sameMix(mix, rankedMix) || pool.length === 0 ? undefined : leaderFor(pool, weights);
+  // During a search the list's first paper is the closest match, not the map's, so the map's own leader is lit.
+  const leader = (sameMix(mix, rankedMix) && !searching) || pool.length === 0 ? undefined : leaderFor(pool, weights);
   const leaderId = leader ? leader.paper.id : firstId;
   const leaderTitle = searching ? undefined : leader ? leader.paper.title : first;
 

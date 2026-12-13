@@ -31,6 +31,6 @@ export function briefingScale(items: readonly { judged: Pick<Judged, "scale"> }[
 export function limitChoices(scale: ScoreScale): { value: number; label: string }[] {
   return Array.from({ length: MAX_LEVEL }, (_, k) => MAX_LEVEL - k).map((value) => ({
     value,
-    label: value === MAX_LEVEL ? "No limit" : `${scale === MAX_LEVEL ? value : Math.floor(onRankScale(value, MAX_LEVEL) + 1e-9)} of ${scale}`,
+    label: value === MAX_LEVEL ? "No limit" : `${scale === 5 ? value : Math.floor(onRankScale(value, MAX_LEVEL) + 1e-9)} of ${scale}`,
   }));
 }

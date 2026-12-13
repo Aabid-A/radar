@@ -19,18 +19,16 @@ const pct = (v: number): string => `${v}%`;
 const MARK_CLEARANCE = 9;
 
 /**
- * Where a territory's name sits: at its territory, kept inside the map, and moved up or down off a starting
- * point's mark it would cover.
+ * Where a territory's name sits: at its territory, kept inside the map, and if that covers a starting point's mark,
+ * at the nearest height just above or below a mark that covers none.
  */
 export function placeAt(t: { x: number; y: number }, marks: readonly Mix[]): { x: number; y: number } {
   const x = Math.min(80, Math.max(20, t.x));
-  let y = Math.min(90, Math.max(10, t.y));
-  for (const m of marks) {
-    if (Math.abs(m.x - x) < MARK_CLEARANCE * 2 && Math.abs(m.y - y) < MARK_CLEARANCE) {
-      y = m.y + (y <= m.y && m.y - MARK_CLEARANCE >= 10 ? -MARK_CLEARANCE : MARK_CLEARANCE);
-    }
-  }
-  return { x, y: Math.min(90, Math.max(10, y)) };
+  const y = Math.min(90, Math.max(10, t.y));
+  const clear = (at: number) => marks.every((m) => Math.abs(m.x - x) >= MARK_CLEARANCE * 2 || Math.abs(m.y - at) >= MARK_CLEARANCE);
+  const near = marks.filter((m) => Math.abs(m.x - x) < MARK_CLEARANCE * 2).flatMap((m) => [m.y - MARK_CLEARANCE, m.y + MARK_CLEARANCE]);
+  const best = [y, ...near].filter((at) => at >= 10 && at <= 90 && clear(at)).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0];
+  return { x, y: best ?? y };
 }
 
 const placeStyle = (t: { x: number; y: number }, marks: readonly Mix[]) => {
@@ -63,7 +61,7 @@ export function MixPad({
   leaderId: string | undefined;
   /** The title of the list's first paper, named under the map. */
   first: string | undefined;
-  /** Name each territory's paper and light up the point's; off during a search, whose list the map doesn't show. */
+  /** Name each territory's paper; off during a search, whose list the map doesn't show. Regions and tones stay. */
   places?: boolean;
   onChange: (mix: Mix) => void;
   onCommit: (mix: Mix) => void;
@@ -144,7 +142,7 @@ export function MixPad({
         >
           <svg className="mix-map-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             {map.runs.map((r) => (
-              <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={r.h + SEAM} data-tone={map.tones[r.id]} data-here={(places && r.id === leaderId) || undefined} />
+              <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={r.h + SEAM} data-tone={map.tones[r.id]} data-here={r.id === leaderId || undefined} />
             ))}
             <path className="mix-borders" d={map.borders} />
             {TICKS.map((t) => (
