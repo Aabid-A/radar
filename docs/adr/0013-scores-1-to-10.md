@@ -35,9 +35,10 @@ against 0.91). The owner decided to switch (#147).
   Drawing a share of the scale instead (4 of 5 where 8 of 10 is) made a 3 of 5
   and a 6 of 10 look the same while they ranked apart (5.5 against 6). Now two
   papers drawn the same rank the same.
-- **A stored scale is 5 or 10, nothing else** (#157). Any other value in a row
-  or a briefing is an error, not read as 1-5, which would rank it silently
-  wrong. A briefing published before scales were recorded has none, and is 5.
+- **A stored scale is 5 or 10, nothing else** (#157). A paper with any other
+  value, in a row or a briefing, is skipped and logged, not read as 1-5, which
+  would rank it silently wrong; the rest of the list still shows. A briefing
+  published before scales were recorded has none, and is 5.
 - **Stored papers are judged again**, newest first. `npm run rejudge:papers`
   does one run, and each **update run** does one after judging new papers:
   `JUDGE_CONFIG.maxRejudgePerRun` (200) papers, one model call each. It skips

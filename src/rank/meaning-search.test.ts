@@ -65,6 +65,15 @@ describe("the query cache", () => {
     expect(e.embedQuery).toHaveBeenCalledTimes(1);
   });
 
+  it("trims the search first, so \"deepfakes\" and \"deepfakes \" are one search, embedded as typed without the spaces", async () => {
+    const cache = queryCache();
+    const e = embedder(async () => [0, 1]);
+    await searchBy("deepfakes", e, store, ["p1"], { log: quiet, cache });
+    await searchBy(" deepfakes ", e, store, ["p1"], { log: quiet, cache });
+    expect(e.embedQuery).toHaveBeenCalledTimes(1);
+    expect(e.embedQuery).toHaveBeenCalledWith("deepfakes");
+  });
+
   it("keys by the exact text and the model label", async () => {
     const cache = queryCache();
     const a = embedder(async () => [0, 1]);

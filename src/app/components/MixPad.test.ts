@@ -1,0 +1,14 @@
+import { describe, expect, it } from "vitest";
+import { placeAt } from "./MixPad";
+
+describe("a territory's name on the mix map", () => {
+  it("stays where its territory is when no mark is near", () => {
+    expect(placeAt({ x: 50, y: 50 }, [{ x: 10, y: 10 }])).toEqual({ x: 50, y: 50 });
+  });
+
+  it("moves off a starting point's mark it would cover, and stays inside the map", () => {
+    expect(placeAt({ x: 50, y: 52 }, [{ x: 50, y: 50 }])).toEqual({ x: 50, y: 59 });
+    expect(placeAt({ x: 50, y: 48 }, [{ x: 50, y: 50 }])).toEqual({ x: 50, y: 41 });
+    expect(placeAt({ x: 5, y: 2 }, [{ x: 20, y: 10 }])).toEqual({ x: 20, y: 19 });
+  });
+});

@@ -60,15 +60,17 @@ const shared = queryCache();
 /**
  * How to search `paperIds` for `q`: by meaning when the embedder answers in time, else by words. Makes at most
  * one embedding call, none when no paper in `paperIds` has a vector to compare with, and none when the same
- * search was embedded a short while ago.
+ * search (trimmed) was embedded a short while ago.
  */
 export async function searchBy(
-  q: string,
+  typed: string,
   embedder: EmbeddingAdapter | undefined,
   store: Pick<Store, "listVectors">,
   paperIds: readonly string[],
   { log = console.warn, cache = shared, now = Date.now }: { log?: (line: string) => void; cache?: QueryCache; now?: () => number } = {},
 ): Promise<SearchBy> {
+  // one search however it is spaced: the cache key and the text embedded are the same
+  const q = typed.trim();
   if (!embedder) return { by: "words", because: "no-key" };
   const vectors = await store.listVectors(embedder.model);
   if (!paperIds.some((id) => vectors.has(id))) return { by: "words", because: "no-vectors" };

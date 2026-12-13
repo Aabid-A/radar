@@ -48,18 +48,23 @@ function toReader(r: Record<string, unknown>): Reader {
 }
 
 /**
- * A stored scale, 5 or 10 (ADR 0013). Anything else is an error: read as 1-5, a score from some other scale would
- * rank silently wrong. Rows stored before scales were recorded already read 5, from the column's default.
+ * A stored scale, 5 or 10 (ADR 0013), or undefined for anything else: read as 1-5, a score from some other scale
+ * would rank silently wrong, so the paper is skipped and logged instead, and the rest of the list still shows. Rows
+ * stored before scales were recorded already read 5, from the column's default.
  */
-function toScale(v: unknown): ScoreScale {
+function knownScale(v: unknown, paperId: string): ScoreScale | undefined {
   const n = Number(v);
   if (n === 5 || n === 10) return n;
-  throw new Error(`Unknown score scale ${String(v)}: scores are stored on 5 or 10`);
+  console.warn(`Skipped paper ${paperId}: Unknown score scale ${String(v)}: scores are stored on 5 or 10`);
+  return undefined;
 }
 
 /** A briefing's frozen items. Briefings published before scales were recorded have none: their scores are 1-5. */
 function frozenItems(json: unknown): RankedItem[] {
-  return (JSON.parse(String(json)) as RankedItem[]).map((i) => ({ ...i, judged: { ...i.judged, scale: toScale(i.judged.scale ?? 5) } }));
+  return (JSON.parse(String(json)) as RankedItem[]).flatMap((i) => {
+    const scale = knownScale(i.judged.scale ?? 5, i.paper.id);
+    return scale ? [{ ...i, judged: { ...i.judged, scale } }] : [];
+  });
 }
 
 /** One key per owner for tables keyed by owner (visits). */
@@ -322,9 +327,11 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
       const items: Item[] = [];
       for (const r of rows) {
         const paper = toPaper(r);
+        const scale = knownScale(r.scale, paper.id);
+        if (!scale) continue;
         const repos = reposOf.get(paper.id) ?? [];
         const judged: Judged = {
-          scale: toScale(r.scale),
+          scale,
           opportunity: Number(r.opportunity),
           opportunityReason: String(r.opportunity_reason),
           commercial: Number(r.commercial),

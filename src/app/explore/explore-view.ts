@@ -167,12 +167,12 @@ export const searchHint = (mode: SearchMode): string => (mode === "meaning" ? "T
 
 /** The one line Explore shows when a search went by words because search by meaning wasn't possible. */
 export function wordsBecauseLine(because: WordsBecause): string {
-  const why: Record<WordsBecause, string> = {
-    limit: "Gemini asked Radar to slow down. Try again in a minute.",
-    slow: "search by meaning took too long. Try again.",
-    failed: "search by meaning isn't answering just now.",
-    "no-key": "search by meaning isn't switched on.",
-    "no-vectors": "these papers can't be searched by meaning until the next update.",
+  const line: Record<WordsBecause, string> = {
+    limit: "Matched by words only: Gemini asked Radar to slow down. Try again in a minute.",
+    slow: "Matched by words only: search by meaning took too long. Try again.",
+    failed: "Matched by words only: search by meaning isn't answering just now. Try again shortly.",
+    "no-key": "Search by meaning isn't set up on this Radar, so these match your words.",
+    "no-vectors": "Matched by words only: these papers can't be searched by meaning until the next update.",
   };
-  return `Matched by words only: ${why[because]}`;
+  return line[because];
 }

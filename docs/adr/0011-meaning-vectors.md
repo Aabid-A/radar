@@ -52,7 +52,7 @@ ADR 0006 already named Gemini embeddings as the later swap for word overlap.
   adapter's message doesn't say which, so search never calls it the day's
   quota. No paper's vector is made at search time.
 - **A query's vector is kept a while** (#157), in memory on the server: up to
-  100 searches for 30 minutes, keyed by the exact text and the model label.
+  100 searches for 30 minutes, keyed by the trimmed text and the model label.
   "Show more" and a filter change reuse it instead of a new call. A failure is
   never kept, so the next search tries again.
 - **A line relative to the best match.** Closeness is the dot product of the

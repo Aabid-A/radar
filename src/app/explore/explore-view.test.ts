@@ -196,8 +196,8 @@ describe("search", () => {
   it("says in one plain line, in reader words, why a search went by words", () => {
     expect(wordsBecauseLine("limit")).toBe("Matched by words only: Gemini asked Radar to slow down. Try again in a minute.");
     expect(wordsBecauseLine("slow")).toBe("Matched by words only: search by meaning took too long. Try again.");
-    expect(wordsBecauseLine("failed")).toBe("Matched by words only: search by meaning isn't answering just now.");
-    expect(wordsBecauseLine("no-key")).toBe("Matched by words only: search by meaning isn't switched on.");
+    expect(wordsBecauseLine("failed")).toBe("Matched by words only: search by meaning isn't answering just now. Try again shortly.");
+    expect(wordsBecauseLine("no-key")).toBe("Search by meaning isn't set up on this Radar, so these match your words.");
     expect(wordsBecauseLine("no-vectors")).toBe("Matched by words only: these papers can't be searched by meaning until the next update.");
     for (const because of ["limit", "slow", "failed", "no-key", "no-vectors"] as const) {
       expect(wordsBecauseLine(because)).not.toMatch(/GEMINI_API_KEY|vector|quota|env/i);

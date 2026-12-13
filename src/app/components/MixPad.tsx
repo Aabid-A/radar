@@ -15,6 +15,29 @@ const tick = (t: number): number => (t === 50 ? 2.4 : 1.2);
 const SEAM = 0.05;
 const pct = (v: number): string => `${v}%`;
 
+/** How far (in % of the map) a territory's name keeps from a starting point's mark. */
+const MARK_CLEARANCE = 9;
+
+/**
+ * Where a territory's name sits: at its territory, kept inside the map, and moved up or down off a starting
+ * point's mark it would cover.
+ */
+export function placeAt(t: { x: number; y: number }, marks: readonly Mix[]): { x: number; y: number } {
+  const x = Math.min(80, Math.max(20, t.x));
+  let y = Math.min(90, Math.max(10, t.y));
+  for (const m of marks) {
+    if (Math.abs(m.x - x) < MARK_CLEARANCE * 2 && Math.abs(m.y - y) < MARK_CLEARANCE) {
+      y = m.y + (y <= m.y && m.y - MARK_CLEARANCE >= 10 ? -MARK_CLEARANCE : MARK_CLEARANCE);
+    }
+  }
+  return { x, y: Math.min(90, Math.max(10, y)) };
+}
+
+const placeStyle = (t: { x: number; y: number }, marks: readonly Mix[]) => {
+  const at = placeAt(t, marks);
+  return { left: pct(at.x), top: pct(at.y) };
+};
+
 /**
  * The mix map: the pad is split into territories, one per paper that ranks first there.
  * Drag the point (or use the arrow keys) and all four weights change together; the region
@@ -27,6 +50,7 @@ export function MixPad({
   map,
   leaderId,
   first,
+  places = true,
   onChange,
   onCommit,
 }: {
@@ -39,6 +63,8 @@ export function MixPad({
   leaderId: string | undefined;
   /** The title of the list's first paper, named under the map. */
   first: string | undefined;
+  /** Name each territory's paper and light up the point's; off during a search, whose list the map doesn't show. */
+  places?: boolean;
   onChange: (mix: Mix) => void;
   onCommit: (mix: Mix) => void;
 }) {
@@ -118,7 +144,7 @@ export function MixPad({
         >
           <svg className="mix-map-art" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             {map.runs.map((r) => (
-              <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={r.h + SEAM} data-tone={map.tones[r.id]} data-here={r.id === leaderId || undefined} />
+              <rect key={`${r.x},${r.y}`} x={r.x} y={r.y} width={r.w} height={r.h + SEAM} data-tone={map.tones[r.id]} data-here={(places && r.id === leaderId) || undefined} />
             ))}
             <path className="mix-borders" d={map.borders} />
             {TICKS.map((t) => (
@@ -132,12 +158,12 @@ export function MixPad({
             <line className="mix-cross" x1={0} y1={mix.y} x2={100} y2={mix.y} />
             <line className="mix-cross" x1={mix.x} y1={0} x2={mix.x} y2={100} />
           </svg>
-          {map.territories.map((t) => (
+          {(places ? map.territories : []).map((t) => (
             <span
               key={t.id}
               className="mix-place"
               data-here={t.id === leaderId || undefined}
-              style={{ left: pct(Math.min(80, Math.max(20, t.x))), top: pct(Math.min(90, Math.max(10, t.y))) }}
+              style={placeStyle(t, points)}
               aria-hidden="true"
             >
               {t.title}

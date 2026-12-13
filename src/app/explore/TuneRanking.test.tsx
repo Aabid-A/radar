@@ -29,4 +29,10 @@ describe("Tune ranking", () => {
     expect(html).not.toContain("Ranked first:");
     expect(html).toContain("In a search, the closest matches come first; your mix only orders papers that match equally.");
   });
+
+  it("names no paper on the map during a search, and lights up no region", () => {
+    expect(panel(false)).toContain('class="mix-place"');
+    expect(panel(true)).not.toContain('class="mix-place"');
+    expect(panel(true)).not.toContain("data-here");
+  });
 });

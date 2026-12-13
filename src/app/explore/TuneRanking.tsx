@@ -16,8 +16,8 @@ import type { Item } from "@/store/types";
  * the list again from its first page.
  *
  * During a search it names no first paper: the list goes closest match first, and the mix only orders papers
- * that match equally, so "Ranked first here" would name a paper the search may not even hold. The map still
- * shows how the mix ranks the top list.
+ * that match equally, so "Ranked first here", and the map's names of who ranks first where, would name papers
+ * the search may not even hold. The map keeps its regions and point.
  */
 export function TuneRanking({
   pool,
@@ -55,8 +55,7 @@ export function TuneRanking({
   const map = useMemo(() => buildMixMap(pool, weightsFor), [pool, weightsFor]);
   const weights = weightsFor(mix);
   // At the mix the list was ranked for, its own first paper (thumbs and personal ranking included); elsewhere the map's leader.
-  // During a search the list's first paper is the closest match, not the map's: the map's leader is highlighted, unnamed.
-  const leader = (sameMix(mix, rankedMix) && !searching) || pool.length === 0 ? undefined : leaderFor(pool, weights);
+  const leader = sameMix(mix, rankedMix) || pool.length === 0 ? undefined : leaderFor(pool, weights);
   const leaderId = leader ? leader.paper.id : firstId;
   const leaderTitle = searching ? undefined : leader ? leader.paper.title : first;
 
@@ -102,7 +101,7 @@ export function TuneRanking({
       </button>
       <section id={panelId} className="tune-panel" aria-label="Tune ranking" hidden={!open}>
         <p className="meta">Drag the point toward what matters to you. The list follows when you let go.</p>
-        <MixPad mix={mix} weights={weights} presets={presets} map={map} leaderId={leaderId} first={leaderTitle} onChange={setDraft} onCommit={commit} />
+        <MixPad mix={mix} weights={weights} presets={presets} map={map} leaderId={leaderId} first={leaderTitle} places={!searching} onChange={setDraft} onCommit={commit} />
         {searching && <p className="meta">In a search, the closest matches come first; your mix only orders papers that match equally.</p>}
         <p className="meta">Your mix is the same on every device. Your Saves and Not for me also shape the order.</p>
       </section>
