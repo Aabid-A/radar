@@ -3,7 +3,7 @@ import { RANK_CONFIG } from "@/config/industries";
 import { todayItems } from "@/rank/today";
 import { readerWeights } from "@/rank/top";
 import type { Item } from "@/store/types";
-import { beforeHiding, countLine, emptyLine, formatDay, parseIndustry, rowDay, rowFacts, todayFilters, todayList } from "./today-view";
+import { beforeHiding, countLine, emptyLine, formatDay, hasCount, parseIndustry, rowDay, rowFacts, todayFilters, todayList } from "./today-view";
 
 // the laptop's own clock, as the day of a judged paper is read
 const now = new Date(2026, 11, 12, 12, 0);
@@ -157,6 +157,16 @@ describe("a short day on Today", () => {
     expect(countLine(list, list.day!, "fintech")).toBe("Nothing in Fintech judged today: 3 papers from earlier days");
     const hid = todayList(fin, now, { hidden: new Set(["t0", "t1"]) }, new Set());
     expect(countLine(hid, hid.day!)).toBe("You marked every paper judged today Not for me: 3 papers from earlier days");
+  });
+
+  it("has no count line when the only row is one just hidden, with Undo", () => {
+    const list = todayList([item("only", ["cs.CR"], 3)], now, { hidden: new Set(["only"]) }, new Set(["only"]));
+    expect(list.rows.map((r) => r.undo)).toEqual([true]);
+    expect(list).toMatchObject({ total: 0, filled: 0 });
+    expect(hasCount(list)).toBe(false);
+    expect(hasCount(todayList(short, now, {}, new Set()))).toBe(true);
+    expect(hasCount(todayList(short, now, { industry: "fintech" }, new Set()))).toBe(false);
+    expect(hasCount({ total: 0, filled: 3 })).toBe(true);
   });
 
   it("looks exactly as before on a full day", () => {

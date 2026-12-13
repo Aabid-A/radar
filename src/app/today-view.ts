@@ -129,6 +129,9 @@ export function rowFacts(item: RankedItem, weights: Weights = RANK_CONFIG.weight
 
 const noun = (n: number) => (n === 1 ? "paper" : "papers");
 
+/** Whether the line under the heading has something true to say: a paper from the latest day or one filling in, not only an Undo row. */
+export const hasCount = ({ total, filled }: Pick<TodayList, "total" | "filled">): boolean => total > 0 || filled > 0;
+
 /**
  * The line under the heading. It counts papers by when they were judged, not published. When some of them
  * have no row it says how many show; hidden papers are in neither number. When rows fill in from earlier

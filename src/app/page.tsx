@@ -9,7 +9,7 @@ import { loadReactions } from "@/app/feedback/reactions";
 import { FrontPage } from "@/app/components/FrontPage";
 import { ItemRow } from "@/app/components/ItemCard";
 import { loadToday } from "./today-ranking";
-import { countLine, emptyLine, formatDay, parseIndustry, rowFacts, todayFilters, type TodayList } from "./today-view";
+import { countLine, emptyLine, formatDay, hasCount, parseIndustry, rowFacts, todayFilters, type TodayList } from "./today-view";
 import { StatusLineText } from "@/app/components/StatusLineText";
 import { statusLine } from "./updated";
 
@@ -47,7 +47,7 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
       <header className="today-head">
         <p className="label">{formatDay(now)}</p>
         <h1>Today</h1>
-        {list.day && list.rows.length > 0 && <p className="today-count">{countLine(list, list.day, industry)}</p>}
+        {list.day && hasCount(list) && <p className="today-count">{countLine(list, list.day, industry)}</p>}
         {status && <StatusLineText status={status} />}
       </header>
 
