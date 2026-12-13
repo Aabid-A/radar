@@ -1,8 +1,16 @@
 # Trial rubric: scores from 1 to 10
 
 A trial copy of `src/judge/prompts/rubric.md` (issue #137). The live judge
-doesn't read it. It keeps the owner's rules, with two changes: scores run from
-1 to 10, and rules about buyers count for commercial, not for opportunity.
+doesn't read it. It starts from the owner's rules and differs in these ways:
+
+- Scores run from 1 to 10, not 1 to 5, and the judge is told to use the whole scale.
+- Rules about buyers and market size count for commercial, not for opportunity.
+  Commercial has its own section, with examples of the two scores differing.
+- Opportunity has a band for each pair of scores, instead of starting at 3 and
+  moving up or down. The limits for hardware and for conflicting reasons stay.
+- Inside a band, evidence in the abstract decides between the two numbers.
+- Difficulty and barriers have extra bands between the owner's.
+- Some examples are left out, and the reason also covers who pays.
 
 The reader is a builder at a small team (one to ten people) deciding what to
 build or adopt next. Score each paper on four things, whole numbers 1-10. Use
@@ -16,15 +24,17 @@ Leave out who would pay. That is the commercial score.
 
 - **1-2**: nothing to build. Theory results, policy analysis, evidence that only
   informs strategy, research with no product angle.
-- **3-4**: a small step. A slightly better version of something teams already
-  have, or a gain that only big labs can use, such as cheaper frontier training.
+- **3-4**: a small step. An incremental tweak, unless the gain is large: another
+  forecasting model, a slightly better planner, a small reinforcement-learning
+  change. Or a gain that only big labs can use, such as cheaper frontier training.
 - **5-6**: something useful and new, but with a real catch: it is unproven, or
   it needs work or equipment before anything runs.
 - **7-8**: a new ability a small team can use now, through open code, a library,
   a model behind an API, or a method that runs on one GPU or a laptop.
 - **9-10**: a clear unlock that holds up. Something impossible before, or
-  possible only for big labs, is now in a small team's reach, or costs a tenth
-  of what it did.
+  possible only for big labs, is now in a small team's reach: no human
+  demonstrations needed, a general model matching specialist ones, or a cost a
+  tenth of what it was.
 
 Limits:
 - Needs real robots, vehicles, a wet lab or large training runs before anything
@@ -81,5 +91,5 @@ testing.
 
 ## reason
 
-One line a builder can act on: for opportunity, what it unlocks and the main
-catch; for commercial, who pays. Plain words, no hype.
+One line a builder can act on: for opportunity, what it unlocks, for whom,
+and the main catch; for commercial, who pays. Plain words, no hype.

@@ -1,5 +1,6 @@
 import { JUDGE_CONFIG } from "@/config/industries";
 import type { Judged } from "@/judge/judge";
+import type { ModelProvider } from "@/judge/model";
 import { checkGuides, CORRELATION_GUIDE, measure, type Comparison } from "./compare";
 import { AXES } from "./finer-judge";
 
@@ -13,7 +14,7 @@ const scores = (j: Judged) => AXES.map((axis) => j[axis]).join(" / ");
 const row = (...cells: (string | number)[]) => `| ${cells.join(" | ")} |`;
 
 /** The comparison as Markdown, ready to paste into the PR. The recommendation is the reader's, so it isn't here. */
-export function trialReport(papers: Comparison[], calls: number, model: string): string {
+export function trialReport(papers: Comparison[], calls: number, model: { provider: ModelProvider; name: string }): string {
   const current = measure(papers, "current");
   const finer = measure(papers, "finer");
   const guides = checkGuides(current, finer);
@@ -21,7 +22,7 @@ export function trialReport(papers: Comparison[], calls: number, model: string):
   const correlation = (c: number | null) => (c === null ? "none (scores all equal)" : c.toFixed(2));
   const days = Math.ceil(ALL_PAPERS / JUDGE_CONFIG.maxPapersPerRun);
   return [
-    `### ${papers.length} papers, judged by ${model}`,
+    `### ${papers.length} papers, judged by ${model.name}`,
     "",
     "Scores are opportunity / commercial / difficulty / barriers.",
     "",
@@ -43,8 +44,8 @@ export function trialReport(papers: Comparison[], calls: number, model: string):
     "",
     "### Cost",
     "",
-    `- This trial: ${calls} model calls answered, over all its runs.`,
-    `- Judging all ${ALL_PAPERS} papers again: ${ALL_PAPERS} calls, one per paper. At ${JUDGE_CONFIG.maxPapersPerRun} papers per update run, that is ${days} days of the free Gemini quota, with no new papers judged on those days.`,
+    `- This trial: ${calls} model calls that returned a reply, over all its runs. Empty replies and the adapter's own retries are not counted.`,
+    `- Judging all ${ALL_PAPERS} papers again: ${ALL_PAPERS} calls, one per paper. At ${JUDGE_CONFIG.maxPapersPerRun} papers per update run, that is ${days} days${model.provider === "gemini" ? " of the free Gemini quota" : ""}, with no new papers judged on those days.`,
     "",
     `${papers.length} papers is a small sample: one or two papers scored differently can move every measure.`,
   ].join("\n");

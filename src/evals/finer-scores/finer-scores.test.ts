@@ -57,11 +57,16 @@ describe("comparison", () => {
   });
 
   it("reports the papers, the measures, the cost and the sample size", () => {
-    const text = trialReport(papers, 11, "made-up-model");
+    const text = trialReport(papers, 11, { provider: "gemini", name: "made-up-model" });
     expect(text).toContain("| c | T c | 3 | 2 / 2 / 2 / 2 | 5 / 9 / 4 / 4 |");
     expect(text).toContain("11 model calls");
     expect(text).toContain("400 calls");
     expect(text).toContain("5 papers is a small sample");
+  });
+
+  it("mentions the free Gemini quota only when Gemini judged", () => {
+    expect(trialReport(papers, 11, { provider: "gemini", name: "m" })).toContain("free Gemini quota");
+    expect(trialReport(papers, 11, { provider: "claude", name: "m" })).not.toContain("Gemini");
   });
 });
 
