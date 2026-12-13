@@ -1723,7 +1723,7 @@ html:has(.panel[open]) {
   padding: 0;
 }
 
-.paper-path-title {
+.section-title {
   margin: var(--s8) 0 var(--s2);
   font-size: var(--text-title);
   letter-spacing: var(--tracking-title);
@@ -1772,7 +1772,7 @@ html:has(.panel[open]) {
   outline-offset: var(--focus-width);
 }
 
-.paper-path-note {
+.section-note {
   margin-top: var(--s4);
   color: var(--ink-soft);
 }

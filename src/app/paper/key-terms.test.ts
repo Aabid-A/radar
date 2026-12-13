@@ -3,7 +3,9 @@ import { createBreakdownMaker } from "@/learn/breakdown-maker";
 import { explainPaper } from "@/learn/explain";
 import { scriptedModel } from "@/learn/fixture";
 import type { Breakdown, StoredBreakdown } from "@/learn/types";
-import type { Store } from "@/store";
+import type { PdfResult } from "@/pdf/pdf-files";
+import { createStore } from "@/store";
+import { openSqlite } from "@/store/sqlite";
 import { keyTermsView } from "./key-terms";
 
 const breakdown = (keyTerms: Breakdown["keyTerms"]): StoredBreakdown => ({
@@ -26,11 +28,17 @@ describe("keyTermsView", () => {
     expect(view).toEqual({
       kind: "terms",
       terms: [
-        { term: "Verifier", explanation: "A model that checks an answer. It scores instead of writing.", href: "/read/cs/0501001?page=2", page: 2 },
+        { key: "0", term: "Verifier", explanation: "A model that checks an answer. It scores instead of writing.", href: "/read/cs/0501001?page=2", page: 2 },
         // its quote wasn't found, so it opens the paper at the start rather than at a guessed page
-        { term: "Plan", explanation: "A list of steps. Written before acting.", href: "/read/cs/0501001", page: null },
+        { key: "1", term: "Plan", explanation: "A list of steps. Written before acting.", href: "/read/cs/0501001", page: null },
       ],
     });
+  });
+
+  it("keys terms by place, so a term the model names twice can't collide", () => {
+    const twice = { term: "Plan", explanation: "A list of steps. Written first.", place: null };
+    const view = keyTermsView("2412.01234", breakdown([twice, twice]), { status: "none" });
+    expect(view?.kind === "terms" && view.terms.map((t) => t.key)).toEqual(["0", "1"]);
   });
 
   it("shows no section for a breakdown without terms, rather than an empty heading", () => {
@@ -57,20 +65,39 @@ describe("keyTermsView", () => {
   });
 
   it("passes on why the last try failed", () => {
-    const view = keyTermsView("2412.01234", undefined, { status: "failed", why: "Gemini's quota is used up for now. The morning update will make it." });
+    const view = keyTermsView("2412.01234", undefined, { status: "failed", reason: "quota", why: "Gemini's quota is used up for now. The morning update will make it." });
     expect(view).toEqual({ kind: "note", text: "The key terms aren't ready. Gemini's quota is used up for now. The morning update will make it." });
   });
 
-  it("shows no section when arXiv has no PDF for the paper, as the maker reports it", async () => {
+  it("shows no section for a paper known to have no PDF, even when the maker knows nothing of it", () => {
+    expect(keyTermsView("2412.01234", undefined, { status: "none" }, 0, true)).toBeUndefined();
+  });
+
+  it("goes by the maker's reason, not its words", () => {
+    expect(keyTermsView("2412.01234", undefined, { status: "failed", reason: "no-pdf", why: "Radar can only fetch arXiv's PDFs." })).toBeUndefined();
+    // the same words with another reason still say what happened
+    expect(keyTermsView("2412.01234", undefined, { status: "failed", reason: "unreachable", why: "arXiv has no PDF for this paper." })).toMatchObject({ kind: "note" });
+  });
+
+  const noPdfCases: [string, PdfResult | undefined][] = [
+    ["arXiv has none", { missing: "not-at-source" }],
+    ["it isn't arXiv's, so Radar can't fetch it", undefined],
+  ];
+  it.each(noPdfCases)("shows no section after a restart when %s", async (_, pdf) => {
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    const paper = { id: "2412.01234", title: "A paper", authors: [], abstract: "", categories: ["cs.SE"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: "", pdfUrl: null };
+    await store.savePapers([paper]);
     const model = scriptedModel(new Error("never called"));
-    const store = { getBreakdown: async () => undefined } as unknown as Store;
-    const maker = createBreakdownMaker({
-      explain: (paper) => explainPaper({ model, store, pdfs: { get: async () => ({ missing: "not-at-source" }) } }, paper),
-    });
-    maker.start({ id: "2412.01234", title: "A paper", pdfUrl: null });
-    await maker.settled("2412.01234");
-    expect(maker.status("2412.01234").status).toBe("failed");
-    expect(keyTermsView("2412.01234", undefined, maker.status("2412.01234"))).toBeUndefined();
+    const maker = createBreakdownMaker({ explain: (p) => explainPaper({ model, store, pdfs: { get: async () => pdf } }, p) });
+    maker.start(paper);
+    await maker.settled(paper.id);
+    expect(maker.status(paper.id)).toMatchObject({ status: "failed", reason: "no-pdf" });
+    expect(keyTermsView(paper.id, undefined, maker.status(paper.id))).toBeUndefined();
     expect(model.calls()).toBe(0);
+    // a restart: a new maker knows nothing, the kept finding still holds
+    const restarted = createBreakdownMaker({ explain: async () => ({ status: "exists" }) });
+    expect(restarted.status(paper.id)).toEqual({ status: "none" });
+    expect(keyTermsView(paper.id, undefined, restarted.status(paper.id), await store.getBreakdownFailures(paper.id), await store.hasNoPdf(paper.id))).toBeUndefined();
   });
 });

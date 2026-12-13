@@ -67,17 +67,17 @@ function JudgeScores({ judged }: { judged: Judged }) {
 function KeyTerms({ view }: { view: NonNullable<KeyTermsView> }) {
   return (
     <section aria-labelledby="key-terms">
-      <h2 id="key-terms" className="paper-path-title">
+      <h2 id="key-terms" className="section-title">
         Key terms
       </h2>
       {view.kind === "note" ? (
-        <p className="paper-path-note">{view.text}</p>
+        <p className="section-note">{view.text}</p>
       ) : (
         <>
           <p className="meta">What the paper assumes you know. Each one opens the PDF where the paper uses it.</p>
           <dl className="paper-terms">
             {view.terms.map((t) => (
-              <div key={t.term}>
+              <div key={t.key}>
                 <dt>
                   <a href={t.href}>{t.term}</a>
                   {t.page !== null && <span className="meta">Page {t.page}</span>}
@@ -119,8 +119,13 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
       if (owner && saved) note = (await store.listSaved(owner)).find((s) => s.paper.id === paperId)?.note ?? "";
       if (isPersonal()) {
         score = await loadExploreScore(store, owner, reactions, paperId, new Date());
-        const failures = (await store.listBreakdownFailures()).get(paperId) ?? 0;
-        keyTerms = keyTermsView(paperId, await store.getBreakdown(paperId), breakdownMaker.status(paperId), failures);
+        keyTerms = keyTermsView(
+          paperId,
+          await store.getBreakdown(paperId),
+          breakdownMaker.status(paperId),
+          await store.getBreakdownFailures(paperId),
+          await store.hasNoPdf(paperId),
+        );
       }
     }
   } finally {
@@ -216,7 +221,7 @@ export default async function PaperPage({ params }: { params: Promise<{ paperId:
         keyTerms && <KeyTerms view={keyTerms} />
       ) : (
         <section aria-labelledby="background">
-          <h2 id="background" className="paper-path-title">
+          <h2 id="background" className="section-title">
             Read the background first
           </h2>
           <p className="meta">The papers this one builds on, foundations first.</p>
@@ -239,7 +244,7 @@ async function ReadingPathSteps({ paperId }: { paperId: string }) {
   } finally {
     await store.close();
   }
-  if ("message" in loaded) return <p className="paper-path-note">{loaded.message}</p>;
+  if ("message" in loaded) return <p className="section-note">{loaded.message}</p>;
   return (
     <ol className="paper-path">
       {loaded.path.map((s, n) => (
@@ -267,7 +272,7 @@ async function ReadingPathSteps({ paperId }: { paperId: string }) {
 
 function PathLoading() {
   return (
-    <div className="paper-path-note" aria-busy="true">
+    <div className="section-note" aria-busy="true">
       <p>Building the reading path. The first visit writes a summary and questions for each paper, which takes about half a minute.</p>
       <div className="skeleton" />
     </div>

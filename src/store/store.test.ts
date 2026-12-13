@@ -492,5 +492,19 @@ describe("breakdowns", () => {
     expect(await store.recordBreakdownFailure("a")).toBe(2);
     expect(await store.recordBreakdownFailure("b")).toBe(1);
     expect(await store.listBreakdownFailures()).toEqual(new Map([["a", 2], ["b", 1]]));
+    expect(await store.getBreakdownFailures("a")).toBe(2);
+    expect(await store.getBreakdownFailures("c")).toBe(0);
+  });
+
+  it("keeps which papers have no PDF to make a breakdown from", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const store = createStore(openSqlite(":memory:"));
+    await store.migrate();
+    await store.savePapers(["a", "b"].map(p));
+    expect(await store.hasNoPdf("a")).toBe(false);
+    await store.recordNoPdf("a");
+    await store.recordNoPdf("a");
+    expect(await store.hasNoPdf("a")).toBe(true);
+    expect(await store.hasNoPdf("b")).toBe(false);
   });
 });

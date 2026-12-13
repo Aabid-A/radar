@@ -29,7 +29,7 @@ function answer(paperId: string, stored: StoredBreakdown | undefined): Response 
 
 /**
  * Whether a paper's breakdown is ready (ADR 0014), as JSON: `{ status: "ready", breakdown, pages, madeAt }`, or
- * `{ status: "making" }`, `{ status: "failed", why }` (the last try failed; opening the paper tries again), or
+ * `{ status: "making" }`, `{ status: "failed", reason, why }` (the last try failed; opening the paper tries again), or
  * `{ status: "none" }`. Asking never starts one, so asking again and again spends no quota. Personal mode only; 404 for
  * a paper that isn't judged, 403 for another site's request.
  */

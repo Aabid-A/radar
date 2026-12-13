@@ -148,6 +148,12 @@ export type Store = {
   recordBreakdownFailure(paperId: string): Promise<number>;
   /** How many times each paper's breakdown failed the check, by paper id; papers that never failed are absent. */
   listBreakdownFailures(): Promise<Map<string, number>>;
+  /** How many times one paper's breakdown failed the check; 0 if it never did. */
+  getBreakdownFailures(paperId: string): Promise<number>;
+  /** Keep that arXiv has no PDF for the paper (or it isn't arXiv's), found when its breakdown was tried. */
+  recordNoPdf(paperId: string): Promise<void>;
+  /** Whether a breakdown try found no PDF for the paper. */
+  hasNoPdf(paperId: string): Promise<boolean>;
   /** The reader with this email, created with no industries if new. */
   upsertReader(email: string): Promise<Reader>;
   getReader(id: string): Promise<Reader | undefined>;

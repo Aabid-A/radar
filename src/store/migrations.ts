@@ -303,4 +303,13 @@ export const MIGRATIONS: Migration[] = [
       last_failed_at TEXT NOT NULL
     )`,
   },
+  {
+    id: 31,
+    // Papers arXiv has no PDF for, or that aren't arXiv's, found when a breakdown was tried (ADR 0014). Kept so the paper
+    // page knows after a restart that no breakdown is coming. 31, not 30: #169 takes 30, and ids needn't be in a row.
+    sql: `CREATE TABLE papers_without_pdf (
+      paper_id TEXT PRIMARY KEY REFERENCES papers (id),
+      found_at TEXT NOT NULL
+    )`,
+  },
 ];
