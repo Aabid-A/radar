@@ -96,6 +96,20 @@ export const EMBED_CONFIG = {
   batchSize: 20,
   /** Gap between calls: 20 papers every 15 s stays under the free tier's 100 requests a minute even then. */
   minRequestIntervalMs: 15000,
+  /** Most time a search waits for its query's vector, retries included, before it falls back to word search. */
+  queryTimeoutMs: 3000,
+  /** Longest search text embedded; the rest is cut. A search box line, not a document. */
+  maxQueryChars: 500,
+} as const;
+
+export const SEARCH_CONFIG = {
+  /**
+   * Least closeness (dot product of two unit-length meaning vectors, -1 to 1) a paper needs to be found by a
+   * search; papers below it are left out, so a search never fills up with weak matches. Every paper here is
+   * computer science, so even unrelated ones sit well above 0; 0.6 is a first value, to be tuned on real
+   * searches with `npm run search:compare` (ADR 0011).
+   */
+  minCloseness: 0.6,
 } as const;
 
 export const RANK_CONFIG = {

@@ -2,9 +2,9 @@ import { inspect } from "node:util";
 import Anthropic from "@anthropic-ai/sdk";
 import type { GoogleGenAI } from "@google/genai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isQuotaError } from "@/jobs/judge-papers";
+import { EMBED_CONFIG } from "@/config/industries";
 import { JUDGED_SCHEMA, judgePaper } from "./judge";
-import { claudeAdapter, geminiAdapter, geminiEmbedder, ModelSetupError, modelProvider } from "./model";
+import { claudeAdapter, geminiAdapter, geminiEmbedder, isQuotaError, ModelSetupError, modelProvider } from "./model";
 
 const GOOD = {
   opportunity: 4,
@@ -195,7 +195,7 @@ describe("geminiEmbedder", () => {
   });
 
   it.each([
-    ["too few vectors", { embeddings: [{ values: [1, 0] }] }, "1 vectors for 2 papers"],
+    ["too few vectors", { embeddings: [{ values: [1, 0] }] }, "1 vectors for 2 texts"],
     ["the wrong size", { embeddings: [{ values: [1, 0, 0] }, { values: [1, 0] }] }, "isn't 2 numbers"],
     ["a vector of zeros", { embeddings: [{ values: [0, 0] }, { values: [1, 0] }] }, "empty vector"],
   ])("refuses a reply with %s", async (_name, reply, message) => {
@@ -209,6 +209,35 @@ describe("geminiEmbedder", () => {
     });
     const e = await geminiEmbedder({ client, dimensions: 2, sleep: noWait }).embedDocuments(docs).catch((e: unknown) => e);
     expect(isQuotaError(e)).toBe(true);
+  });
+
+  it("embeds a search in Gemini 2's query form, as one entry", async () => {
+    const { client, embedContent } = fakeGemini(async () => ({ embeddings: [{ values: [0, 3] }] }));
+    expect(await geminiEmbedder({ client, dimensions: 2, sleep: noWait }).embedQuery("  privacy tools for hospitals ")).toEqual([0, 1]);
+    expect(embedContent).toHaveBeenCalledTimes(1);
+    expect(embedContent.mock.calls[0]![0].contents.map((c) => c.parts[0]!.text)).toEqual(["task: search result | query: privacy tools for hospitals"]);
+  });
+
+  it("gives up on a search that takes too long, instead of keeping the reader waiting", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client } = fakeGemini(() => new Promise(() => {}));
+      const e = geminiEmbedder({ client, dimensions: 2, sleep: noWait }).embedQuery("agents").catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(EMBED_CONFIG.queryTimeoutMs);
+      expect(String(await e)).toContain(`within ${EMBED_CONFIG.queryTimeoutMs} ms`);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reports a spent quota on a search at once, without waiting to retry", async () => {
+    const { client, embedContent } = fakeGemini(async () => {
+      throw Object.assign(new Error("Resource has been exhausted"), { status: 429 });
+    });
+    const e = await geminiEmbedder({ client, dimensions: 2, sleep: noWait }).embedQuery("agents").catch((e: unknown) => e);
+    expect(isQuotaError(e)).toBe(true);
+    // the first wait (5 s) doesn't fit in the search's time limit
+    expect(embedContent).toHaveBeenCalledTimes(1);
   });
 
   it("never puts the key in an error", async () => {

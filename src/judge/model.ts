@@ -115,6 +115,9 @@ export function geminiAdapter(opts: Options = {}): ModelAdapter {
 
 const geminiBackoff = (_e: unknown, attempt: number) => JUDGE_CONFIG.backoffBaseMs * 2 ** attempt;
 
+/** The adapter gives up on a 429 only after its retries, so this means the daily quota is spent. */
+export const isQuotaError = (e: unknown): boolean => e instanceof Error && e.message.includes("(HTTP 429)");
+
 /** A Gemini error as one short message with its HTTP status, so `isQuotaError` can spot a spent quota. */
 function geminiFailure(e: unknown): Error {
   const status = (e as { status?: number }).status;
@@ -136,6 +139,11 @@ export type EmbeddingAdapter = {
   model: string;
   /** One vector of unit length per document, in the same order. */
   embedDocuments(docs: EmbedDocument[]): Promise<number[][]>;
+  /**
+   * One vector of unit length for what a reader typed into search, comparable with the documents' vectors.
+   * A reader is waiting, so it gives up after EMBED_CONFIG.queryTimeoutMs, retries included.
+   */
+  embedQuery(text: string): Promise<number[]>;
 };
 
 /** The embedding adapter, or undefined when there is no GEMINI_API_KEY to make vectors with. */
@@ -161,8 +169,9 @@ export function unitLength(v: number[]): number[] {
 
 /**
  * Gemini embedding adapter. The key comes from GEMINI_API_KEY and is never logged or put in errors.
- * Each document goes in its own entry of one call, so each gets its own vector; Gemini 2's own
- * prefix (`title: ... | text: ...`) marks them as documents to search, not queries.
+ * Each document goes in its own entry of one call, so each gets its own vector. Gemini 2's own
+ * prefixes tell the two kinds apart (ADR 0011): `title: ... | text: ...` for a paper to be found,
+ * `task: search result | query: ...` for what a reader searched for.
  */
 export function geminiEmbedder(opts: EmbedOptions = {}): EmbeddingAdapter {
   const model = opts.model || EMBED_CONFIG.model;
@@ -176,30 +185,40 @@ export function geminiEmbedder(opts: EmbedOptions = {}): EmbeddingAdapter {
   }
   const ai = client;
   let last = 0;
+  /** One call with one entry per text; checks the reply like any model output and returns unit-length vectors. */
+  async function embed(texts: string[], maxMs?: number): Promise<number[][]> {
+    const wait = last + EMBED_CONFIG.minRequestIntervalMs - Date.now();
+    if (wait > 0) await sleep(wait);
+    last = Date.now();
+    const contents = texts.map((text) => ({ role: "user", parts: [{ text }] }));
+    let res: Awaited<ReturnType<GoogleGenAI["models"]["embedContent"]>>;
+    try {
+      res = await askWithRetries(
+        (abortSignal) => ai.models.embedContent({ model, contents, config: { outputDimensionality: dimensions, abortSignal } }),
+        { maxMs, sleep, backoff: geminiBackoff },
+      );
+    } catch (e) {
+      throw geminiFailure(e);
+    }
+    // One vector per text, of the asked size, all numbers.
+    const vectors = (res.embeddings ?? []).map((e) => e.values ?? []);
+    if (vectors.length !== texts.length) throw new Error(`Gemini returned ${vectors.length} vectors for ${texts.length} texts`);
+    for (const v of vectors) {
+      if (v.length !== dimensions || !v.every(Number.isFinite)) throw new Error(`Gemini returned a vector that isn't ${dimensions} numbers`);
+    }
+    return vectors.map(unitLength);
+  }
   return {
     model: `${model}@${dimensions}`,
     async embedDocuments(docs) {
       if (docs.length === 0) return [];
-      const wait = last + EMBED_CONFIG.minRequestIntervalMs - Date.now();
-      if (wait > 0) await sleep(wait);
-      last = Date.now();
-      const contents = docs.map((d) => ({ role: "user", parts: [{ text: `title: ${d.title.trim() || "none"} | text: ${d.text}` }] }));
-      let res: Awaited<ReturnType<GoogleGenAI["models"]["embedContent"]>>;
-      try {
-        res = await askWithRetries(
-          (abortSignal) => ai.models.embedContent({ model, contents, config: { outputDimensionality: dimensions, abortSignal } }),
-          { sleep, backoff: geminiBackoff },
-        );
-      } catch (e) {
-        throw geminiFailure(e);
-      }
-      // The reply is checked like any model output: one vector per document, of the asked size, all numbers.
-      const vectors = (res.embeddings ?? []).map((e) => e.values ?? []);
-      if (vectors.length !== docs.length) throw new Error(`Gemini returned ${vectors.length} vectors for ${docs.length} papers`);
-      for (const v of vectors) {
-        if (v.length !== dimensions || !v.every(Number.isFinite)) throw new Error(`Gemini returned a vector that isn't ${dimensions} numbers`);
-      }
-      return vectors.map(unitLength);
+      return embed(docs.map((d) => `title: ${d.title.trim() || "none"} | text: ${d.text}`));
+    },
+    async embedQuery(text) {
+      const query = text.trim().slice(0, EMBED_CONFIG.maxQueryChars);
+      if (!query) throw new Error("Nothing to search for");
+      const [vector] = await embed([`task: search result | query: ${query}`], EMBED_CONFIG.queryTimeoutMs);
+      return vector!;
     },
   };
 }

@@ -38,7 +38,23 @@ ADR 0006 already named Gemini embeddings as the later swap for word overlap.
   the same by hand, so the papers judged before this change get vectors in one
   go: 400 papers is 20 calls. A spent quota ends the step normally, as with
   judging (ADR 0008); papers left without a vector don't make the run partial,
-  because nothing reads them yet.
+  because search finds them by words meanwhile.
+
+## Search by meaning (#141)
+
+- **One call per search.** The query goes to the same adapter in its query
+  form, and must answer within `EMBED_CONFIG.queryTimeoutMs` (3 s), retries
+  included: a reader is waiting. On a spent quota, an error or the time limit,
+  the search goes by words and says so in one line. No paper's vector is made
+  at search time.
+- **A closeness threshold.** Closeness is the dot product of the two vectors.
+  Papers below `SEARCH_CONFIG.minCloseness` are left out, so a search never
+  fills up with weak matches; the rest go closest first, and the reader's
+  ranking only breaks ties. `npm run search:compare` prints real searches by
+  words and by meaning, with each paper's closeness, to tune it.
+- **Papers without a vector yet** are still found by words, after the meaning
+  results, so a paper judged since the last Embed step isn't lost.
+- **Personal mode only.** The hosted `/search` page keeps word search.
 
 ## Does embedding share the judge's daily limit?
 

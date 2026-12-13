@@ -1,13 +1,13 @@
 import { JUDGE_CONFIG, categoriesFor } from "@/config/industries";
 import { judgePaper } from "@/judge/judge";
-import { ModelSetupError, type ModelAdapter } from "@/judge/model";
+import { isQuotaError, ModelSetupError, type ModelAdapter } from "@/judge/model";
 import type { Store } from "@/store";
 
 /** `waiting` counts every paper still unjudged after the run: beyond the cap, left by the quota, or skipped. */
 export type JudgeSummary = { judged: number; skipped: number; waiting: number; quotaReached: boolean };
 
-/** The adapter gives up on a 429 only after its retries, so this means the daily quota is spent. */
-export const isQuotaError = (e: unknown): boolean => e instanceof Error && e.message.includes("(HTTP 429)");
+/** Re-exported for the jobs that already import it from here. */
+export { isQuotaError };
 
 /** This many failures in a row means something is wrong for every paper (a bad key, an outage), not one odd reply. */
 export const FAILURES_IN_A_ROW = 3;

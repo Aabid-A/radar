@@ -1,7 +1,9 @@
 /**
- * Search across every stored, judged paper. A paper matches when each query word starts one of the
- * words of its title or abstract ("passkey" finds "passkeys", "eval" finds "evaluation"). Results are
- * ordered by how well they match, then by the reader's ranking (scores, thumbs and personal boost).
+ * Search across every stored, judged paper, by meaning or by words. By meaning (ADR 0011), a paper matches
+ * when its meaning vector is close enough to the query's, closest first; judged papers without a vector yet
+ * follow, found by words. By words, a paper matches when each query word starts one of the words of its
+ * title or abstract ("passkey" finds "passkeys", "eval" finds "evaluation"), best match first. Either way
+ * the reader's ranking (scores, thumbs and personal boost) only breaks ties.
  */
 import { INDUSTRIES, type Industry } from "@/config/industries";
 import type { Paper } from "@/sources/arxiv/types";
@@ -74,37 +76,69 @@ export function matchScore(paper: Pick<Paper, "title" | "abstract">, query: Extr
   return score;
 }
 
+/** A search by meaning: the query's vector, the papers' vectors by id, and the least closeness that counts. */
+export type Meaning = { query: ArrayLike<number>; vectors: ReadonlyMap<string, ArrayLike<number>>; minCloseness: number };
+
+/** How close two unit-length vectors are: their dot product, 1 for the same meaning. */
+export function closeness(a: ArrayLike<number>, b: ArrayLike<number>): number {
+  let sum = 0;
+  for (let k = 0; k < a.length; k++) sum += a[k]! * b[k]!;
+  return sum;
+}
+
+/** `items` with a score above 0, best first; equal scores keep their order in `items`. */
+function best(items: readonly RankedItem[], score: (item: RankedItem) => number): RankedItem[] {
+  return items
+    .map((item, order) => ({ item, order, score: score(item) }))
+    .filter((m) => m.score > 0)
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((m) => m.item);
+}
+
 /**
- * The matching items, best match first; among equal matches, in the order of `ranked` (the reader's
- * ranking of every item). Returns at most `limit` and how many matched in all.
+ * The matching items in the order of `ranked` (the reader's ranking of every item) where they tie. With
+ * `meaning`, the papers close enough to the query, closest first, then those without a vector that match by
+ * words; without it, the word matches, best first. Returns at most `limit` and how many matched in all.
  */
 export function search(
   ranked: readonly RankedItem[],
   query: Extract<Query, { kind: "ok" }>,
   limit: number = MAX_RESULTS,
+  meaning?: Meaning,
 ): { results: RankedItem[]; total: number } {
-  const matched = ranked
-    .map((item, order) => ({ item, order, score: matchScore(item.paper, query) }))
-    .filter((m) => m.score > 0)
-    .sort((a, b) => b.score - a.score || a.order - b.order);
-  return { results: matched.slice(0, limit).map((m) => m.item), total: matched.length };
+  const byWords = (items: readonly RankedItem[]) => best(items, (item) => matchScore(item.paper, query));
+  let matched: RankedItem[];
+  if (!meaning) {
+    matched = byWords(ranked);
+  } else {
+    const { vectors, minCloseness } = meaning;
+    // shifted so that every close paper scores above 0, and `best` keeps exactly those
+    const close = best(ranked, (item) => {
+      const v = vectors.get(item.paper.id);
+      const c = v ? closeness(meaning.query, v) : -Infinity;
+      return c >= minCloseness ? c - minCloseness + 1 : 0;
+    });
+    matched = [...close, ...byWords(ranked.filter((item) => !vectors.has(item.paper.id)))];
+  }
+  return { results: matched.slice(0, limit), total: matched.length };
 }
 
 /**
- * Every item of `items` that matches, best match first. Equal matches follow the reader's ranking: scores under
- * the reader's mix (official weights without one) and thumbs, then the personal ranking from `taste` (ADR 0006),
- * which only the matches need.
+ * Every item of `items` that matches, by meaning when `meaning` is given, else by words (see `search`). Equal
+ * matches follow the reader's ranking: scores under the reader's mix (official weights without one) and thumbs,
+ * then the personal ranking from `taste` (ADR 0006), which only the matches need.
  */
 export function searchItems(
   items: readonly Item[],
   query: Extract<Query, { kind: "ok" }>,
   reader: Pick<ReaderRanking, "feedback" | "mix">,
   taste: Taste,
+  meaning?: Meaning,
 ): { results: RankedItem[]; total: number } {
-  const found = search(readerRanked(items, reader), query, Infinity);
+  const found = search(readerRanked(items, reader), query, Infinity, meaning);
   if (!hasTaste(taste) || found.total === 0) return found;
   const boost = personalBoost(found.results.map((i) => i.paper), taste);
-  return search(boostRanked(found.results, boost, found.total), query, Infinity);
+  return search(boostRanked(found.results, boost, found.total), query, Infinity, meaning);
 }
 
 /** The industries a paper belongs to, by its categories. */
