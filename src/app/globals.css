@@ -2252,11 +2252,21 @@ main.reader {
   padding: 0 0 var(--s8);
 }
 
-/* the title, the toolbar's first icon and a problem message share one left edge: the page gutter */
+/*
+ * The title, the toolbar and a problem message keep the site's own left edge: the header's container
+ * (--page-wide, centred, with its gutter), at every width. The footer takes the same container below.
+ */
+main.reader {
+  --reader-edge: max(var(--s4), calc((100% - var(--page-wide)) / 2 + var(--s4)));
+}
+
+body:has(main.reader) .site-footer-personal {
+  max-width: var(--page-wide);
+}
+
 .reader-title {
-  max-width: var(--measure-reading);
   margin: 0;
-  padding: var(--s5) var(--s4) var(--s3);
+  padding: var(--s5) var(--reader-edge) var(--s3);
   font-size: var(--text-title);
   letter-spacing: var(--tracking-title);
 }
@@ -2269,7 +2279,7 @@ main.reader {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s1) var(--s3);
-  padding: var(--s1) var(--s4);
+  padding: var(--s1) var(--reader-edge);
   border-bottom: var(--border-width) solid var(--line);
   background: var(--bg);
 }
@@ -2489,7 +2499,13 @@ main.reader {
 }
 
 .reader-problem {
+  max-width: none;
   margin: 0;
+  padding: var(--s4) var(--reader-edge) 0;
+}
+
+.reader-problem > * {
+  max-width: var(--measure-reading);
 }
 
 .reader-loading p,
@@ -2524,10 +2540,9 @@ main.reader {
   outline-offset: var(--focus-width);
 }
 
-/* phones: a tighter toolbar, the way back as an icon */
+/* phones: tighter tools, the way back as an icon */
 @media (max-width: 640px) {
   .reader-toolbar {
-    padding: var(--s1) var(--s2);
     gap: 0 var(--s1);
   }
 
@@ -2537,10 +2552,5 @@ main.reader {
 
   .reader-column {
     padding: var(--s2);
-  }
-
-  .reader-title {
-    padding-left: var(--s2);
-    padding-right: var(--s2);
   }
 }

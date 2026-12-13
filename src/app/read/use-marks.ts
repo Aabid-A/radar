@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Mark } from "@/pdf/marks";
 import { trackUnsaved } from "../components/refresh-on-focus";
-import { applyStep, groupByPage, reverse, storedWithUnsaved, type MarksByPage, type Step } from "./marks-by-page";
+import { applyStep, groupByPage, reverse, storableStep, storedWithUnsaved, type MarksByPage, type Step } from "./marks-by-page";
 import { MarksSaver, type SaveState } from "./marks-saver";
 
 /**
@@ -34,8 +34,9 @@ export function useMarks(saveUrl: string, stored: readonly Mark[]) {
 
   /** Does a step (a stroke drawn, marks erased) and keeps it for undo. */
   const commit = useCallback(
-    (step: Step) => {
-      if (step.added.length === 0 && step.removed.length === 0) return;
+    (drawn: Step) => {
+      if (drawn.added.length === 0 && drawn.removed.length === 0) return;
+      const step = storableStep(drawn);
       undo.current.push(step);
       setCanUndo(true);
       apply(step);

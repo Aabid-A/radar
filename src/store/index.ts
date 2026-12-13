@@ -387,7 +387,14 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
       const rows = await db.query("SELECT id, page, kind, data FROM marks WHERE owner = ? AND paper_id = ? ORDER BY page, id", [ownerKey(owner), paperId]);
       // checked again on the way out, so a row from an older or newer shape can't break the reader
       return rows.flatMap((r) => {
-        const mark = parseMark({ ...(JSON.parse(String(r.data)) as object), id: String(r.id), page: Number(r.page), kind: String(r.kind) });
+        let data: unknown;
+        try {
+          data = JSON.parse(String(r.data));
+        } catch {
+          console.warn(`Skipped mark ${String(r.id)} on paper ${paperId}: its data isn't JSON`);
+          return [];
+        }
+        const mark = parseMark({ ...(typeof data === "object" && data ? data : {}), id: String(r.id), page: Number(r.page), kind: String(r.kind) });
         return mark ? [mark] : [];
       });
     },

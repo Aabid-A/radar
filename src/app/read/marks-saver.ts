@@ -22,6 +22,9 @@ export type SaverDeps = {
   retryAfterMs?: number;
 };
 
+/** The marks a change is about. */
+const idsOf = (change: MarksChange): string[] => [...change.remove, ...change.add.map((m) => m.id)];
+
 const ok = (status: number) => status >= 200 && status < 300;
 /** A 4xx other than a timeout or a rate limit won't change on a retry. */
 const refused = (status: number) => status >= 400 && status < 500 && status !== 408 && status !== 429;
@@ -34,7 +37,8 @@ const refused = (status: number) => status >= 400 && status < 500 && status !== 
 export class MarksSaver {
   private pending = new PendingMarks();
   private sending = false;
-  private inFlight = new Set<MarksChange>();
+  /** Requests sent and not yet answered, with their answers to come. */
+  private inFlight = new Map<MarksChange, Promise<number>>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private readonly saveAfterMs: number;
   private readonly retryAfterMs: number;
@@ -51,7 +55,7 @@ export class MarksSaver {
 
   /** Every change not yet confirmed by the server, oldest first: sent and waiting, then pending. */
   unsaved(): MarksChange[] {
-    return [...this.inFlight, this.pending.peek()];
+    return [...this.inFlight.keys(), this.pending.peek()];
   }
 
   record(step: Step): void {
@@ -63,6 +67,12 @@ export class MarksSaver {
   async flush(): Promise<void> {
     clearTimeout(this.timer);
     if (this.sending || this.pending.size === 0) return;
+    // A save sent as the page left may still be on its way. Sent now, this one could overtake it, and an "add" landing
+    // after its "remove" would bring an undone stroke back. So it waits its turn.
+    if (this.inFlight.size > 0) {
+      await Promise.allSettled(this.inFlight.values());
+      if (this.sending) return;
+    }
     const parts = splitChange(this.pending.take(), SAVE_LIMITS);
     this.sending = true;
     this.deps.onState("saving");
@@ -97,13 +107,19 @@ export class MarksSaver {
     clearTimeout(this.timer);
     if (this.pending.size === 0) return;
     let budget = KEEPALIVE_BYTES;
+    const busyIds = new Set([...this.inFlight.keys()].flatMap(idsOf));
+    const earlier = Promise.allSettled(this.inFlight.values());
     for (const part of splitChange(this.pending.take(), { items: SAVE_LIMITS.items, bytes: KEEPALIVE_BYTES })) {
       const bytes = changeBytes(part);
       const keepalive = bytes <= budget;
       if (keepalive) budget -= bytes;
-      void this.sendTracked(part, keepalive).then((status) => {
-        if (!ok(status) && !refused(status)) this.pending.restore(part);
-      });
+      // a part about a mark still on its way waits for it, so the two land in the order they were made
+      const after = idsOf(part).some((id) => busyIds.has(id)) ? earlier : Promise.resolve();
+      void after
+        .then(() => this.sendTracked(part, keepalive))
+        .then((status) => {
+          if (!ok(status) && !refused(status)) this.pending.restore(part);
+        });
     }
   }
 
@@ -112,15 +128,13 @@ export class MarksSaver {
   }
 
   /** Sends one part, keeping it among the unsaved until the answer. 0 when the request didn't get an answer. */
-  private async sendTracked(part: MarksChange, keepalive: boolean): Promise<number> {
-    this.inFlight.add(part);
-    try {
-      return (await this.deps.send(part, keepalive)).status;
-    } catch {
-      return 0; // offline, or the laptop asleep
-    } finally {
-      this.inFlight.delete(part);
-    }
+  private sendTracked(part: MarksChange, keepalive: boolean): Promise<number> {
+    const answer = this.deps.send(part, keepalive).then(
+      (res) => res.status,
+      () => 0, // offline, or the laptop asleep
+    );
+    this.inFlight.set(part, answer);
+    return answer.finally(() => this.inFlight.delete(part));
   }
 
   private later(ms: number): void {

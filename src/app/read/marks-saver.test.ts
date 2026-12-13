@@ -101,3 +101,28 @@ describe("MarksSaver with big changes", () => {
     expect(sent.flatMap((x) => x.change.add.map((mk) => mk.id)).sort()).toEqual(["a", "b", "c", "d"]);
   });
 });
+
+describe("MarksSaver and the order of saves", () => {
+  it("never lets an undone stroke come back: a save after the page returns waits for the one sent as it left", async () => {
+    // a fake server that applies changes in the order they arrive; the first request is slow
+    const server = new Set<string>();
+    let first = true;
+    const s = new MarksSaver({
+      send: async (change) => {
+        const delay = first ? 3000 : 10;
+        first = false;
+        await new Promise((r) => setTimeout(r, delay));
+        for (const id of change.remove) server.delete(id);
+        for (const mk of change.add) server.add(mk.id);
+        return { ok: true, status: 204 };
+      },
+      onState: () => {},
+    });
+    s.record({ added: [m("a")], removed: [] });
+    s.leave(); // the tab is hidden: "add a" goes out, slowly
+    s.record({ added: [], removed: [m("a")] }); // back on the page, the stroke is undone
+    void s.flush();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(server.has("a")).toBe(false);
+  });
+});

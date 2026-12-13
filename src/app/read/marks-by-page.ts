@@ -1,4 +1,4 @@
-import type { Mark, MarksChange } from "@/pdf/marks";
+import { MARK_LIMITS, type Mark, type MarksChange } from "@/pdf/marks";
 
 /** The marks grouped by page. Unchanged pages keep their array, so only the pages that changed draw again. */
 export type MarksByPage = ReadonlyMap<number, readonly Mark[]>;
@@ -49,3 +49,22 @@ export function storedWithUnsaved(stored: readonly Mark[], unsaved: readonly Mar
   }
   return pages;
 }
+
+/** The most points kept in one stored stroke: half the server's limit, so a piece is never refused. */
+export const STROKE_PIECE_POINTS = MARK_LIMITS.points / 2;
+
+/**
+ * A long stroke as pieces the server takes, each starting where the one before ended, so they draw as one line. The
+ * first keeps the stroke's id; the others add "-001", "-002"..., which sort after it.
+ */
+export function strokePieces(mark: Mark, max = STROKE_PIECE_POINTS): Mark[] {
+  if (mark.points.length <= max) return [mark];
+  const pieces: Mark[] = [];
+  for (let start = 0, k = 0; start < mark.points.length - 1; start += max - 1, k++) {
+    pieces.push({ ...mark, id: k === 0 ? mark.id : `${mark.id}-${String(k).padStart(3, "0")}`, points: mark.points.slice(start, start + max) });
+  }
+  return pieces;
+}
+
+/** A step with every long stroke in pieces, so all of it is saved; undo then takes back every piece. */
+export const storableStep = (step: Step): Step => ({ added: step.added.flatMap((m) => strokePieces(m)), removed: step.removed });

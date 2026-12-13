@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createStore, openStoreFromEnv } from ".";
 import { TODAY_VISIT_KEY } from "./types";
 
@@ -319,5 +319,18 @@ describe("marks", () => {
     await store.saveMarks(owner, "p1", { add: [stroke("a", 1)], remove: [] });
     await db.run("INSERT INTO marks (owner, paper_id, id, page, kind, data, updated_at) VALUES ('anon:personal', 'p1', 'b', 1, 'laser', '{}', 'x')");
     expect((await store.listMarks(owner, "p1")).map((m) => m.id)).toEqual(["a"]);
+  });
+
+  it("skips and logs a row whose data isn't JSON, so one bad row can't break a paper", async () => {
+    const { openSqlite } = await import("./sqlite");
+    const db = openSqlite(":memory:");
+    const store = createStore(db);
+    await store.migrate();
+    await store.saveMarks(owner, "p1", { add: [stroke("a", 1)], remove: [] });
+    await db.run("INSERT INTO marks (owner, paper_id, id, page, kind, data, updated_at) VALUES ('anon:personal', 'p1', 'b', 1, 'pen', '{not json', 'x')");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await store.listMarks(owner, "p1")).map((m) => m.id)).toEqual(["a"]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("b"));
+    warn.mockRestore();
   });
 });

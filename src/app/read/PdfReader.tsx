@@ -17,7 +17,8 @@ type Props = {
   paperUrl: string;
 };
 
-type Loaded = { doc: PDFDocumentProxy; sizes: PageSize[] };
+/** `known`: pages 1 to `known` have their real size; the rest are sized like page 1 until theirs arrives. */
+type Loaded = { doc: PDFDocumentProxy; sizes: PageSize[]; known: number };
 type Failure = "unreachable" | "not-at-source" | "unreadable";
 
 /** The widest a page is drawn at zoom 1, in CSS pixels: a comfortable reading width on a laptop. */
@@ -81,14 +82,16 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
     (async () => {
       const res = await fetch(pdfUrl, { signal: abort.signal }).catch(() => undefined);
       if (gone) return;
-      if (!res?.ok) return setFailure(res?.status === 404 ? "not-at-source" : "unreachable");
+      // 403: Radar refused the request (another site's, or a proxy in the way); arXiv wasn't the problem
+      if (!res?.ok) return setFailure(res?.status === 404 ? "not-at-source" : res?.status === 403 ? "unreadable" : "unreachable");
       const data = new Uint8Array(await res.arrayBuffer());
       const lib = await loadPdfJs();
       if (gone) return;
       task = lib.getDocument({ data });
       const doc = await task.promise;
       // The pages show as soon as the first is ready, every page sized like it; the others' real sizes follow in
-      // batches, so a 300-page PDF doesn't keep the reader waiting. A page whose size matches keeps its object.
+      // batches, so a 300-page PDF doesn't keep the reader waiting. A page whose size matches keeps its object. A page
+      // takes no marks until its real size is known (PdfPage), so a mark is never stored against a guessed size.
       const sizeOf = async (n: number): Promise<PageSize> => {
         const { width, height } = (await doc.getPage(n)).getViewport({ scale: 1 });
         return { width, height };
@@ -96,19 +99,14 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
       const first = await sizeOf(1);
       let sizes: PageSize[] = Array.from({ length: doc.numPages }, () => first);
       if (gone) return;
-      setLoaded({ doc, sizes });
-      let changed = false;
+      setLoaded({ doc, sizes, known: 1 });
       for (let n = 2; n <= doc.numPages && !gone; n++) {
         const size = await sizeOf(n);
         if (size.width !== first.width || size.height !== first.height) {
           sizes = sizes.slice();
           sizes[n - 1] = size;
-          changed = true;
         }
-        if (changed && (n % SIZE_BATCH === 0 || n === doc.numPages)) {
-          if (!gone) setLoaded({ doc, sizes });
-          changed = false;
-        }
+        if ((n % SIZE_BATCH === 0 || n === doc.numPages) && !gone) setLoaded({ doc, sizes, known: n });
       }
     })().catch(() => !gone && setFailure("unreadable"));
     return () => {
@@ -173,13 +171,18 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
         disabled={!loaded}
         showTools={!failure}
       />
-      <div ref={column} className="reader-column">
-        {failure ? (
-          <ReaderProblem failure={failure} arxivUrl={arxivUrl} onRetry={() => {
-              setFailure(undefined);
-              setAttempt((n) => n + 1);
-            }} />
-        ) : !loaded || pageWidth === 0 ? (
+      {failure && (
+        <ReaderProblem
+          failure={failure}
+          onRetry={() => {
+            setFailure(undefined);
+            setAttempt((n) => n + 1);
+          }}
+        />
+      )}
+      {/* kept while a problem shows, so its width is still measured for a retry */}
+      <div ref={column} className="reader-column" hidden={!!failure}>
+        {failure ? null : !loaded || pageWidth === 0 ? (
           <div className="reader-loading" aria-busy="true">
             <p>Getting the PDF. The first time, Radar fetches it from arXiv and keeps a copy, which takes a few seconds.</p>
             <div className="reader-page-skeleton" />
@@ -194,6 +197,7 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
                 size={size}
                 cssWidth={pageWidth}
                 density={density}
+                sizeKnown={i < loaded.known}
                 marks={pages.get(i + 1) ?? NO_MARKS}
                 tool={tool}
                 onCommit={commit}
@@ -208,25 +212,23 @@ export function PdfReader({ pdfUrl, marksUrl, marks: stored, arxivUrl, paperUrl 
 
 const NO_MARKS: readonly Mark[] = [];
 
-function ReaderProblem({ failure, arxivUrl, onRetry }: { failure: Failure; arxivUrl: string; onRetry: () => void }) {
+/** Why the PDF isn't here, and what to do. The toolbar's "arXiv PDF" stays as the way to the original. */
+function ReaderProblem({ failure, onRetry }: { failure: Failure; onRetry: () => void }) {
   const message = {
-    unreachable: "arXiv couldn't be reached, so Radar has no copy of this PDF yet. Try again in a moment, or read it on arXiv.",
+    unreachable: "arXiv couldn't be reached, so Radar has no copy of this PDF yet. Try again in a moment, or open the arXiv PDF above.",
     "not-at-source": "arXiv has no PDF for this paper. Its page on arXiv may link another version.",
-    unreadable: "This PDF couldn't be shown here. It opens on arXiv.",
+    unreadable: "This PDF couldn't be shown here. The arXiv PDF above opens the original.",
   }[failure];
   return (
     <div className="reader-problem" role="alert">
       <p>{message}</p>
-      <div className="reader-problem-actions">
-        {failure === "unreachable" && (
+      {failure === "unreachable" && (
+        <div className="reader-problem-actions">
           <button type="button" className="button" onClick={onRetry}>
             Try again
           </button>
-        )}
-        <a className="button" href={arxivUrl} target="_blank" rel="noopener noreferrer">
-          Open on arXiv<span className="visually-hidden"> (opens in a new tab)</span>
-        </a>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

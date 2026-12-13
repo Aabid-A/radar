@@ -12,6 +12,18 @@ export type Tool = { kind: StrokeKind; colour: MarkColour } | { kind: "eraser" }
 
 /** Stroke widths at full pressure, in page units (a letter page is 612 wide). */
 export const STROKE_SIZE: Record<StrokeKind, number> = { pen: 2.6, highlighter: 14 };
+/**
+ * Samples closer than this to the last one (page units, about a tenth of a millimetre) add nothing to the line, so
+ * they are left out: a Pencil sends up to 240 a second, and a long stroke would otherwise reach the stored limit fast.
+ */
+const MIN_POINT_GAP = 0.3;
+
+function addPoint(points: StrokePoint[], p: StrokePoint) {
+  const last = points[points.length - 1];
+  if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < MIN_POINT_GAP) return;
+  points.push(p);
+}
+
 /** How long scrolling or a pinch must rest before the sharp part of a zoomed page is drawn again. */
 const DETAIL_SETTLE_MS = 150;
 /** The eraser's reach, in CSS pixels on screen, whatever the zoom. */
@@ -28,6 +40,8 @@ type Props = {
   marks: readonly Mark[];
   tool: Tool;
   onCommit: (step: Step) => void;
+  /** False while the page is shown at a guessed size: it takes no marks until its real size is known. */
+  sizeKnown: boolean;
 };
 
 /** Outlines are worked out once per mark: marks never change, a changed one is a new object. */
@@ -44,7 +58,7 @@ const outlineOf = (m: Mark) => {
  * The canvas is drawn only while the page is near the screen, and let go when it scrolls far away. Zoomed in far, the
  * part on screen gets a second, sharp canvas of its own.
  */
-export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, density, marks, tool, onCommit }: Props) {
+export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, density, marks, tool, onCommit, sizeKnown }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const live = useRef<SVGPathElement>(null);
   const [near, setNear] = useState(false);
@@ -178,7 +192,7 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
     // a finger scrolls and zooms; only a pen or the main mouse button marks
-    if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0) || drawing.current) return;
+    if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0) || drawing.current || !sizeKnown) return;
     e.preventDefault();
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -198,7 +212,7 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     for (const s of samples.length > 0 ? samples : [e.nativeEvent]) {
       const at = pointOf(s, svg);
       if (tool.kind === "eraser") erase(at, svg);
-      else d.points.push([at[0], at[1], e.pointerType === "pen" ? Math.max(0.05, s.pressure) : 0.5]);
+      else addPoint(d.points, [at[0], at[1], e.pointerType === "pen" ? Math.max(0.05, s.pressure) : 0.5]);
     }
     if (tool.kind !== "eraser" && !d.frame) {
       d.frame = requestAnimationFrame(() => {
@@ -237,7 +251,7 @@ export const PdfPage = memo(function PdfPage({ doc, number, size, cssWidth, dens
     >
       <svg
         className="reader-marks"
-        data-tool={tool.kind}
+        data-tool={sizeKnown ? tool.kind : undefined}
         viewBox={`0 0 ${size.width} ${size.height}`}
         role="img"
         aria-label={`Page ${number}${marks.length > 0 ? `, ${marks.length} ${marks.length === 1 ? "mark" : "marks"}` : ""}`}
