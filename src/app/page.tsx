@@ -40,7 +40,8 @@ async function Today({ query }: { query: Record<string, string | string[] | unde
     const reactions = await loadReactions(store, owner);
     given = reactions.given;
     list = await loadToday(store, owner, reactions, { industry, mix }, now);
-    reviews = owner ? await loadDueReviews(store, owner, now) : [];
+    // personal mode only, so the hosted site runs no extra queries
+    reviews = isPersonal() && owner ? await loadDueReviews(store, owner, now) : [];
   } finally {
     await store.close();
   }

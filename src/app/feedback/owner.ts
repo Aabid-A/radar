@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { AUTH_CONFIG } from "@/config/industries";
 import { isPersonal } from "@/config/mode";
-import { PERSONAL_ANON_ID, type Store } from "@/store/types";
+import { PERSONAL_ANON_ID, type Owner, type Store } from "@/store/types";
 import { currentReader } from "../account/session";
 
-export type Owner = { anonId: string } | { readerId: string };
+export type { Owner };
 
 /** The one reader of a personal Radar: every browser and device gets this owner, so they all show the same state (#94). */
 export const PERSONAL_OWNER: Owner = { anonId: PERSONAL_ANON_ID };

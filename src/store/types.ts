@@ -73,6 +73,9 @@ export const SAVED_STATUSES = ["exploring", "building", "dropped"] as const;
 export const MAX_NOTE_LENGTH = 2000;
 export type SavedStatus = (typeof SAVED_STATUSES)[number];
 
+/** Whose feedback, marks and review questions these are: an anonymous browser, or a signed-in reader. */
+export type Owner = { anonId: string } | { readerId: string };
+
 /**
  * Where one review question stands for an owner (src/learn/review.ts): the paper, the question's place in its
  * breakdown's list, how many times in a row it was got, the day it is due again (YYYY-MM-DD) and when it was last answered.
@@ -161,13 +164,13 @@ export type Store = {
   /** Whether a breakdown try found no PDF for the paper. */
   hasNoPdf(paperId: string): Promise<boolean>;
   /** Note that this owner opened a paper in the reader. The first opening is kept; repeating it changes nothing. */
-  recordOpening(owner: { anonId: string } | { readerId: string }, paperId: string): Promise<void>;
+  recordOpening(owner: Owner, paperId: string): Promise<void>;
   /** The papers this owner has opened in the reader, each with when it was first opened (ISO). */
-  listOpenings(owner: { anonId: string } | { readerId: string }): Promise<Map<string, string>>;
+  listOpenings(owner: Owner): Promise<Map<string, string>>;
   /** Where each review question this owner has answered stands. Questions never answered have no card. */
-  listReviewCards(owner: { anonId: string } | { readerId: string }): Promise<ReviewCard[]>;
+  listReviewCards(owner: Owner): Promise<ReviewCard[]>;
   /** Keep a review question's card, replacing the one stored for that paper and question. */
-  saveReviewCard(owner: { anonId: string } | { readerId: string }, card: ReviewCard): Promise<void>;
+  saveReviewCard(owner: Owner, card: ReviewCard): Promise<void>;
   /** The reader with this email, created with no industries if new. */
   upsertReader(email: string): Promise<Reader>;
   getReader(id: string): Promise<Reader | undefined>;

@@ -1,4 +1,4 @@
-import type { ReviewCard, Store } from "@/store/types";
+import type { Owner, ReviewCard, Store } from "@/store/types";
 
 /**
  * Review questions: the questions of the breakdowns of papers the reader opened come back on Today, spaced out
@@ -18,8 +18,11 @@ export type ReviewResult = (typeof REVIEW_RESULTS)[number];
 /** A review question due today, with the paper it comes from. `question` is its place in the breakdown's list. */
 export type DueReview = { paperId: string; title: string; question: number; text: string; answer: string };
 
+/** A review question due today, before its paper's title is looked up. */
+export type DueQuestion = Omit<DueReview, "title">;
+
 /** A paper the reader opened that has a breakdown: when it was first opened, and its questions. */
-export type OpenedPaper = { paperId: string; title: string; openedAt: string; questions: readonly { question: string; answer: string }[] };
+export type OpenedPaper = { paperId: string; openedAt: string; questions: readonly { question: string; answer: string }[] };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -44,7 +47,7 @@ const cardKey = (paperId: string, question: number) => `${question}:${paperId}`;
  * one per paper (a paper answered today has had its one) before a second from any paper; then papers opened
  * earlier, then the breakdown's order. So answering one leaves the others shown where they were.
  */
-export function dueReviews(papers: readonly OpenedPaper[], cards: readonly ReviewCard[], hidden: ReadonlySet<string>, now: Date): DueReview[] {
+export function dueReviews(papers: readonly OpenedPaper[], cards: readonly ReviewCard[], hidden: ReadonlySet<string>, now: Date): DueQuestion[] {
   const today = dayOf(now);
   const answeredToday = cards.filter((c) => dayOf(new Date(c.reviewedAt)) === today);
   const room = REVIEWS_A_DAY - answeredToday.length;
@@ -54,7 +57,7 @@ export function dueReviews(papers: readonly OpenedPaper[], cards: readonly Revie
     .filter((p) => !hidden.has(p.paperId))
     .flatMap((p) =>
       p.questions.map((q, i) => ({
-        review: { paperId: p.paperId, title: p.title, question: i, text: q.question, answer: q.answer },
+        review: { paperId: p.paperId, question: i, text: q.question, answer: q.answer },
         due: dueDay(byKey.get(cardKey(p.paperId, i)), p.openedAt),
         openedAt: p.openedAt,
       })),
@@ -78,36 +81,58 @@ export function answerCard(card: ReviewCard | undefined, paperId: string, questi
   return { paperId, question, step, due: addDays(dayOf(now), gap), reviewedAt: now.toISOString() };
 }
 
-type Owner = { anonId: string } | { readerId: string };
-
-/** The opened papers with a breakdown, for dueReviews. */
+/** The opened papers with a breakdown, for dueReviews. Papers without one are skipped before any is read. */
 async function openedPapers(store: Store, owner: Owner): Promise<OpenedPaper[]> {
-  const openings = await store.listOpenings(owner);
+  const [openings, withBreakdown] = await Promise.all([store.listOpenings(owner), store.listBreakdownIds()]);
   const papers = await Promise.all(
-    [...openings].map(async ([paperId, openedAt]) => {
-      const stored = await store.getBreakdown(paperId);
-      if (!stored || stored.breakdown.questions.length === 0) return undefined;
-      const [item] = await store.listItems({ paperId });
-      return item ? { paperId, title: item.paper.title, openedAt, questions: stored.breakdown.questions } : undefined;
-    }),
+    [...openings]
+      .filter(([paperId]) => withBreakdown.has(paperId))
+      .map(async ([paperId, openedAt]) => {
+        const stored = await store.getBreakdown(paperId);
+        return stored && stored.breakdown.questions.length > 0 ? { paperId, openedAt, questions: stored.breakdown.questions } : undefined;
+      }),
   );
   return papers.filter((p) => p !== undefined);
 }
 
-/** Today's review questions for this owner (see dueReviews). */
-export async function loadDueReviews(store: Store, owner: Owner, now: Date): Promise<DueReview[]> {
+/** Today's questions for this owner, without titles, and the owner's cards they were worked out from. */
+async function dueNow(store: Store, owner: Owner, now: Date): Promise<{ due: DueQuestion[]; cards: ReviewCard[] }> {
   const [papers, cards, hidden] = await Promise.all([openedPapers(store, owner), store.listReviewCards(owner), store.listHidden(owner)]);
-  return dueReviews(papers, cards, new Set(hidden), now);
+  return { due: dueReviews(papers, cards, new Set(hidden), now), cards };
+}
+
+/** Today's review questions for this owner (see dueReviews), with the titles of their papers. */
+export async function loadDueReviews(store: Store, owner: Owner, now: Date): Promise<DueReview[]> {
+  const { due } = await dueNow(store, owner, now);
+  const titles = new Map<string, string>();
+  for (const paperId of new Set(due.map((r) => r.paperId))) {
+    const [item] = await store.listItems({ paperId });
+    if (item) titles.set(paperId, item.paper.title);
+  }
+  return due.flatMap((r) => {
+    const title = titles.get(r.paperId);
+    return title === undefined ? [] : [{ ...r, title }];
+  });
 }
 
 /**
  * Keep the reader's answer to a review question. Only a question shown on Today today counts: one that isn't
- * due, or a second press from another device, changes nothing. Returns whether the answer was kept.
+ * due, or a second press from another device, changes nothing. Returns the kept card, or undefined when refused.
  */
-export async function answerReview(store: Store, owner: Owner, paperId: string, question: number, result: ReviewResult, now: Date): Promise<boolean> {
-  const due = await loadDueReviews(store, owner, now);
-  if (!due.some((r) => r.paperId === paperId && r.question === question)) return false;
-  const card = (await store.listReviewCards(owner)).find((c) => c.paperId === paperId && c.question === question);
-  await store.saveReviewCard(owner, answerCard(card, paperId, question, result, now));
-  return true;
+export async function answerReview(store: Store, owner: Owner, paperId: string, question: number, result: ReviewResult, now: Date): Promise<ReviewCard | undefined> {
+  const { due, cards } = await dueNow(store, owner, now);
+  if (!due.some((r) => r.paperId === paperId && r.question === question)) return undefined;
+  const card = answerCard(
+    cards.find((c) => c.paperId === paperId && c.question === question),
+    paperId,
+    question,
+    result,
+    now,
+  );
+  await store.saveReviewCard(owner, card);
+  return card;
 }
+
+/** Days from `now` until a kept card comes back. */
+export const daysUntil = (card: ReviewCard, now: Date): number =>
+  Math.round((Date.parse(`${card.due}T00:00:00Z`) - Date.parse(`${dayOf(now)}T00:00:00Z`)) / 86_400_000);

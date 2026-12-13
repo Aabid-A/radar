@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Judged } from "@/store/types";
-import { addDays, answerCard, answerReview, dayOf, dueReviews, loadDueReviews, REVIEW_GAPS, type OpenedPaper } from "./review";
+import { addDays, answerCard, answerReview, dayOf, daysUntil, dueReviews, loadDueReviews, REVIEW_GAPS, type OpenedPaper } from "./review";
 
 const at = (day: string, time = "09:00") => new Date(`${day}T${time}:00`);
 const questions = (n: number) => Array.from({ length: n }, (_, i) => ({ question: `q${i}`, answer: `a${i}` }));
-const opened = (paperId: string, day: string, n = 3): OpenedPaper => ({ paperId, title: `Title ${paperId}`, openedAt: at(day).toISOString(), questions: questions(n) });
+const opened = (paperId: string, day: string, n = 3): OpenedPaper => ({ paperId, openedAt: at(day).toISOString(), questions: questions(n) });
 
 describe("days", () => {
   it("counts days on the Mac's calendar and across month ends", () => {
@@ -81,6 +81,14 @@ describe("answerCard", () => {
   });
 });
 
+describe("daysUntil", () => {
+  it("counts whole days on the Mac's calendar until a card comes back", () => {
+    const now = at("2026-12-14", "23:00");
+    expect(daysUntil(answerCard(undefined, "p", 0, "got", now), now)).toBe(3);
+    expect(daysUntil(answerCard(undefined, "p", 0, "missed", now), now)).toBe(1);
+  });
+});
+
 describe("loading and answering through the store", () => {
   const judged: Judged = { scale: 10, opportunity: 5, opportunityReason: "", commercial: 5, commercialReason: "", difficulty: 5, difficultyReason: "", barriers: 5, barriersReason: "" };
   const paper = (id: string) => ({ id, title: `Paper ${id}`, authors: [], abstract: "", categories: ["cs.CR"], publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", absUrl: id, pdfUrl: null });
@@ -120,17 +128,17 @@ describe("loading and answering through the store", () => {
   it("keeps an answer once, so a second press from another device changes nothing", async () => {
     const { store } = await setUp("2026-12-13");
     const now = at("2026-12-14");
-    expect(await answerReview(store, owner, "read", 1, "got", now)).toBe(true);
-    expect(await answerReview(store, owner, "read", 1, "got", now)).toBe(false);
+    expect(await answerReview(store, owner, "read", 1, "got", now)).toMatchObject({ question: 1, due: "2026-12-17" });
+    expect(await answerReview(store, owner, "read", 1, "got", now)).toBeUndefined();
     expect(await store.listReviewCards(owner)).toEqual([{ paperId: "read", question: 1, step: 1, due: "2026-12-17", reviewedAt: now.toISOString() }]);
     expect((await loadDueReviews(store, owner, now)).map((r) => r.question)).toEqual([0, 2]);
   });
 
   it("refuses an answer for a question that isn't due or doesn't exist", async () => {
     const { store } = await setUp("2026-12-13");
-    expect(await answerReview(store, owner, "read", 0, "got", at("2026-12-13"))).toBe(false);
-    expect(await answerReview(store, owner, "unread", 0, "got", at("2026-12-14"))).toBe(false);
-    expect(await answerReview(store, owner, "read", 7, "got", at("2026-12-14"))).toBe(false);
+    expect(await answerReview(store, owner, "read", 0, "got", at("2026-12-13"))).toBeUndefined();
+    expect(await answerReview(store, owner, "unread", 0, "got", at("2026-12-14"))).toBeUndefined();
+    expect(await answerReview(store, owner, "read", 7, "got", at("2026-12-14"))).toBeUndefined();
     expect(await store.listReviewCards(owner)).toEqual([]);
   });
 

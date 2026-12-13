@@ -306,7 +306,9 @@ export const MIGRATIONS: Migration[] = [
   {
     id: 30,
     // Review questions on Today (src/learn/review.ts). `paper_openings` keeps when an owner first opened a paper in
-    // the reader; papers with marks were opened, so they count from their first mark. `review_cards` keeps where each
+    // the reader; papers with marks were opened, so they are filled in from their marks. Marks keep only `updated_at`,
+    // so that date is approximate: the earliest mark still kept, which is later than the real opening when the first
+    // mark was edited or erased. Review questions then start a little late, never early. `review_cards` keeps where each
     // question of a paper's breakdown stands: `question` is its place in the breakdown's list, `step` how many times
     // in a row it was got, `due` the day (YYYY-MM-DD, the Mac's calendar) it comes back on.
     sql: [
