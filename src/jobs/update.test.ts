@@ -9,6 +9,7 @@ const ok: UpdateSteps = {
   rejudge: async () => ({ rejudged: 0, skipped: 0, waiting: 0, quotaReached: false }),
   embed: async () => ({ embedded: 12, failed: 0, waiting: 0, quotaReached: false }),
   enrich: async () => ({ enriched: 9, notFound: 3, retried: 0 }),
+  explain: async () => ({ explained: 0, skipped: 0, waiting: 0, quotaReached: false, quotes: { found: 0, of: 0 } }),
   countWaiting: async () => 0,
 };
 
@@ -42,9 +43,10 @@ describe("runUpdate", () => {
       rejudge: async () => (order.push("rejudge"), ok.rejudge()),
       embed: async () => (order.push("embed"), ok.embed()),
       enrich: async () => (order.push("enrich"), ok.enrich()),
+      explain: async () => (order.push("explain"), ok.explain()),
       countWaiting: ok.countWaiting,
     });
-    expect(order).toEqual(["import", "judge", "rejudge", "embed", "enrich"]);
+    expect(order).toEqual(["import", "judge", "rejudge", "embed", "enrich", "explain"]);
     expect(r.ok).toBe(false);
     expect(r.lines[0]).toBe("Import: failed (arXiv did not answer). Run `npm run update` again later.");
     expect(r.lines[1]).toBe("Judge: 12 papers judged");
@@ -66,6 +68,55 @@ describe("runUpdate", () => {
 
   it("says nothing about judging again once every paper is on the 1-10 scale", async () => {
     expect((await runUpdate(ok)).lines.some((l) => l.startsWith("Rejudge"))).toBe(false);
+  });
+
+  it("makes breakdowns last, after judging and judging again, and doesn't count the papers left as waiting", async () => {
+    const order: string[] = [];
+    const track = <T,>(name: string, run: () => Promise<T>) => async () => (order.push(name), run());
+    const r = await runUpdate({
+      importPapers: track("import", ok.importPapers),
+      judge: track("judge", ok.judge),
+      rejudge: track("rejudge", ok.rejudge),
+      embed: track("embed", ok.embed),
+      enrich: track("enrich", ok.enrich),
+      explain: track("explain", async () => ({ explained: 5, skipped: 1, waiting: 380, quotaReached: true, quotes: { found: 40, of: 45 } })),
+      countWaiting: ok.countWaiting,
+    });
+    expect(order).toEqual(["import", "judge", "rejudge", "embed", "enrich", "explain"]);
+    expect(r.lines.at(-1)).toBe("Explain: 5 papers given breakdowns, 40 of 45 quotes found on their pages (89%), 1 skipped, 380 judged papers still without one, the model's quota is used up for now");
+    expect(r.waiting).toBe(0);
+    expect(updateOutcome(r)).toBe("ok");
+  });
+
+  it("makes no breakdowns when judging or judging again used up the quota or failed", async () => {
+    let calls = 0;
+    const explain = async () => (calls++, ok.explain());
+    const spent = { judged: 5, skipped: 0, waiting: 7, quotaReached: true };
+    await runUpdate({ ...ok, explain, judge: async () => spent });
+    await runUpdate({ ...ok, explain, rejudge: async () => ({ rejudged: 5, skipped: 0, waiting: 300, quotaReached: true }) });
+    await runUpdate({ ...ok, explain, judge: async () => { throw new Error("Gemini call failed (HTTP 500)"); } });
+    await runUpdate({ ...ok, explain, rejudge: async () => { throw new Error("Gemini call failed (HTTP 500)"); } });
+    expect(calls).toBe(0);
+    await runUpdate({ ...ok, explain, rejudge: async () => ({ rejudged: 200, skipped: 0, waiting: 200, quotaReached: false }) });
+    expect(calls).toBe(1);
+  });
+
+  it("never fails the run over breakdowns: an Explain step that throws or stops leaves the outcome to the other steps", async () => {
+    const thrown = await runUpdate({ ...ok, explain: async () => { throw new Error("Gemini call failed (HTTP 500)"); } });
+    expect(thrown.ok).toBe(true);
+    expect(thrown.failed).toBeUndefined();
+    expect(updateOutcome(thrown)).toBe("ok");
+    expect(thrown.lines.at(-1)).toBe("Explain: stopped (Gemini call failed (HTTP 500)); the rest wait for the next update");
+    const stopped = await runUpdate({
+      ...ok,
+      explain: async () => ({ explained: 0, skipped: 3, waiting: 40, quotaReached: false, quotes: { found: 0, of: 0 }, stopped: "3 papers failed in a row" }),
+    });
+    expect(updateOutcome(stopped)).toBe("ok");
+    expect(stopped.lines.at(-1)).toBe("Explain: 0 papers given breakdowns, 3 skipped, 40 judged papers still without one, stopped: 3 papers failed in a row");
+  });
+
+  it("says nothing about breakdowns when there were none to make", async () => {
+    expect((await runUpdate(ok)).lines.some((l) => l.startsWith("Explain"))).toBe(false);
   });
 
   it("leaves judging again for the next update when new papers used up the quota or judging failed", async () => {

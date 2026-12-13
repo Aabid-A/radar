@@ -282,4 +282,25 @@ export const MIGRATIONS: Migration[] = [
     // which every row stored until now was.
     sql: "ALTER TABLE paper_scores ADD COLUMN scale INTEGER NOT NULL DEFAULT 5",
   },
+  {
+    id: 28,
+    // A judged paper's breakdown (ADR 0014): made once from its PDF and kept. `breakdown` is the JSON of
+    // src/learn/types.ts's Breakdown; `pages` is how many pages the PDF had when it was made.
+    sql: `CREATE TABLE breakdowns (
+      paper_id TEXT PRIMARY KEY REFERENCES papers (id),
+      breakdown TEXT NOT NULL,
+      pages INTEGER NOT NULL,
+      made_at TEXT NOT NULL
+    )`,
+  },
+  {
+    id: 29,
+    // Times a paper's breakdown answers failed the check, whoever asked (ADR 0014). After BREAKDOWN_CONFIG.maxFailures the
+    // update leaves the paper alone, so one paper the model can't explain doesn't spend quota every morning.
+    sql: `CREATE TABLE breakdown_failures (
+      paper_id TEXT PRIMARY KEY REFERENCES papers (id),
+      failures INTEGER NOT NULL,
+      last_failed_at TEXT NOT NULL
+    )`,
+  },
 ];

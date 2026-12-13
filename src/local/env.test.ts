@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isPersonal } from "@/config/mode";
-import { databaseLabel, LOCAL_DATABASE_URL, loadLocalEnv } from "./env";
+import { ModelSetupError } from "@/judge/model";
+import { assertModelKey, databaseLabel, LOCAL_DATABASE_URL, loadLocalEnv } from "./env";
 
 describe("loadLocalEnv", () => {
   it("defaults to data/radar.db and personal mode", () => {
@@ -39,5 +40,17 @@ describe("databaseLabel", () => {
   it("shows no part of a Postgres address", () => {
     for (const url of ["postgres://radar:s3cret@db.example:5432/radar?sslmode=require", "postgres://radar:pw@s3cret?x=1@db.example/radar", "radar:s3cret@db.example"])
       expect(databaseLabel(url)).toBe("the database in DATABASE_URL");
+  });
+});
+
+describe("assertModelKey", () => {
+  it("throws a setup error saying how to add a Gemini key when it is missing", () => {
+    expect(() => assertModelKey({})).toThrow(ModelSetupError);
+    expect(() => assertModelKey({ RADAR_MODEL_PROVIDER: "gemini", GEMINI_API_KEY: "" })).toThrow(/GEMINI_API_KEY is missing/);
+  });
+
+  it("passes with a Gemini key, or for Claude, whose credential only the SDK can find", () => {
+    expect(() => assertModelKey({ GEMINI_API_KEY: "k" })).not.toThrow();
+    expect(() => assertModelKey({ RADAR_MODEL_PROVIDER: "claude" })).not.toThrow();
   });
 });

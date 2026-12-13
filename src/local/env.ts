@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { MISSING_CREDENTIAL, ModelSetupError, modelProvider } from "@/judge/model";
 
 /** Where a laptop Radar keeps its database unless DATABASE_URL says otherwise. */
 export const LOCAL_DATABASE_URL = "sqlite:data/radar.db";
@@ -21,4 +22,13 @@ export function loadLocalEnv(env: Record<string, string | undefined> = process.e
     if (dir && dir !== ".") mkdirSync(dir, { recursive: true });
   }
   return env.DATABASE_URL;
+}
+
+/**
+ * Throws a ModelSetupError saying how to add one when the chosen provider is Gemini and GEMINI_API_KEY is missing. A
+ * Claude credential may be an `ant auth login` profile, which only the SDK can find: a missing one shows up on the first
+ * call. Throws modelProvider's error for an unknown RADAR_MODEL_PROVIDER.
+ */
+export function assertModelKey(env: Record<string, string | undefined> = process.env): void {
+  if (modelProvider(env) === "gemini" && !env.GEMINI_API_KEY) throw new ModelSetupError(MISSING_CREDENTIAL.gemini);
 }

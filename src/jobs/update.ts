@@ -2,6 +2,7 @@ import { ModelSetupError } from "@/judge/model";
 import type { RunOutcome } from "@/local/update-runs";
 import type { EmbedSummary } from "./embed-papers";
 import type { EnrichSummary } from "./enrich-papers";
+import { explainSummaryLine, type ExplainSummary } from "./explain-papers";
 import type { ImportSummary } from "./import-arxiv";
 import type { JudgeSummary, RejudgeSummary } from "./judge-papers";
 
@@ -13,6 +14,11 @@ export type UpdateSteps = {
   /** Give judged papers their meaning vectors. Papers left without one don't make the run partial. */
   embed: () => Promise<EmbedSummary>;
   enrich: () => Promise<EnrichSummary>;
+  /**
+   * Give judged papers their breakdowns (ADR 0014) with the model quota judging left. Runs last, so it never delays
+   * the other steps. Papers left without one don't make the run partial.
+   */
+  explain: () => Promise<ExplainSummary>;
   /** Papers still unjudged, for a run whose judge step failed and so gave no summary. */
   countWaiting: () => Promise<number>;
 };
@@ -64,7 +70,7 @@ export function failureLine(name: string, e: unknown): string {
 
 /**
  * One update of a laptop Radar: import new papers, then judge them, judge stored papers again on the judge's
- * scale (ADR 0013), and embed and enrich them. A step that
+ * scale (ADR 0013), embed and enrich them, and give judged papers breakdowns (ADR 0014). A step that
  * fails is reported and the rest still run (judging and enriching only need what's stored);
  * whatever wasn't done is picked up by the next update.
  */
@@ -73,16 +79,27 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   let ok = true;
   let waiting: number | undefined;
   let failed: UpdateFailure | undefined;
-  /** `say` gives the step's line, or nothing for a step with nothing to report. */
-  const step = async <T>(name: string, run: () => Promise<T>, say: (r: T) => string | undefined) => {
+  /**
+   * `say` gives the step's line, or nothing for a step with nothing to report. An `extra` step's failure is said in its
+   * line but never fails the run: what it does can wait for the next update. Gives the step's result, or undefined when
+   * it failed.
+   */
+  const step = async <T>(name: string, run: () => Promise<T>, say: (r: T) => string | undefined, extra = false): Promise<T | undefined> => {
     log(`${name}...`);
     try {
-      const line = say(await run());
+      const r = await run();
+      const line = say(r);
       if (line !== undefined) lines.push(`${name}: ${line}`);
+      return r;
     } catch (e) {
+      if (extra) {
+        lines.push(`${name}: stopped (${failureReason(e)}); the rest wait for the next update`);
+        return undefined;
+      }
       ok = false;
       failed ??= { step: name, reason: failureReason(e) };
       lines.push(failureLine(name, e));
+      return undefined;
     }
   };
   await step("Import", steps.importPapers, (r) => `${r.added} new papers (${r.fetched} fetched, ${r.skipped} already stored)`);
@@ -101,14 +118,17 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   // New papers come first: with the quota spent on them, judging old ones again waits for the next update, which
   // the run doesn't count as partial or failed. It waits too when judging failed, since the same model would fail
   // again and the judge step already says why. Once every paper is on the 1-10 scale the step says nothing.
-  if (judged && !judgeQuotaReached)
-    await step("Rejudge", steps.rejudge, (r) =>
+  let modelFree = judged && !judgeQuotaReached;
+  if (modelFree) {
+    const rejudged = await step("Rejudge", steps.rejudge, (r) =>
       r.rejudged === 0 && r.waiting === 0
         ? undefined
         : [`${r.rejudged} papers judged again on the 1-10 scale`, r.skipped ? `${r.skipped} skipped` : "", r.waiting ? `${r.waiting} wait for the next update` : "", r.quotaReached ? "the model's quota is used up for now" : ""]
             .filter(Boolean)
             .join(", "),
     );
+    modelFree = rejudged !== undefined && !rejudged.quotaReached;
+  }
   await step("Embed", steps.embed, (r) =>
     r.skipped
       ? `skipped (${r.skipped})`
@@ -117,6 +137,11 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
           .join(", "),
   );
   await step("Enrich", steps.enrich, (r) => `${r.enriched} papers given citations and code${r.notFound ? `, ${r.notFound} not found yet` : ""}`);
+  // Breakdowns only get the quota judging and judging again leave: none when either ran out of it, or failed (the same
+  // model would fail again, and that step already says why). Last, so they never hold up the steps above. Breakdowns
+  // are extra: however the step ends, the run's outcome is the other steps'.
+  if (modelFree)
+    await step("Explain", steps.explain, (r) => (r.explained === 0 && r.skipped === 0 && !r.quotaReached && !r.stopped ? undefined : explainSummaryLine(r)), true);
   return failed ? { ok, lines, waiting, failed } : { ok, lines, waiting };
 }
 

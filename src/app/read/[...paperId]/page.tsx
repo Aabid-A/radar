@@ -8,7 +8,7 @@ import type { Mark } from "@/pdf/marks";
 import { PERSONAL_OWNER } from "../../feedback/owner";
 import { exportFileName } from "@/pdf/export-name";
 import { paperPdfs } from "@/pdf/paper-pdfs";
-import { exportPath, idFromSegments, marksPath, paperPath, pdfPath } from "../../paper/path";
+import { breakdownPath, exportPath, idFromSegments, marksPath, paperPath, pdfPath } from "../../paper/path";
 import { PdfReader } from "../PdfReader";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +32,11 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   return item ? { title: `${item.paper.title} · Radar` } : {};
 }
 
-/** A paper's PDF in Radar's reader, with the reader's marks. Personal mode only: the hosted site links to arXiv. */
+/**
+ * A paper's PDF in Radar's reader, with the reader's marks. Personal mode only: the hosted site links to arXiv. Once open
+ * in the browser, the reader asks /breakdown/<id> to start the paper's breakdown (ADR 0014); rendering never starts one,
+ * so a link's prefetch of this page spends no quota.
+ */
 export default async function ReadPage({ params }: Params) {
   if (!isPersonal()) notFound();
   const paperId = idFromSegments((await params).paperId);
@@ -51,6 +55,7 @@ export default async function ReadPage({ params }: Params) {
         paperUrl={paperPath(paperId)}
         exportUrl={exportPath(paperId)}
         exportName={exportFileName(item.paper.title, paperId)}
+        breakdownUrl={breakdownPath(paperId)}
       />
     </main>
   );

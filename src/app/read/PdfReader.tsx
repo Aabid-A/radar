@@ -21,6 +21,7 @@ import { isTypingIn, isUndoKey } from "./keys";
 import { loadFailure, loadingText, type LoadFailure } from "./reader-load";
 import { ReaderProblem } from "./ReaderProblem";
 import { useMarks } from "./use-marks";
+import { useStartBreakdown } from "./use-start-breakdown";
 
 type Props = {
   pdfUrl: string;
@@ -34,6 +35,8 @@ type Props = {
   /** Where the paper with its marks is downloaded from, and the file's name. */
   exportUrl: string;
   exportName: string;
+  /** Where the reader starts the paper's breakdown once it is open, and asks whether it's ready (ADR 0014). */
+  breakdownUrl: string;
 };
 
 /** `known`: pages 1 to `known` have their real size; the rest are sized like page 1 until theirs arrives. */
@@ -72,7 +75,8 @@ function useDensity(): number {
  * Radar's PDF reader: the paper's pages, the reader's marks on them, and the toolbar. On the iPad the Pencil draws
  * and a finger scrolls and zooms; on a laptop the mouse or trackpad draws and the wheel scrolls.
  */
-export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl, paperUrl, exportUrl, exportName }: Props) {
+export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl, paperUrl, exportUrl, exportName, breakdownUrl }: Props) {
+  useStartBreakdown(breakdownUrl);
   const [loaded, setLoaded] = useState<Loaded>();
   const [failure, setFailure] = useState<LoadFailure>();
   const [attempt, setAttempt] = useState(0);

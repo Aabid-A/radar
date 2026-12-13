@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ReadingPath } from "@/learn/types";
+import type { Breakdown, ReadingPath } from "@/learn/types";
 import type { Paper } from "@/sources/arxiv/types";
 import { isPersonal } from "@/config/mode";
 import { parseMark, type Mark } from "@/pdf/marks";
@@ -387,6 +387,38 @@ export function createStore(db: Db, now: () => Date = () => new Date(), { person
         "INSERT INTO reading_paths (paper_id, steps, created_at) VALUES (?, ?, ?) ON CONFLICT (paper_id) DO NOTHING",
         [paperId, JSON.stringify(path), now().toISOString()],
       );
+    },
+
+    async getBreakdown(paperId) {
+      const [row] = await db.query("SELECT breakdown, pages, made_at FROM breakdowns WHERE paper_id = ?", [paperId]);
+      if (!row) return undefined;
+      return { paperId, breakdown: JSON.parse(String(row.breakdown)) as Breakdown, pages: Number(row.pages), madeAt: String(row.made_at) };
+    },
+
+    async saveBreakdown(paperId, breakdown, pages) {
+      const added = await db.run(
+        "INSERT INTO breakdowns (paper_id, breakdown, pages, made_at) VALUES (?, ?, ?, ?) ON CONFLICT (paper_id) DO NOTHING",
+        [paperId, JSON.stringify(breakdown), pages, now().toISOString()],
+      );
+      return added > 0;
+    },
+
+    async listBreakdownIds() {
+      return new Set((await db.query("SELECT paper_id FROM breakdowns")).map((r) => String(r.paper_id)));
+    },
+
+    async recordBreakdownFailure(paperId) {
+      await db.run(
+        `INSERT INTO breakdown_failures (paper_id, failures, last_failed_at) VALUES (?, 1, ?)
+         ON CONFLICT (paper_id) DO UPDATE SET failures = breakdown_failures.failures + 1, last_failed_at = excluded.last_failed_at`,
+        [paperId, now().toISOString()],
+      );
+      const [row] = await db.query("SELECT failures FROM breakdown_failures WHERE paper_id = ?", [paperId]);
+      return Number(row?.failures ?? 0);
+    },
+
+    async listBreakdownFailures() {
+      return new Map((await db.query("SELECT paper_id, failures FROM breakdown_failures")).map((r) => [String(r.paper_id), Number(r.failures)]));
     },
 
     async upsertReader(email) {
