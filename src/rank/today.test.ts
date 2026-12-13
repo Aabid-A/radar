@@ -109,9 +109,10 @@ describe("todayItems on a short day", () => {
   const day = (d: number, prefix: string, n: number, cat = "cs.CR") =>
     Array.from({ length: n }, (_, k) => item(`${prefix}${k}`, cat, 1 + (k % 5), at(d, 6, 31)));
 
-  it("fills up to 10 from the days before, newest day first, best first within a day", () => {
+  it("fills up to 10 with the best from the days before, whatever day each was judged", () => {
     const r = todayItems([...day(12, "t", 2), ...day(11, "y", 3), ...day(9, "w", 6)]);
-    expect(ids(r)).toEqual(["t1", "t0", "y2", "y1", "y0", "w4", "w3", "w2", "w1", "w0"]);
+    // ties go by id, as everywhere else
+    expect(ids(r)).toEqual(["t1", "t0", "w4", "w3", "w2", "y2", "w1", "y1", "w0", "w5"]);
     expect(r.items.map((i) => i.rank)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(r.total).toBe(2);
     expect(r.judgedAt).toBe(at(12, 6, 31));

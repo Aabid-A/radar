@@ -88,14 +88,14 @@ describe("loadToday", () => {
     expect(await r.view(at(12, 7))).toEqual({ ids: ["morning", "midnight", "late"], line: "2 papers judged today, then 1 from earlier days" });
   });
 
-  it("fills a short morning to 10 from the days before", async () => {
+  it("fills a short morning to 10 with the best from the days before, whatever day", async () => {
     const r = await radar();
     await r.judge(at(4, 6, 31), many("old", 5)); // 8 days before: too old to fill in
     await r.judge(at(9, 6, 31), many("w", 6));
     await r.judge(at(11, 6, 31), many("y", 3));
     await r.judge(at(12, 6, 31), [["a", 2], ["b", 5]]);
     const { ids, line } = await r.view(at(12, 7));
-    expect(ids).toEqual(["b", "a", "y02", "y01", "y00", "w04", "w03", "w02", "w01", "w00"]);
+    expect(ids).toEqual(["b", "a", "w04", "w03", "w02", "y02", "w01", "y01", "w00", "w05"]);
     expect(line).toBe("2 papers judged today, then 8 from earlier days");
   });
 

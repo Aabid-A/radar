@@ -30,8 +30,8 @@ export function daysBeforeCutoff(judgedAt: string, days: number): string {
 
 /**
  * Today's items: those judged on the latest day any of `items` was judged, in the reader's order, best first.
- * When that day has fewer than `size`, the best from the `fillDays` days before it follow: newest day first,
- * best first within a day (#155). At most `size` in all. `items` holds every industry: the day is worked out
+ * When that day has fewer than `size`, the best from the `fillDays` days before it follow, in the same order
+ * whatever day each was judged (#155). At most `size` in all. `items` holds every industry: the day is worked out
  * before `reader.industry` narrows the list, so an industry can have nothing on the latest day and only
  * earlier papers. `total` is how many items from the latest day qualified before the cut to `size`, and
  * `judgedAt` when the latest of `items` was judged (none when nothing is judged).
@@ -61,11 +61,7 @@ export function todayItems(
           items.filter((i) => i.judgedAt !== undefined && i.judgedAt <= cutoff && i.judgedAt > earliest),
           reader,
           defaults,
-        )
-          // a stable sort keeps best first within each day
-          .map((i) => ({ i, day: dayCutoff(i.judgedAt!) }))
-          .sort((a, b) => (a.day === b.day ? 0 : a.day > b.day ? -1 : 1))
-          .map(({ i }) => i);
+        );
   const chosen = [...latest, ...earlier].slice(0, want).map((i, n) => ({ ...i, rank: n + 1 }));
   return { items: chosen, total: latest.length, judgedAt };
 }

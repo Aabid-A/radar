@@ -123,12 +123,14 @@ describe("countLine and emptyLine", () => {
 
 describe("a short day on Today", () => {
   const papers = (day: number, prefix: string, n: number, cats = ["cs.CR"]) => Array.from({ length: n }, (_, k) => item(`${prefix}${k}`, cats, 5 - (k % 5), at(day)));
-  const short = [...papers(12, "t", 2), ...papers(11, "y", 3), ...papers(10, "th", 10)];
+  const scored = (day: number, prefix: string, scores: number[]) => scores.map((o, k) => item(`${prefix}${k}`, ["cs.CR"], o, at(day)));
+  // yesterday's papers score 5, 2 and 1, Thursday's in between: the fill mixes the two days by score
+  const short = [...scored(12, "t", [5, 4]), ...scored(11, "y", [5, 2, 1]), ...scored(10, "th", [4, 4, 3, 3, 3, 1])];
   const rows = (l: ReturnType<typeof todayList>) => l.rows.map((r) => `${r.item.paper.id}${r.undo ? "(undo)" : ""}${r.day ? ` ${r.day}` : ""}`);
 
   it("fills to 10 and labels the rows that fill in with their day", () => {
     const list = todayList(short, now, {}, new Set());
-    expect(rows(list)).toEqual(["t0", "t1", "y0 yesterday", "y1 yesterday", "y2 yesterday", "th0 Thursday", "th5 Thursday", "th1 Thursday", "th6 Thursday", "th2 Thursday"]);
+    expect(rows(list)).toEqual(["t0", "t1", "y0 yesterday", "th0 Thursday", "th1 Thursday", "th2 Thursday", "th3 Thursday", "th4 Thursday", "y1 yesterday", "th5 Thursday"]);
     expect(list).toMatchObject({ total: 2, shown: 2, filled: 8, hidden: 0, day: "today" });
     expect(countLine(list, list.day!)).toBe("2 papers judged today, then 8 from earlier days");
   });
@@ -139,12 +141,12 @@ describe("a short day on Today", () => {
     expect(during).toMatchObject({ total: 1, shown: 1, filled: 8, hidden: 1 });
     expect(countLine(during, during.day!)).toBe("1 paper judged today, then 8 from earlier days");
     const after = todayList(short, now, { hidden: new Set(["t0"]) }, new Set());
-    expect(rows(after)).toEqual([...rows(during).slice(1), "th7 Thursday"]);
+    expect(rows(after)).toEqual([...rows(during).slice(1), "y2 yesterday"]);
   });
 
   it("keeps a slot with Undo on an earlier day too", () => {
     const list = todayList(short, now, { hidden: new Set(["y1"]) }, new Set(["y1"]));
-    expect(rows(list)[3]).toBe("y1(undo) yesterday");
+    expect(rows(list)[8]).toBe("y1(undo) yesterday");
     expect(list).toMatchObject({ total: 2, shown: 2, filled: 7 });
   });
 

@@ -57,9 +57,9 @@ a visitor sees.
 So when the latest day has fewer than 10 papers (after the industry filter and
 hidden papers), the best papers from the 7 days before it fill the rest.
 
-- The latest day's papers come first, in their order. The fill follows, newest
-  day first, best first within a day, so a fill paper never sits above one from
-  the latest day.
+- The latest day's papers come first, in their order. The fill follows, best
+  first by the same score and personal ranking as everywhere else, whatever
+  day each was judged. A fill paper never sits above one from the latest day.
 - A fill row says its day: "Judged yesterday", "Judged Thursday", or a date
   for a day more than a week back. The line under the heading says how many
   fill in: "2 papers judged today, then 8 from earlier days".
@@ -70,6 +70,6 @@ hidden papers), the best papers from the 7 days before it fill the rest.
 - A re-judge keeps a paper's first judged time (#154), so it doesn't move
   days.
 
-Rejected: filling from the best of the whole week regardless of day. A strong
-paper from six days ago would push out yesterday's papers, which the reader is
-more likely not to have seen yet.
+Rejected: filling newest day first, best first within a day. A weak paper from
+yesterday then sat above a strong one from three days back, and the list read
+as a broken ranking.
