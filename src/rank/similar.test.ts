@@ -34,6 +34,28 @@ describe("personalBoost", () => {
     expect(boost.has("unrelated")).toBe(false);
   });
 
+  it("gives a liked paper nothing from its own like, while papers like it still gain (#136)", () => {
+    const boost = personalBoost([liked, ...candidates], { liked: [liked], disliked: [] }, 3, 0.1);
+    expect(boost.has("liked")).toBe(false);
+    expect(boost.get("similar")).toBeGreaterThan(0.5);
+  });
+
+  it("doesn't let liked papers lift each other", () => {
+    const boost = personalBoost([liked, ...candidates], { liked: [liked, similar], disliked: [] }, 3, 0.1);
+    expect(boost.has("liked")).toBe(false);
+    expect(boost.has("similar")).toBe(false);
+  });
+
+  it("still pushes a liked paper down when it is like a disliked one", () => {
+    const boost = personalBoost([similar, ...candidates], { liked: [similar], disliked: [liked] }, 3, 0.1);
+    expect(boost.get("similar")).toBeLessThan(-0.5);
+  });
+
+  it("keeps the full push on a disliked paper from its own thumbs-down", () => {
+    const boost = personalBoost([liked, ...candidates], { liked: [], disliked: [liked] }, 3, 0.1);
+    expect(boost.get("liked")).toBeCloseTo(-3);
+  });
+
   it("does nothing without ratings or with weight 0", () => {
     expect(personalBoost(candidates, { liked: [], disliked: [] }).size).toBe(0);
     expect(personalBoost(candidates, { liked: [liked], disliked: [] }, 0).size).toBe(0);

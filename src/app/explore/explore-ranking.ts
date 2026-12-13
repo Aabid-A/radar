@@ -37,6 +37,7 @@ export async function loadListReader(store: Store, owner: Owner | undefined, rea
     hiddenNow,
     new Set(owner ? await store.thumbsDownSince(owner, since) : []),
     owner !== undefined && "readerId" in owner,
+    owner ? await store.likedBeforeHiding(owner, [...hiddenNow]) : [],
   );
   return { taste, feedback, hidden: reactions.hidden, hiddenNow, mix };
 }

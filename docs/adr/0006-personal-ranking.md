@@ -23,6 +23,12 @@ one.
   times its similarity to the closest liked paper. It loses the same for the
   closest disliked paper. Similarity at or below `similarityFloor` (0.1) counts
   as 0, so unrelated papers don't move. Both values are in `RANK_CONFIG`.
+- **No lift for what the reader already has.** A liked paper gains nothing
+  from liked papers: not from its own thumbs-up or save, and not from another
+  liked paper (#136). The reader already has it, and the boost is there to
+  bring up new papers like it. A disliked paper still loses the full boost
+  from its own thumbs-down, and a liked paper can still be pushed down by a
+  disliked one.
 - **Where.** The Monday email ranks each reader's briefing (its 10 items plus
   candidates) with the boost, and says so. On the top list the official order
   becomes the reader's own ("Ranked for you"), for any reader with ratings,
@@ -45,8 +51,23 @@ one.
   reader with ratings. Readers without ratings pay nothing. At about 300 new
   papers a week per industry, caching term counts per paper is needed within a
   few months.
-- A rated paper is as similar as can be to itself, so it gains or loses the full
-  boost too, on top of the shared thumb count.
+- A disliked paper is as similar as can be to itself, so it loses the full
+  boost too, on top of the shared thumb count. A liked paper used to gain the
+  full boost the same way, which kept papers the reader had saved at the top of
+  their lists in place of new ones (#136). Now the personal boost gives a
+  liked paper nothing but pushes from disliked papers. In a personal Radar,
+  which has no shared thumb count, saving an unrated paper leaves its score as
+  it was. Saving a paper that had a thumbs-down replaces the thumbs-down, so
+  the paper loses its own push down and its score rises.
+- Not for me replaces a paper's thumbs-up with a thumbs-down, and a
+  thumbs-down beats a save, so the press makes a liked paper disliked. While
+  Undo shows, a saved paper counts as liked again, so it and the papers like it
+  keep their slots. A dropped save counts too: Save always adds a thumbs-up,
+  and a dropped save stays liked through it. That is wrong only for a hosted
+  reader who took that thumbs-up back after dropping the save. A paper liked
+  by a thumbs-up alone, with no save, leaves no trace once the press replaces
+  the thumb, so it is not counted as liked again while Undo shows, and the
+  papers like it can move. That gap was there before #136 and is still open.
 - At the official point, a reader with ratings sees their own order. The
   "Official" preset and the rank-move badges compare against that order.
 - The tokenizer reads Latin letters only. Papers in other scripts get no boost.

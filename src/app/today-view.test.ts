@@ -169,13 +169,24 @@ describe("todayList", () => {
 describe("beforeHiding", () => {
   const P = item("P", ["cs.CR"], 5).paper;
   const before = (freshDown: string[], inTotals: boolean) =>
-    beforeHiding({ liked: [], disliked: [P] }, new Map([["P", -1]]), new Set(["P"]), new Set(freshDown), inTotals);
+    beforeHiding({ liked: [], disliked: [P] }, new Map([["P", -1]]), new Set(["P"]), new Set(freshDown), inTotals, []);
 
   it("takes back the dislike a fresh press added, and never an older thumbs-down", () => {
     expect(before(["P"], true).taste.disliked).toEqual([]);
     const older = before([], true);
     expect(older.taste.disliked.map((p) => p.id)).toEqual(["P"]);
     expect(older.feedback.get("P")).toBe(-1);
+  });
+
+  it("puts a saved paper a fresh press took out back among the liked ones, once", () => {
+    const Q = item("Q", ["cs.CR"], 4).paper;
+    const back = (freshDown: string[], liked = [Q]) =>
+      beforeHiding({ liked, disliked: [P] }, new Map(), new Set(["P"]), new Set(freshDown), false, [P, Q]).taste;
+    expect(back(["P"]).liked.map((p) => p.id)).toEqual(["Q", "P"]);
+    expect(back(["P"]).disliked).toEqual([]);
+    // an older thumbs-down stays a dislike, and a paper already liked isn't added twice
+    expect(back([]).liked.map((p) => p.id)).toEqual(["Q"]);
+    expect(back(["P"], [Q, P]).liked.map((p) => p.id)).toEqual(["Q", "P"]);
   });
 
   it("gives back one thumb only for a signed-in reader's fresh thumbs-down", () => {

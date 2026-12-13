@@ -142,6 +142,11 @@ export type Store = {
   thumbsDownSince(owner: { anonId: string } | { readerId: string }, since: string): Promise<string[]>;
   /** The papers an owner liked (thumbs up or saved) and disliked (thumbs down; it beats a save), each once, for personal ranking (ADR 0006). */
   listTaste(owner: { anonId: string } | { readerId: string }): Promise<{ liked: Paper[]; disliked: Paper[] }>;
+  /**
+   * Of `paperIds`, papers this owner just marked Not for me, the ones listTaste counted as liked before the
+   * press: the saved ones, dropped or not. A paper liked only by a thumbs-up isn't among them (see index.ts).
+   */
+  likedBeforeHiding(owner: { anonId: string } | { readerId: string }, paperIds: readonly string[]): Promise<Paper[]>;
   /** Hide a paper from this owner's lists ("Not for me"). Repeating it changes nothing. */
   hideItem(owner: { anonId: string } | { readerId: string }, paperId: string): Promise<void>;
   /** Show a hidden paper again. */

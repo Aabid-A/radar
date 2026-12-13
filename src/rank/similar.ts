@@ -90,7 +90,9 @@ export const hasTaste = (t: Taste): boolean => t.liked.length + t.disliked.lengt
 /**
  * Points to add to each candidate's combined score: `weight` x (closest liked paper's similarity
  * minus closest disliked paper's), each similarity above `floor` rescaled to 0..1, so unrelated
- * papers get exactly 0. Candidates with no boost are left out of the map.
+ * papers get exactly 0. A liked paper gains nothing: the reader already has it, so neither its own
+ * like nor another liked paper lifts it (#136). It is still pushed down by disliked papers, and a
+ * disliked paper by its own thumbs-down. Candidates with no boost are left out of the map.
  */
 export function personalBoost(
   candidates: readonly Pick<Paper, "id" | "title" | "abstract">[],
@@ -105,10 +107,11 @@ export function personalBoost(
   for (const c of candidates) all.set(c.id, c);
   const sims = similarities([...all.values()], ratedIds);
   const likedCount = taste.liked.length;
+  const likedIds = new Set(taste.liked.map((p) => p.id));
   const scaled = (x: number) => Math.max(0, x - floor) / (1 - floor);
   for (const c of candidates) {
     const s = sims.get(c.id)!;
-    const like = Math.max(0, ...s.slice(0, likedCount).map(scaled));
+    const like = likedIds.has(c.id) ? 0 : Math.max(0, ...s.slice(0, likedCount).map(scaled));
     const dislike = Math.max(0, ...s.slice(likedCount).map(scaled));
     const b = weight * (like - dislike);
     if (b !== 0) boost.set(c.id, b);
