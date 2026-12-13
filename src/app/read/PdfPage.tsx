@@ -1,7 +1,7 @@
 "use client";
 
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type RefObject, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
   isNote,
   isStroke,
@@ -11,6 +11,7 @@ import {
   touchesStroke,
   type Mark,
   type Note,
+  type PageRect,
   type PageSize,
   type Stroke,
   type StrokeKind,
@@ -23,7 +24,9 @@ import { noteSpot } from "./note-spot";
 import { loadPdfJs } from "./pdfjs";
 import { detailArea, MAX_CANVAS_PIXELS, needsDetail, renderScale } from "./render-scale";
 import { caretAt, snapToWords, TEXT_LAYER_CLASS, type Caret } from "./selection-highlights";
-import { strokeOutline } from "@/pdf/mark-shapes";
+import { roundedRectPath, strokeOutline } from "@/pdf/mark-shapes";
+import { passageRects } from "./find-passage";
+import { highlightOutline } from "./highlight-outline";
 import { HighlightOutline, HighlightShape } from "./HighlightShape";
 import { highlightAt } from "./text-highlight";
 import { ERASER_RADIUS_PX, hoverPreview, STROKE_SIZE, type Tool } from "./tool";
@@ -71,6 +74,8 @@ type Props = {
   onOpenHighlight: (highlight: TextHighlight) => void;
   /** The highlight whose menu is open, when it is on this page. */
   openHighlightId?: string;
+  /** The passage the Learn panel points at, when it is on this page: glowed once the page's text is laid out. */
+  glow?: { quote: string; key: number };
 };
 
 /**
@@ -110,6 +115,7 @@ export const PdfPage = memo(function PdfPage({
   onSelected,
   onOpenHighlight,
   openHighlightId,
+  glow,
 }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const textLayer = useRef<HTMLDivElement>(null);
@@ -238,6 +244,8 @@ export const PdfPage = memo(function PdfPage({
   // the layer scales with the page (--total-scale-factor below), so a zoom doesn't lay it out again. Laid out once the
   // page is drawn, so the first page shows as fast as before, and only while the page is near the screen.
   const textReady = near && rendered;
+  // how many times the text layer has been laid out: a glow waiting for the page's text looks again each time
+  const [laidOut, setLaidOut] = useState(0);
   useEffect(() => {
     const el = textLayer.current;
     if (!el || !textReady) return;
@@ -249,6 +257,7 @@ export const PdfPage = memo(function PdfPage({
         const text = new lib.TextLayer({ textContentSource: page.streamTextContent(), container: el, viewport: page.getViewport({ scale: 1 }) });
         layer = text;
         await text.render();
+        if (!cancelled) setLaidOut((n) => n + 1);
       })
       .catch(() => {
         // cancelled, or a page with no readable text: it can still be drawn on
@@ -259,6 +268,8 @@ export const PdfPage = memo(function PdfPage({
       el.replaceChildren();
     };
   }, [doc, number, textReady]);
+
+  const lit = useGlow(glow, laidOut, size, holder, textLayer);
 
   // the stroke being drawn: points kept outside React, the path updated once a frame
   const drawing = useRef<{ pointerId: number; points: StrokePoint[]; erased: Stroke[]; frame: number } | null>(null);
@@ -473,6 +484,7 @@ export const PdfPage = memo(function PdfPage({
         {openHighlight && <HighlightOutline highlight={openHighlight} />}
         <path ref={live} className={liveKind ? `mark-${liveKind.colour} reader-live-${liveKind.kind}` : undefined} />
       </svg>
+      {lit && <PassageGlow key={lit.key} rects={lit.rects} size={size} />}
       <div
         ref={textLayer}
         className={TEXT_LAYER_CLASS}
@@ -514,6 +526,67 @@ export const PdfPage = memo(function PdfPage({
     </div>
   );
 });
+
+/**
+ * The lines of the passage the Learn panel points at, found in the page's text layer once it is laid out (a frame
+ * later, so its boxes are measured where they stand). Undefined while the text isn't there, or doesn't hold the quote:
+ * then the page alone is shown. Kept in page units, so a zoom or the page's text going away leaves it in place.
+ */
+function useGlow(
+  glow: { quote: string; key: number } | undefined,
+  laidOut: number,
+  size: PageSize,
+  holder: RefObject<HTMLDivElement | null>,
+  textLayer: RefObject<HTMLDivElement | null>,
+): { key: number; rects: PageRect[] } | undefined {
+  const [found, setFound] = useState<{ key: number; rects: PageRect[] }>();
+  useEffect(() => {
+    if (!glow || laidOut === 0 || found?.key === glow.key) return;
+    const frame = requestAnimationFrame(() => {
+      const layer = textLayer.current;
+      const el = holder.current;
+      const rects = layer && el ? passageRects(layer, el, size, glow.quote) : undefined;
+      if (rects) setFound({ key: glow.key, rects });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [glow, laidOut, size, holder, textLayer, found?.key]);
+  return glow && found?.key === glow.key ? found : undefined;
+}
+
+/**
+ * The glow on a passage the Learn panel points at: its lines lit in amber, bright at first and then settling to a soft
+ * tint, and brought to the middle of the screen. Not a mark: never saved, exported or undone, and it takes no pointer,
+ * so the Pencil draws through it.
+ */
+function PassageGlow({ rects, size }: { rects: PageRect[]; size: PageSize }) {
+  const anchor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    anchor.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: still ? "instant" : "smooth" });
+  }, []);
+  const top = Math.min(...rects.map((r) => r[1]));
+  const bottom = Math.max(...rects.map((r) => r[1] + r[3]));
+  const left = Math.min(...rects.map((r) => r[0]));
+  const right = Math.max(...rects.map((r) => r[0] + r[2]));
+  return (
+    <>
+      <svg className="reader-glow" viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden="true" focusable="false">
+        <path className="reader-glow-fill" d={rects.map(roundedRectPath).join("")} />
+        <path className="reader-glow-edge" d={highlightOutline(rects)} />
+      </svg>
+      <div
+        ref={anchor}
+        className="reader-glow-anchor"
+        style={{
+          left: `${(100 * left) / size.width}%`,
+          top: `${(100 * top) / size.height}%`,
+          width: `${(100 * (right - left)) / size.width}%`,
+          height: `${(100 * (bottom - top)) / size.height}%`,
+        }}
+      />
+    </>
+  );
+}
 
 /** Where the hover preview doesn't show: over what a tap opens or types in, which isn't a mark on the page. */
 const NO_PREVIEW = ".note-marker, .note-editor, .highlight-menu";

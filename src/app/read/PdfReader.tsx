@@ -21,7 +21,10 @@ import { isTypingIn, isUndoKey } from "./keys";
 import { loadFailure, loadingText, type LoadFailure } from "./reader-load";
 import { ReaderProblem } from "./ReaderProblem";
 import { useMarks } from "./use-marks";
-import { useStartBreakdown } from "./use-start-breakdown";
+import type { Place } from "@/learn/types";
+import { LearnPanel } from "./LearnPanel";
+import { pointAt, type Pointer } from "./learn";
+import { useBreakdown } from "./use-breakdown";
 
 type Props = {
   pdfUrl: string;
@@ -35,8 +38,10 @@ type Props = {
   /** Where the paper with its marks is downloaded from, and the file's name. */
   exportUrl: string;
   exportName: string;
-  /** Where the reader starts the paper's breakdown once it is open, and asks whether it's ready (ADR 0014). */
+  /** Where the reader asks for the paper's breakdown, for the Learn panel (ADR 0014). */
   breakdownUrl: string;
+  /** The page to open at (a `?page=N` link), scrolled to once the pages are laid out. */
+  startPage?: number;
 };
 
 /** `known`: pages 1 to `known` have their real size; the rest are sized like page 1 until theirs arrives. */
@@ -75,8 +80,7 @@ function useDensity(): number {
  * Radar's PDF reader: the paper's pages, the reader's marks on them, and the toolbar. On the iPad the Pencil draws
  * and a finger scrolls and zooms; on a laptop the mouse or trackpad draws and the wheel scrolls.
  */
-export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl, paperUrl, exportUrl, exportName, breakdownUrl }: Props) {
-  useStartBreakdown(breakdownUrl);
+export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl, paperUrl, exportUrl, exportName, breakdownUrl, startPage }: Props) {
   const [loaded, setLoaded] = useState<Loaded>();
   const [failure, setFailure] = useState<LoadFailure>();
   const [attempt, setAttempt] = useState(0);
@@ -91,6 +95,9 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
   const notes = useNotes(commit, save);
   const sizeOf = useCallback((page: number) => (loaded && page >= 1 && page <= loaded.known ? loaded.sizes[page - 1] : undefined), [loaded]);
   const text = useTextHighlights(tool, pages, commit, sizeOf);
+  const breakdown = useBreakdown(breakdownUrl);
+  const [learnOpen, setLearnOpen] = useState(false);
+  const [pointer, setPointer] = useState<Pointer>();
 
   useEffect(() => {
     let task: PDFDocumentLoadingTask | undefined;
@@ -190,6 +197,31 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
 
   const onZoom = useCallback((direction: 1 | -1) => setZoom((z) => nextZoom(z, direction)), []);
   const pageWidth = Math.round(Math.min(columnWidth, PAGE_MAX_WIDTH) * zoom);
+  const pageCount = loaded?.doc.numPages ?? 0;
+  const laidOut = pageCount > 0 && pageWidth > 0;
+
+  // a `?page=N` link opens at that page, once the pages are laid out
+  const openedAt = useRef(false);
+  useEffect(() => {
+    if (!laidOut || openedAt.current) return;
+    openedAt.current = true;
+    if (startPage && startPage > 1 && startPage <= pageCount) showPage(startPage, false);
+  }, [laidOut, startPage, pageCount]);
+
+  // a step or term in the Learn panel: its page brought into view, and its passage glowed once the page's text is there
+  const onGo = useCallback(
+    (place: Place) => {
+      if (place.page < 1 || place.page > pageCount) return;
+      setPointer((last) => pointAt(place, last));
+      showPage(place.page, true);
+    },
+    [pageCount],
+  );
+
+  const onLearn = useCallback(() => {
+    setLearnOpen((open) => !open);
+    setPointer(undefined);
+  }, []);
 
   return (
     <div ref={body} className="reader-body">
@@ -210,6 +242,8 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
         exportState={exporter.state}
         onExport={exporter.start}
         gesture={gesture}
+        learnOpen={learnOpen}
+        onLearn={onLearn}
       />
       {failure && (
         <ReaderProblem
@@ -221,55 +255,71 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
           }}
         />
       )}
-      {/* kept while a problem shows, so its width is still measured for a retry */}
-      <div ref={column} className="reader-column" hidden={!!failure}>
-        {failure ? null : !loaded || pageWidth === 0 ? (
-          <div className="reader-loading" aria-busy="true">
-            <p>{loadingText(pdfStored)}</p>
-            <div className="reader-page-skeleton" />
-          </div>
-        ) : (
-          <div className="reader-pages">
-            {loaded.sizes.map((size, i) => (
-              <PdfPage
-                key={i}
-                doc={loaded.doc}
-                number={i + 1}
-                size={size}
-                cssWidth={pageWidth}
-                density={density}
-                sizeKnown={i < loaded.known}
-                marks={pages.get(i + 1) ?? NO_MARKS}
-                tool={tool}
-                onCommit={commit}
-                onPlaceNote={notes.place}
-                onOpenNote={notes.open}
-                openNote={notes.session?.note.page === i + 1 ? notes.session.note : undefined}
-                onSelected={text.onSelected}
-                onOpenHighlight={text.open}
-                openHighlightId={text.opened?.page === i + 1 ? text.opened.id : undefined}
-              >
-                {text.opened?.page === i + 1 && (
-                  <HighlightMenu highlight={text.opened} size={size} onColour={text.recolour} onRemove={text.remove} onClose={text.close} />
-                )}
-                {notes.session?.note.page === i + 1 && (
-                  <NoteEditor
-                    note={notes.session.note}
-                    isNew={!notes.session.original}
-                    size={size}
-                    saveState={state}
-                    onType={notes.type}
-                    onClose={notes.close}
-                    onDelete={notes.remove}
-                  />
-                )}
-              </PdfPage>
-            ))}
-          </div>
-        )}
+      <div className="reader-stage" data-learn={(learnOpen && !failure) || undefined}>
+        {/* kept while a problem shows, so its width is still measured for a retry */}
+        <div ref={column} className="reader-column" hidden={!!failure}>
+          {failure ? null : !loaded || pageWidth === 0 ? (
+            <div className="reader-loading" aria-busy="true">
+              <p>{loadingText(pdfStored)}</p>
+              <div className="reader-page-skeleton" />
+            </div>
+          ) : (
+            <div className="reader-pages">
+              {loaded.sizes.map((size, i) => (
+                <PdfPage
+                  key={i}
+                  doc={loaded.doc}
+                  number={i + 1}
+                  size={size}
+                  cssWidth={pageWidth}
+                  density={density}
+                  sizeKnown={i < loaded.known}
+                  marks={pages.get(i + 1) ?? NO_MARKS}
+                  tool={tool}
+                  onCommit={commit}
+                  onPlaceNote={notes.place}
+                  onOpenNote={notes.open}
+                  openNote={notes.session?.note.page === i + 1 ? notes.session.note : undefined}
+                  onSelected={text.onSelected}
+                  onOpenHighlight={text.open}
+                  openHighlightId={text.opened?.page === i + 1 ? text.opened.id : undefined}
+                  glow={pointer?.page === i + 1 ? pointer : undefined}
+                >
+                  {text.opened?.page === i + 1 && (
+                    <HighlightMenu highlight={text.opened} size={size} onColour={text.recolour} onRemove={text.remove} onClose={text.close} />
+                  )}
+                  {notes.session?.note.page === i + 1 && (
+                    <NoteEditor
+                      note={notes.session.note}
+                      isNew={!notes.session.original}
+                      size={size}
+                      saveState={state}
+                      onType={notes.type}
+                      onClose={notes.close}
+                      onDelete={notes.remove}
+                    />
+                  )}
+                </PdfPage>
+              ))}
+            </div>
+          )}
+        </div>
+        {learnOpen && !failure && <LearnPanel state={breakdown} onGo={onGo} onClose={onLearn} />}
       </div>
     </div>
   );
+}
+
+/**
+ * Brings a page's top into view, below the toolbar. Gliding there only when it is close and motion is welcome; a far
+ * page is jumped to, so the pages between aren't all drawn on the way.
+ */
+function showPage(page: number, glide: boolean) {
+  const el = document.querySelector<HTMLElement>(`.reader-page[data-page="${page}"]`);
+  if (!el) return;
+  const near = Math.abs(el.getBoundingClientRect().top) < 2 * window.innerHeight;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ block: "start", behavior: glide && near && !still ? "smooth" : "instant" });
 }
 
 const NO_MARKS: readonly Mark[] = [];

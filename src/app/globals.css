@@ -2931,7 +2931,7 @@ body:has(main.reader) .site-footer-personal {
   box-shadow: 0 var(--s2) var(--s6) var(--backdrop);
   animation: note-editor-in var(--duration-enter) var(--ease);
   /* scrolled into view clear of the sticky toolbar, at its real height (PdfReader sets it) */
-  scroll-margin: calc(var(--reader-toolbar-height, var(--tap-target)) + var(--s4)) 0 var(--s4);
+  scroll-margin: calc(var(--reader-toolbar-height, var(--tap-target)) + var(--s4)) 0 calc(var(--learn-sheet-space) + var(--s4));
 }
 
 .note-editor[data-side="below"] {
@@ -3094,17 +3094,492 @@ body:has(main.reader) .site-footer-personal {
   outline-offset: var(--focus-width);
 }
 
+/* ---- the Learn panel beside the reader's pages, and its glow on the PDF (ADR 0014) ---- */
+.reader-learn[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.reader-stage {
+  display: flex;
+  align-items: flex-start;
+}
+
+/* the panel's edge lines up with the toolbar's line, where the page is wider than the site's container */
+.reader-stage[data-learn] {
+  padding-right: calc(var(--reader-edge) - var(--s4));
+}
+
+.reader-stage > .reader-column {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* a page jumped to from the Learn panel or a ?page=N link stops just below the toolbar */
+.reader-page {
+  scroll-margin-top: calc(var(--reader-toolbar-height, var(--tap-target)) + var(--s3));
+}
+
+.learn-panel {
+  position: sticky;
+  top: var(--reader-toolbar-height, var(--tap-target));
+  flex: 0 0 var(--learn-panel-width);
+  height: calc(100dvh - var(--reader-toolbar-height, var(--tap-target)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s4) var(--s4) var(--s6);
+  border-left: var(--border-width) solid var(--line);
+  background: var(--bg);
+  animation: slide-in var(--duration-enter) var(--ease) both;
+}
+
+.learn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  margin-bottom: var(--s3);
+}
+
+.learn-head h2 {
+  font-size: var(--text-lede);
+  letter-spacing: var(--tracking-title);
+}
+
+.learn-close {
+  margin-right: calc(-1 * var(--s2));
+}
+
+.learn-cards {
+  display: grid;
+  gap: var(--s3);
+}
+
+.learn-card {
+  padding: var(--s4);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+
+.learn-card h3.label {
+  margin: 0 0 var(--s2);
+  font-weight: var(--weight-normal);
+}
+
+.learn-card p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.learn-walk-start {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  width: 100%;
+  min-height: var(--tap-target);
+  margin: 0 0 var(--s3);
+  padding: 0 var(--s4);
+  border: var(--border-width) solid var(--primary);
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+
+.learn-walk-start:hover {
+  filter: brightness(1.08);
+}
+
+.learn-walk-start:focus-visible,
+.learn-item:focus-visible,
+.learn-walk-moves .button:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-width);
+}
+
+.learn-steps,
+.learn-terms {
+  display: grid;
+  gap: var(--s1);
+  margin: 0 calc(-1 * var(--s2));
+  padding: 0;
+  list-style: none;
+}
+
+.learn-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2) var(--s3);
+  width: 100%;
+  padding: var(--s2);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--text-small);
+  text-align: left;
+}
+
+.learn-terms .learn-item {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.learn-item .learn-place {
+  grid-column: -2 / -1;
+}
+
+button.learn-item {
+  cursor: pointer;
+  transition: background-color var(--duration-ui) var(--ease), border-color var(--duration-ui) var(--ease);
+}
+
+button.learn-item:hover {
+  background: var(--quiet-hover);
+}
+
+/* the step or term the PDF shows now */
+.learn-item[aria-current="true"] {
+  border-color: var(--accent);
+  background: var(--quiet-hover);
+}
+
+.learn-step-number {
+  display: grid;
+  place-items: center;
+  width: var(--learn-step-badge);
+  height: var(--learn-step-badge);
+  border: var(--border-width) solid var(--line-control);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  color: var(--muted);
+}
+
+.learn-item[aria-current="true"] .learn-step-number {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.learn-item-text {
+  display: grid;
+  gap: var(--s1);
+}
+
+.learn-item-title {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.learn-place {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.learn-place .reader-icon {
+  width: var(--learn-place-icon);
+  height: var(--learn-place-icon);
+}
+
+button.learn-item:hover .learn-place,
+.learn-item[aria-current="true"] .learn-place {
+  color: var(--accent);
+}
+
+.learn-place[data-none] {
+  color: var(--faint);
+}
+
+.learn-waiting {
+  padding: var(--s4);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  font-size: var(--text-small);
+}
+
+.learn-waiting p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.learn-waiting .learn-waiting-title {
+  margin-bottom: var(--s1);
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+.learn-waiting[data-state="failed"] .learn-waiting-title {
+  color: var(--accent);
+}
+
+.learn-waiting .learn-waiting-more {
+  margin-top: var(--s3);
+  color: var(--muted);
+}
+
+.learn-skeleton {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+
+.learn-skeleton span {
+  height: var(--s3);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--line), color-mix(in srgb, var(--line-control) var(--shimmer-tint), var(--line)), var(--line)) 0 0 / 200% 100%;
+  animation: shimmer var(--duration-shimmer) linear infinite;
+}
+
+.learn-skeleton span:nth-child(2) {
+  width: 85%;
+}
+
+.learn-skeleton span:nth-child(3) {
+  width: 60%;
+}
+
+.learn-walk {
+  display: grid;
+  gap: var(--s3);
+}
+
+.learn-walk-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
+.learn-walk-exit {
+  margin-left: calc(-1 * var(--s2));
+}
+
+.learn-walk-count {
+  margin: 0;
+}
+
+.learn-progress {
+  display: flex;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.learn-progress li {
+  flex: 1;
+  height: var(--learn-progress);
+  border-radius: var(--radius-pill);
+  background: var(--line);
+}
+
+.learn-progress li[data-state="done"] {
+  background: var(--muted);
+}
+
+.learn-progress li[data-state="now"] {
+  background: var(--accent);
+}
+
+.learn-walk-step {
+  animation: rise var(--duration-enter) var(--ease) both;
+}
+
+.learn-walk-step h3 {
+  margin: 0 0 var(--s3);
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: var(--weight-display);
+  letter-spacing: var(--tracking-title);
+  line-height: var(--leading-heading);
+}
+
+.learn-walk-step p {
+  margin-bottom: var(--s4);
+}
+
+.learn-walk-step .learn-walk-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin: 0;
+}
+
+.learn-walk-step .learn-walk-place .learn-place:not([data-none]) {
+  color: var(--accent);
+}
+
+.learn-walk-hint {
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.learn-walk-moves {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: var(--s2);
+}
+
+.learn-walk-moves .button {
+  justify-content: center;
+  border-color: var(--line-control);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.learn-walk-moves .button:hover {
+  border-color: var(--ink);
+}
+
+.learn-walk-moves .button-primary,
+.learn-walk-moves .button-primary:hover {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.learn-walk-moves .button:disabled {
+  opacity: var(--opacity-muted);
+  cursor: default;
+}
+
 /*
- * below a wide laptop: Export as its icon, and a long status in its short words (its full words kept for a screen
+ * The passage the Learn panel points at: lit bright for a moment, then settling to a soft amber. Takes no pointer, so
+ * the Pencil, a finger and the mouse act on the page as if it weren't there.
+ */
+.reader-glow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: var(--glow-rest);
+  filter: drop-shadow(0 0 var(--glow-blur-rest) var(--learn-glow));
+  animation: passage-glow var(--duration-glow) var(--ease) both;
+}
+
+.reader-glow-fill {
+  fill: var(--learn-glow-fill);
+}
+
+.reader-glow-edge {
+  fill: none;
+  stroke: var(--learn-glow);
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+}
+
+@keyframes passage-glow {
+  0% {
+    opacity: 0;
+    filter: drop-shadow(0 0 0 var(--learn-glow));
+  }
+
+  25% {
+    opacity: 1;
+    filter: drop-shadow(0 0 var(--glow-blur) var(--learn-glow));
+  }
+}
+
+/* where the glow is brought into view: clear of the toolbar above and the Learn sheet below */
+.reader-glow-anchor {
+  position: absolute;
+  pointer-events: none;
+  scroll-margin: calc(var(--reader-toolbar-height, var(--tap-target)) + var(--s4)) 0 calc(var(--learn-sheet-space) + var(--s4));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .learn-panel,
+  .learn-walk-step,
+  .reader-glow,
+  .learn-skeleton span {
+    animation: none;
+  }
+}
+
+/* the iPad upright and below: the Learn panel is a sheet along the bottom, and the pages scroll clear above it */
+@media (max-width: 900px) {
+  .reader-stage[data-learn] {
+    --learn-sheet-space: var(--learn-sheet-height);
+  }
+
+  .reader-stage[data-learn] > .reader-column {
+    padding-bottom: calc(var(--learn-sheet-height) + var(--s4));
+  }
+
+  .learn-panel {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    height: var(--learn-sheet-height);
+    padding-bottom: calc(var(--s6) + env(safe-area-inset-bottom));
+    border-top: var(--border-width) solid var(--line);
+    border-left: 0;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    box-shadow: 0 calc(-1 * var(--s2)) var(--s6) var(--backdrop);
+    animation-name: slide-up;
+  }
+
+  .learn-head {
+    position: sticky;
+    top: calc(-1 * var(--s4));
+    z-index: 1;
+    margin: calc(-1 * var(--s4)) calc(-1 * var(--s4)) var(--s3);
+    padding: var(--s2) var(--s4);
+    background: var(--bg);
+  }
+}
+
+/* the sheet on an upright iPad is wide: the short cards side by side, the steps and terms across */
+@media (min-width: 641px) and (max-width: 900px) {
+  .learn-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .learn-card:has(.learn-steps, .learn-terms) {
+    grid-column: 1 / -1;
+  }
+
+  .learn-walk {
+    max-width: var(--measure-reading);
+  }
+}
+
+/*
+ * below a wide laptop: the way back, Export and Learn as their icons, tighter gaps, and a long status in its short words (its full words kept for a screen
  * reader), so the status stays on one line and the toolbar on one row
  */
 @media (max-width: 1100px) {
+  .reader-toolbar {
+    gap: var(--s1) var(--s2);
+  }
+
   .reader-save:not([data-narrow="ipad"]) .reader-save-narrow {
     display: inline;
   }
 
   .reader-save:not([data-narrow="ipad"]) .reader-save-wide,
-  .reader-export-label {
+  .reader-export-label,
+  .reader-learn-label,
+  .reader-back span {
     position: absolute;
     width: var(--border-width);
     height: var(--border-width);
@@ -3115,8 +3590,8 @@ body:has(main.reader) .site-footer-personal {
 }
 
 /*
- * iPad width and below: tighter tools, and the way back and the arXiv link as their icons (their names stay for a
- * screen reader), so the toolbar keeps to one row with a stroke's colours, Export and the longest status.
+ * iPad width and below: tighter tools, the arXiv link as its icon and the zoom level unshown (their words stay for a
+ * screen reader), so the toolbar keeps to one row with a stroke's colours, Learn, Export and the longest status.
  */
 @media (max-width: 900px) {
   .reader-toolbar {
@@ -3130,7 +3605,7 @@ body:has(main.reader) .site-footer-personal {
 
   .reader-save[data-narrow="ipad"] .reader-save-wide,
   .reader-arxiv-label,
-  .reader-back span {
+  .reader-zoom-level {
     position: absolute;
     width: var(--border-width);
     height: var(--border-width);

@@ -6,6 +6,7 @@ import type { Tool } from "./tool";
 import { ZOOM_STEPS } from "./render-scale";
 import type { SaveState } from "./marks-saver";
 import type { ExportState } from "./use-export";
+import { LEARN_PANEL_ID } from "./LearnPanel";
 
 type Props = {
   tool: Tool;
@@ -29,6 +30,9 @@ type Props = {
   onExport: () => void;
   /** What a gesture just did, said in place of the status for a moment. */
   gesture?: GestureNote;
+  /** Whether the Learn panel is open beside the pages; the Learn button opens and closes it. */
+  learnOpen: boolean;
+  onLearn: () => void;
 };
 
 export type TextSelection = "none" | "selected" | "too-many-lines";
@@ -114,7 +118,7 @@ function Icon({ children }: { children: ReactNode }) {
 
 /**
  * The reader's toolbar: back to the paper, the marking tools and their colours, undo, zoom, whether the marks are
- * saved, Export (the marked-up copy), and the original on arXiv. Sticks to the top of the screen while the pages
+ * saved, Learn (the paper's breakdown beside the pages), Export (the marked-up copy), and the original on arXiv. Sticks to the top of the screen while the pages
  * scroll.
  */
 export const ReaderToolbar = memo(function ReaderToolbar({
@@ -134,6 +138,8 @@ export const ReaderToolbar = memo(function ReaderToolbar({
   exportState,
   onExport,
   gesture,
+  learnOpen,
+  onLearn,
 }: Props) {
   // the colour each tool starts with, kept when the reader switches tools and back
   const lastColour = useRef<{ pen: MarkColour; highlighter: MarkColour; text: HighlightColour }>({ pen: "ink", highlighter: "yellow", text: "yellow" });
@@ -270,6 +276,20 @@ export const ReaderToolbar = memo(function ReaderToolbar({
             )}
             {status.more && <span className="visually-hidden">: {status.more}</span>}
           </p>
+
+          <button
+            type="button"
+            className="reader-tool reader-learn"
+            onClick={onLearn}
+            aria-expanded={learnOpen}
+            aria-controls={learnOpen ? LEARN_PANEL_ID : undefined}
+            title={learnOpen ? "Close Learn" : "Learn this paper"}
+          >
+            <Icon>
+              <path d="M12 6.5C10 5 7 4.5 4 5.5v13c3-1 6-.5 8 1 2-1.5 5-2 8-1v-13c-3-1-6-.5-8 1zM12 6.5v13" />
+            </Icon>
+            <span className="reader-learn-label">Learn</span>
+          </button>
 
           <button
             type="button"

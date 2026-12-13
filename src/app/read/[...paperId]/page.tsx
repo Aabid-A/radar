@@ -9,11 +9,13 @@ import { PERSONAL_OWNER } from "../../feedback/owner";
 import { exportFileName } from "@/pdf/export-name";
 import { paperPdfs } from "@/pdf/paper-pdfs";
 import { breakdownPath, exportPath, idFromSegments, marksPath, paperPath, pdfPath } from "../../paper/path";
+import { startPage } from "../learn";
 import { PdfReader } from "../PdfReader";
 
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ paperId: string[] }> };
+type PageProps = Params & { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 async function load(paperId: string): Promise<{ item?: Item; marks: Mark[] }> {
   const store = openStoreFromEnv();
@@ -33,11 +35,11 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 }
 
 /**
- * A paper's PDF in Radar's reader, with the reader's marks. Personal mode only: the hosted site links to arXiv. Once open
- * in the browser, the reader asks /breakdown/<id> to start the paper's breakdown (ADR 0014); rendering never starts one,
- * so a link's prefetch of this page spends no quota.
+ * A paper's PDF in Radar's reader, with the reader's marks and the Learn panel; `?page=N` opens it at page N. Personal
+ * mode only: the hosted site links to arXiv. Once open in the browser, the Learn panel asks /breakdown/<id> to start the
+ * paper's breakdown (ADR 0014); rendering never starts one, so a link's prefetch of this page spends no quota.
  */
-export default async function ReadPage({ params }: Params) {
+export default async function ReadPage({ params, searchParams }: PageProps) {
   if (!isPersonal()) notFound();
   const paperId = idFromSegments((await params).paperId);
   const { item, marks } = await load(paperId);
@@ -56,6 +58,7 @@ export default async function ReadPage({ params }: Params) {
         exportUrl={exportPath(paperId)}
         exportName={exportFileName(item.paper.title, paperId)}
         breakdownUrl={breakdownPath(paperId)}
+        startPage={startPage((await searchParams).page)}
       />
     </main>
   );

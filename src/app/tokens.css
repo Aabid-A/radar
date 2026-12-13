@@ -83,6 +83,9 @@
   --note-marker: #f0b44c;
   --note-marker-edge: #8a5a12;
   --note-marker-ink: #1c1c22;
+  /* the Learn panel's glow on a passage of the PDF: amber on the white page, in either theme */
+  --learn-glow: #f0b44c;
+  --learn-glow-fill: rgb(240 180 76 / 0.42);
 
   /* fonts */
   /* fonts: next/font (layout.tsx) sets --font-space-grotesk, --font-inter and
@@ -165,6 +168,16 @@
   /* PDF.js's text layer: its size rounded down to whole pixels, as PDF.js's own viewer does */
   --text-layer-round: 1px;
   --note-editor-width: 22rem;
+  --learn-panel-width: 23rem;
+  --learn-sheet-height: 44dvh;
+  /* the room the Learn sheet takes along the bottom; none until it is open (globals.css) */
+  --learn-sheet-space: 0px;
+  --learn-place-icon: 0.875rem;
+  --learn-step-badge: 1.5rem;
+  --learn-progress: 3px;
+  --glow-blur: 14px;
+  --glow-blur-rest: 5px;
+  --glow-rest: 0.95;
   /* the editor sits this far from the note's spot: half a tap target, so it clears the marker's button */
   --note-editor-gap: calc(var(--tap-target) / 2 + var(--s1));
 
@@ -181,6 +194,7 @@
   --duration-ui: 200ms;
   --duration-enter: 200ms;
   --duration-shimmer: 1.6s;
+  --duration-glow: 1.8s;
   --rise-distance: 8px;
   --duration-move: 260ms;
   --handle-grow: 1.3;
