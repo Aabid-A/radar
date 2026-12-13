@@ -12,7 +12,7 @@ import type { Tool } from "./tool";
 import { loadPdfJs } from "./pdfjs";
 import { nextZoom, stepDensity } from "./render-scale";
 import { ReaderToolbar, type GestureNote, type TextSelection } from "./ReaderToolbar";
-import { FingerTaps, type TouchPoint } from "./finger-tap";
+import { FingerTaps, tapUndoes, type TouchPoint } from "./finger-tap";
 import type { MarksByPage, Step } from "./marks-by-page";
 import { highlightsOfSelection, selectedText, selectionKey } from "./selection-highlights";
 import { selectionAfterChange } from "./text-highlight";
@@ -159,7 +159,7 @@ export function PdfReader({ pdfUrl, pdfStored, marksUrl, marks: stored, arxivUrl
     const stopStylus = (e: TouchEvent) => {
       // a note's marker and its editor take the Pencil's tap as a finger's (and the text box its handwriting)
       if ((e.target as Element | null)?.closest?.(".note-marker, .note-editor")) return;
-      if ([...e.changedTouches].some((t) => (t as Touch & { touchType?: string }).touchType === "stylus")) e.preventDefault();
+      if ([...e.changedTouches].some(isStylus)) e.preventDefault();
     };
     el.addEventListener("touchstart", stopStylus, { passive: false });
     el.addEventListener("touchmove", stopStylus, { passive: false });
@@ -273,15 +273,17 @@ const NO_MARKS: readonly Mark[] = [];
 /** How long the toolbar says what a two-finger tap did. */
 const GESTURE_NOTE_MS = 1_500;
 
-const touchPoints = (list: TouchList): TouchPoint[] =>
-  [...list].map((t) => ({ id: t.identifier, x: t.clientX, y: t.clientY, stylus: (t as Touch & { touchType?: string }).touchType === "stylus" }));
+/** Whether a touch is the Pencil's: iPad Safari says so in `touchType`, which TypeScript's DOM types leave out. */
+const isStylus = (t: Touch): boolean => (t as Touch & { touchType?: string }).touchType === "stylus";
+
+const touchPoints = (list: TouchList): TouchPoint[] => [...list].map((t) => ({ id: t.identifier, x: t.clientX, y: t.clientY, stylus: isStylus(t) }));
 
 /**
  * A quick tap of two fingers on the pages undoes the last change, as in other note apps; the toolbar says "Undone"
  * for a moment (the gesture note returned). Safari gives a web page no Pencil double-tap or squeeze, so this is the
  * nearest gesture it can see. Read from the touch events without stopping any, so fingers still scroll and pinch
- * (FingerTaps tells those apart). Three fingers would redo, but there is no redo yet. Not while a note's text is being
- * typed: the tap is then the text box's.
+ * (FingerTaps tells those apart). Three fingers would redo, but there is no redo yet. Not while a note is open
+ * (tapUndoes).
  */
 function useFingerTaps(column: RefObject<HTMLDivElement | null>, undo: () => boolean): GestureNote | undefined {
   const [note, setNote] = useState<GestureNote>();
@@ -303,7 +305,7 @@ function useFingerTaps(column: RefObject<HTMLDivElement | null>, undo: () => boo
     const onMove = (e: TouchEvent) => taps.move(touchPoints(e.changedTouches));
     const onEnd = (e: TouchEvent) => {
       const fingers = taps.up(touchPoints(e.changedTouches), e.timeStamp, e.type === "touchcancel");
-      if (fingers !== 2 || isTypingIn(document.activeElement)) return;
+      if (!tapUndoes(fingers, { noteOpen: !!document.querySelector(".note-editor"), typing: isTypingIn(document.activeElement) })) return;
       setNote(latest.current() ? "undone" : "nothing-to-undo");
       clearTimeout(timer);
       timer = setTimeout(() => setNote(undefined), GESTURE_NOTE_MS);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FingerTaps, TAP_MAX_MS, TAP_MOVE_PX, type TouchPoint } from "./finger-tap";
+import { FingerTaps, TAP_MAX_MS, TAP_MOVE_PX, tapUndoes, type TouchPoint } from "./finger-tap";
 
 const finger = (id: number, x: number, y = 100): TouchPoint => ({ id, x, y, stylus: false });
 const pencil = (id: number, x: number, y = 100): TouchPoint => ({ id, x, y, stylus: true });
@@ -118,5 +118,26 @@ describe("what isn't a tap", () => {
     taps.reset(); // the next touchstart has no other touch on the screen
     twoDown(taps, 5_000);
     expect(taps.up([finger(1, 100), finger(2, 160)], 5_100)).toBe(2);
+  });
+});
+
+describe("what a tap undoes", () => {
+  const free = { noteOpen: false, typing: false };
+
+  it("undoes on two fingers", () => {
+    expect(tapUndoes(2, free)).toBe(true);
+  });
+
+  it("does nothing on one or three fingers (there is no redo)", () => {
+    expect(tapUndoes(0, free)).toBe(false);
+    expect(tapUndoes(3, free)).toBe(false);
+  });
+
+  it("does nothing while a note's editor is open, even with its text box not focused", () => {
+    expect(tapUndoes(2, { noteOpen: true, typing: false })).toBe(false);
+  });
+
+  it("does nothing while typing in a text box", () => {
+    expect(tapUndoes(2, { noteOpen: false, typing: true })).toBe(false);
   });
 });

@@ -45,10 +45,10 @@ const TOOLS: { kind: Tool["kind"]; label: string; icon: ReactNode }[] = [
 ];
 
 /**
- * What the status says: `short` on a wide screen; `narrow`, where given, at the iPad's width and below, so it stays on
- * one line beside the tools; `more` (with `short`) said to a screen reader and in the mouse's tooltip.
+ * What the status says: `short` on a wide screen; `narrow`, where given, below a wide laptop (or with `narrowOnIpad`
+ * only at the iPad's width and below, where `short` fits beside the tools at 1024), so it stays on one line; `more` (with `short`) said to a screen reader and in the mouse's tooltip.
  */
-type Status = { short: string; narrow?: string; more?: string };
+type Status = { short: string; narrow?: string; more?: string; narrowOnIpad?: boolean };
 
 /** The most characters a status shows at the iPad's width: what fits on one line beside the text tool's colours at 820. */
 export const NARROW_STATUS_CHARS = 10;
@@ -85,7 +85,7 @@ export type GestureNote = "undone" | "nothing-to-undo";
 
 const GESTURE_TEXT: Record<GestureNote, Status> = {
   undone: { short: "Undone" },
-  "nothing-to-undo": { short: "Nothing to undo", narrow: "No undo" },
+  "nothing-to-undo": { short: "Nothing to undo", narrow: "Nothing", narrowOnIpad: true },
 };
 
 /**
@@ -260,7 +260,7 @@ export const ReaderToolbar = memo(function ReaderToolbar({
             </button>
           </div>
 
-          <p className="reader-save" data-state={gesture ?? (exportFailed ? `export-${exportFailed}` : saveState)} role="status" title={status.more && `${status.short}: ${status.more}`}>
+          <p className="reader-save" data-state={gesture ?? (exportFailed ? `export-${exportFailed}` : saveState)} role="status" data-narrow={status.narrowOnIpad ? "ipad" : undefined} title={status.more && `${status.short}: ${status.more}`}>
             {/* the full words, hidden but still said where the narrow ones show */}
             <span className={status.narrow ? "reader-save-wide" : undefined}>{status.short}</span>
             {status.narrow && (

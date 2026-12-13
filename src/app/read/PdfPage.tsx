@@ -73,6 +73,12 @@ type Props = {
   openHighlightId?: string;
 };
 
+/**
+ * When a finger last went down beside another one, on any page: a still finger lifting after that was part of a tap of
+ * several fingers, not a tap on a highlight. Shared by the pages, as the second finger may land on the next one.
+ */
+let otherFingerAt = -Infinity;
+
 /** Outlines are worked out once per stroke: marks never change, a changed one is a new object. */
 const outlines = new WeakMap<Stroke, string>();
 const outlineOf = (m: Stroke) => {
@@ -363,9 +369,11 @@ export const PdfPage = memo(function PdfPage({
   // With the text tool, the Pencil and the mouse select words by dragging across them (the Pencil's touches are
   // stopped in PdfReader, so it neither scrolls nor starts the system's selection). A finger is left to the system:
   // it scrolls, and a long press selects. A tap with any of them on a highlight opens its menu.
-  const selecting = useRef<{ pointerId: number; x: number; y: number; touch: boolean; moved: boolean; anchor: Caret | null } | null>(null);
+  const selecting = useRef<{ pointerId: number; x: number; y: number; at: number; touch: boolean; moved: boolean; anchor: Caret | null } | null>(null);
 
   function onTextPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    // a second finger: the tap is one of several fingers (an undo, PdfReader), so the first opens no highlight
+    if (e.pointerType === "touch" && !e.isPrimary) return void (otherFingerAt = e.timeStamp);
     if (tool.kind !== "text" || !sizeKnown || selecting.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     const touch = e.pointerType === "touch";
     if (!touch) {
@@ -379,7 +387,7 @@ export const PdfPage = memo(function PdfPage({
       // a selection this drag makes is highlighted as it ends: the toolbar doesn't ask for a colour meanwhile
       e.currentTarget.dataset.selecting = "";
     }
-    selecting.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, touch, moved: false, anchor: touch ? null : caretAt(e.clientX, e.clientY, e.currentTarget) };
+    selecting.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, touch, moved: false, anchor: touch ? null : caretAt(e.clientX, e.clientY, e.currentTarget) };
   }
 
   function onTextPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
@@ -410,8 +418,8 @@ export const PdfPage = memo(function PdfPage({
       return;
     }
     delete e.currentTarget.dataset.selecting;
-    // a tap: a finger's long press that selected words is no tap
-    if (s.touch && !document.getSelection()?.isCollapsed) return;
+    // a tap: a finger's long press that selected words is no tap, nor one finger of several
+    if (s.touch && (!document.getSelection()?.isCollapsed || otherFingerAt >= s.at)) return;
     const box = e.currentTarget.getBoundingClientRect();
     const hit = highlightAt(textHighlights, toPagePoint({ x: e.clientX, y: e.clientY }, box, size));
     if (hit) onOpenHighlight(hit);

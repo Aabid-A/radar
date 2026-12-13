@@ -3099,11 +3099,11 @@ body:has(main.reader) .site-footer-personal {
  * reader), so the status stays on one line and the toolbar on one row
  */
 @media (max-width: 1100px) {
-  .reader-save-narrow {
+  .reader-save:not([data-narrow="ipad"]) .reader-save-narrow {
     display: inline;
   }
 
-  .reader-save-wide,
+  .reader-save:not([data-narrow="ipad"]) .reader-save-wide,
   .reader-export-label {
     position: absolute;
     width: var(--border-width);
@@ -3123,6 +3123,12 @@ body:has(main.reader) .site-footer-personal {
     gap: var(--s1);
   }
 
+  /* a status whose full words fit at 1024 (data-narrow="ipad") takes its short ones only here */
+  .reader-save[data-narrow="ipad"] .reader-save-narrow {
+    display: inline;
+  }
+
+  .reader-save[data-narrow="ipad"] .reader-save-wide,
   .reader-arxiv-label,
   .reader-back span {
     position: absolute;

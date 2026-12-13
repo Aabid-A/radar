@@ -87,6 +87,13 @@ describe("the toolbar's status", () => {
     expect(html({ gesture: "nothing-to-undo" })).toMatch(/class="reader-save-wide">Nothing to undo</);
   });
 
+  it("says Nothing to undo in full down to 1024, and a plain word only at the iPad's width", () => {
+    const markup = html({ gesture: "nothing-to-undo" });
+    expect(markup).toMatch(/data-narrow="ipad"/);
+    expect(markup).toMatch(/class="reader-save-narrow">Nothing</);
+    expect(markup).not.toMatch(/No undo/);
+  });
+
   it("keeps the whole of a shortened status for a screen reader and the tooltip", () => {
     const markup = html({ saveState: "retrying" });
     expect(markup).toMatch(/title="Not saved yet: marks save once the laptop can be reached"/);

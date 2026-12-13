@@ -78,3 +78,12 @@ export class FingerTaps {
     this.spoiled = false;
   }
 }
+
+/**
+ * Whether a tap of `fingers` undoes: two fingers, and no note open (`noteOpen`), even when its text box doesn't have
+ * the focus, nor typing anywhere else (`typing`). An open note is being worked on; an undo under it would take back
+ * some other mark unseen.
+ */
+export function tapUndoes(fingers: number, at: { noteOpen: boolean; typing: boolean }): boolean {
+  return fingers === 2 && !at.noteOpen && !at.typing;
+}
