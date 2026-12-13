@@ -144,9 +144,9 @@ export type Store = {
   saveBreakdown(paperId: string, breakdown: Breakdown, pages: number): Promise<boolean>;
   /** Ids of the papers that have a breakdown. */
   listBreakdownIds(): Promise<Set<string>>;
-  /** Count one more run on which the model's answers for a paper's breakdown failed the check; returns the count. */
+  /** Count one more time the model's answers for a paper's breakdown failed the check, whoever asked; returns the count. */
   recordBreakdownFailure(paperId: string): Promise<number>;
-  /** How many runs each paper's breakdown failed on, by paper id; papers that never failed are absent. */
+  /** How many times each paper's breakdown failed the check, by paper id; papers that never failed are absent. */
   listBreakdownFailures(): Promise<Map<string, number>>;
   /** The reader with this email, created with no industries if new. */
   upsertReader(email: string): Promise<Reader>;

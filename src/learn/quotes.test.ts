@@ -39,4 +39,12 @@ describe("finding a quote on its page", () => {
     expect(findQuote(page, "Our method")).toBeUndefined();
     expect(findQuote(page, "   ")).toBeUndefined();
   });
+
+  it("keeps its place after a letter outside the basic plane, like a math italic", () => {
+    expect(findQuote("\u{20000} The verifier ranks plans by their expected success.", "The verifier ranks plans by their expected success.")).toBe(
+      "The verifier ranks plans by their expected success.",
+    );
+    expect(findQuote("Let 𝐷𝑗 be the set the verifier ranks plans by.", "the set the verifier ranks plans by")).toBe("the set the verifier ranks plans by.");
+    expect(findQuote("Let 𝐷𝑗 be the set the verifier ranks.", "Let 𝐷𝑗 be the set the verifier ranks.")).toBe("Let 𝐷𝑗 be the set the verifier ranks.");
+  });
 });

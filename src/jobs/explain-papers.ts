@@ -8,7 +8,7 @@ import { FAILURES_IN_A_ROW } from "./judge-papers";
 
 /**
  * `waiting` counts judged papers in today's industries still without a breakdown after the run, leaving out those the
- * update has given up on (BREAKDOWN_CONFIG.maxFailedRuns). `quotes` counts the steps and key terms of the breakdowns made, and how many of
+ * update has given up on (BREAKDOWN_CONFIG.maxFailures). `quotes` counts the steps and key terms of the breakdowns made, and how many of
  * them point at a passage found on its page. `stopped` says, in one plain line, why the pass ended early when it did
  * for anything but the quota (no model key, failures in a row).
  */
@@ -21,6 +21,23 @@ export type ExplainSummary = {
   stopped?: string;
 };
 
+/**
+ * The Explain step's summary, the same in the morning update and `npm run explain:papers`: what was made, how many
+ * quotes were found, what is left, and why it stopped early, if it did.
+ */
+export function explainSummaryLine(r: ExplainSummary): string {
+  return [
+    `${r.explained} papers given breakdowns`,
+    r.quotes.of ? `${r.quotes.found} of ${r.quotes.of} quotes found on their pages (${Math.round((100 * r.quotes.found) / r.quotes.of)}%)` : "",
+    r.skipped ? `${r.skipped} skipped` : "",
+    r.waiting ? `${r.waiting} judged papers still without one` : "",
+    r.quotaReached ? "the model's quota is used up for now" : "",
+    r.stopped ? `stopped: ${r.stopped}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 /** Best first: the order of the official ranking, on the default weights. */
 const bestFirst = (items: Item[]) =>
   items
@@ -32,7 +49,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : "breakdown fai
 /**
  * Give judged papers their breakdowns (ADR 0014), best scores first, one at a time, keeping each as it goes. Papers
  * that have one are never sent again. Without `paperIds`, only papers in today's industries, leaving out papers whose
- * answers failed the check on BREAKDOWN_CONFIG.maxFailedRuns runs; with them, just those papers, judged ones only,
+ * answers failed the check BREAKDOWN_CONFIG.maxFailures times (whoever asked); with them, just those papers, judged ones only,
  * whatever failed before. At most `limit` papers (config by default).
  *
  * Breakdowns are extra, so the pass never throws over the model: a spent quota ends it as a normal end, and a missing
@@ -45,7 +62,7 @@ export async function explainPapers(deps: ExplainDeps & { limit?: number; paperI
   await store.migrate();
   const have = await store.listBreakdownIds();
   const failures = await store.listBreakdownFailures();
-  const givenUpOn = (id: string) => (failures.get(id) ?? 0) >= BREAKDOWN_CONFIG.maxFailedRuns;
+  const givenUpOn = (id: string) => (failures.get(id) ?? 0) >= BREAKDOWN_CONFIG.maxFailures;
   const judged = deps.paperIds
     ? (await store.listItems()).filter((i) => deps.paperIds!.includes(i.paper.id))
     : (await store.listItems({ categories: categoriesFor() })).filter((i) => !givenUpOn(i.paper.id));
@@ -98,7 +115,7 @@ export async function explainPapers(deps: ExplainDeps & { limit?: number; paperI
   log(`gave ${explained} of ${todo.length} papers a breakdown${skipped ? `, skipped ${skipped}` : ""}`);
   const left = await store.listBreakdownIds();
   const after = await store.listBreakdownFailures();
-  const waiting = (await store.listItems({ categories: categoriesFor() })).filter((i) => !left.has(i.paper.id) && (after.get(i.paper.id) ?? 0) < BREAKDOWN_CONFIG.maxFailedRuns).length;
+  const waiting = (await store.listItems({ categories: categoriesFor() })).filter((i) => !left.has(i.paper.id) && (after.get(i.paper.id) ?? 0) < BREAKDOWN_CONFIG.maxFailures).length;
   return { explained, skipped, waiting, quotaReached, quotes, ...(stopped && { stopped }) };
 }
 

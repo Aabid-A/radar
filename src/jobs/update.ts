@@ -2,7 +2,7 @@ import { ModelSetupError } from "@/judge/model";
 import type { RunOutcome } from "@/local/update-runs";
 import type { EmbedSummary } from "./embed-papers";
 import type { EnrichSummary } from "./enrich-papers";
-import type { ExplainSummary } from "./explain-papers";
+import { explainSummaryLine, type ExplainSummary } from "./explain-papers";
 import type { ImportSummary } from "./import-arxiv";
 import type { JudgeSummary, RejudgeSummary } from "./judge-papers";
 
@@ -81,21 +81,25 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   let failed: UpdateFailure | undefined;
   /**
    * `say` gives the step's line, or nothing for a step with nothing to report. An `extra` step's failure is said in its
-   * line but never fails the run: what it does can wait for the next update.
+   * line but never fails the run: what it does can wait for the next update. Gives the step's result, or undefined when
+   * it failed.
    */
-  const step = async <T>(name: string, run: () => Promise<T>, say: (r: T) => string | undefined, extra = false) => {
+  const step = async <T>(name: string, run: () => Promise<T>, say: (r: T) => string | undefined, extra = false): Promise<T | undefined> => {
     log(`${name}...`);
     try {
-      const line = say(await run());
+      const r = await run();
+      const line = say(r);
       if (line !== undefined) lines.push(`${name}: ${line}`);
+      return r;
     } catch (e) {
       if (extra) {
         lines.push(`${name}: stopped (${failureReason(e)}); the rest wait for the next update`);
-        return;
+        return undefined;
       }
       ok = false;
       failed ??= { step: name, reason: failureReason(e) };
       lines.push(failureLine(name, e));
+      return undefined;
     }
   };
   await step("Import", steps.importPapers, (r) => `${r.added} new papers (${r.fetched} fetched, ${r.skipped} already stored)`);
@@ -116,15 +120,14 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   // again and the judge step already says why. Once every paper is on the 1-10 scale the step says nothing.
   let modelFree = judged && !judgeQuotaReached;
   if (modelFree) {
-    modelFree = false;
-    await step("Rejudge", steps.rejudge, (r) => {
-      modelFree = !r.quotaReached;
-      return r.rejudged === 0 && r.waiting === 0
+    const rejudged = await step("Rejudge", steps.rejudge, (r) =>
+      r.rejudged === 0 && r.waiting === 0
         ? undefined
         : [`${r.rejudged} papers judged again on the 1-10 scale`, r.skipped ? `${r.skipped} skipped` : "", r.waiting ? `${r.waiting} wait for the next update` : "", r.quotaReached ? "the model's quota is used up for now" : ""]
             .filter(Boolean)
-            .join(", ");
-    });
+            .join(", "),
+    );
+    modelFree = rejudged !== undefined && !rejudged.quotaReached;
   }
   await step("Embed", steps.embed, (r) =>
     r.skipped
@@ -138,24 +141,7 @@ export async function runUpdate(steps: UpdateSteps, log: (line: string) => void 
   // model would fail again, and that step already says why). Last, so they never hold up the steps above. Breakdowns
   // are extra: however the step ends, the run's outcome is the other steps'.
   if (modelFree)
-    await step(
-      "Explain",
-      steps.explain,
-      (r) =>
-        r.explained === 0 && r.skipped === 0 && !r.quotaReached && !r.stopped
-          ? undefined
-          : [
-              `${r.explained} papers given breakdowns`,
-              r.quotes.of ? `${r.quotes.found} of ${r.quotes.of} quotes found` : "",
-              r.skipped ? `${r.skipped} skipped` : "",
-              r.waiting ? `${r.waiting} wait` : "",
-              r.quotaReached ? "the model's quota is used up for now" : "",
-              r.stopped ? `stopped: ${r.stopped}` : "",
-            ]
-              .filter(Boolean)
-              .join(", "),
-      true,
-    );
+    await step("Explain", steps.explain, (r) => (r.explained === 0 && r.skipped === 0 && !r.quotaReached && !r.stopped ? undefined : explainSummaryLine(r)), true);
   return failed ? { ok, lines, waiting, failed } : { ok, lines, waiting };
 }
 

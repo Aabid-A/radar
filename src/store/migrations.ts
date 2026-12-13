@@ -295,7 +295,7 @@ export const MIGRATIONS: Migration[] = [
   },
   {
     id: 29,
-    // Runs on which a paper's breakdown answers failed the check (ADR 0014). After BREAKDOWN_CONFIG.maxFailedRuns the
+    // Times a paper's breakdown answers failed the check, whoever asked (ADR 0014). After BREAKDOWN_CONFIG.maxFailures the
     // update leaves the paper alone, so one paper the model can't explain doesn't spend quota every morning.
     sql: `CREATE TABLE breakdown_failures (
       paper_id TEXT PRIMARY KEY REFERENCES papers (id),

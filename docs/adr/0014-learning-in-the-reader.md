@@ -64,8 +64,9 @@ laptop. That is where a paper gets read, so that is where help belongs.
   3 steps, 3 terms and 3 questions, pages as whole numbers), never style: how
   many sentences a term takes is asked for in the prompt, not checked, and a
   list longer than asked is cut to its first items. The first real run refused
-  every paper over a one-sentence term. A paper whose answers fail the check on
-  3 runs is left alone by the update (counted in `breakdown_failures`,
+  every paper over a one-sentence term. A paper whose answers fail the check 3
+  times is left alone by the update, whoever asked for it: the update,
+  `explain:papers` and the reader all count (in `breakdown_failures`,
   migration 29); naming it in `explain:papers` or opening it still tries. A
   paper with no PDF or no text is skipped without a call.
 - Personal mode only. The hosted site is unchanged.
@@ -90,8 +91,9 @@ laptop. That is where a paper gets read, so that is where help belongs.
 - Each breakdown costs one model call (two with a bad answer), about 40,000
   input tokens at most, from the same free-tier quota as judging. At 25 a run,
   the ~400 judged papers take a few weeks of mornings; opened papers go first.
-- A paper whose answers fail the check costs at most 3 runs of two calls each
-  before the update stops trying it.
+- A paper whose answers fail the check costs the update at most 3 times two
+  calls before it stops trying it; failures from the reader or
+  `explain:papers` count toward those 3 times.
 - `data/pdfs/` grows with every paper the update explains, not only those
   opened: a few megabytes each.
 - Breakdowns follow the PDF version Radar keeps. A quote's page is that copy's

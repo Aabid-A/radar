@@ -3,7 +3,7 @@ import { assertModelKey, loadLocalEnv } from "@/local/env";
 import { takeUpdateLock } from "@/local/update-lock";
 import { paperPdfs } from "@/pdf/paper-pdfs";
 import { openStoreFromEnv } from "@/store";
-import { explainPapers, parseExplainArgs, type ExplainSummary } from "./explain-papers";
+import { explainPapers, explainSummaryLine, parseExplainArgs } from "./explain-papers";
 import { failureReason } from "./update";
 
 // `npm run explain:papers -- [--limit N] [paper ids]`: give judged papers their breakdowns (ADR 0014), best scores first,
@@ -11,22 +11,6 @@ import { failureReason } from "./update";
 // plus a PDF fetched from arXiv for papers with no copy yet. Reads .env.local like `npm run update` and takes the same
 // lock. RADAR_MODEL_PROVIDER picks the model; its key is read by the adapter, never logged. Ends with one summary line,
 // never a stack trace.
-
-/** The run's last line: what was made, how many quotes were found, and why it stopped early, if it did. */
-function summaryLine(r: ExplainSummary): string {
-  return (
-    [
-      `${r.explained} papers given breakdowns`,
-      r.quotes.of ? `${r.quotes.found} of ${r.quotes.of} quotes found on their pages (${Math.round((100 * r.quotes.found) / r.quotes.of)}%)` : "",
-      r.skipped ? `${r.skipped} skipped` : "",
-      `${r.waiting} judged papers still without one`,
-      r.quotaReached ? "the model's quota is used up for now" : "",
-      r.stopped ? `stopped: ${r.stopped}` : "",
-    ]
-      .filter(Boolean)
-      .join(", ") + "."
-  );
-}
 
 async function main(): Promise<void> {
   loadLocalEnv();
@@ -47,7 +31,7 @@ async function main(): Promise<void> {
   const store = openStoreFromEnv();
   try {
     const r = await explainPapers({ model: modelAdapter(), store, pdfs: paperPdfs, ...args, log: console.log });
-    console.log(summaryLine(r));
+    console.log(explainSummaryLine(r));
   } catch (e) {
     console.error(`Stopped: ${failureReason(e)}`);
     process.exitCode = 1;

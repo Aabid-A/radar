@@ -47,7 +47,7 @@ export async function explainPaper(deps: ExplainDeps, paper: Pick<Paper, "id" | 
   try {
     breakdown = await makeBreakdown(deps.model, paper.title, pages);
   } catch (e) {
-    // counted, so the update stops trying a paper the model can't explain (BREAKDOWN_CONFIG.maxFailedRuns)
+    // counted, so the update stops trying a paper the model can't explain (BREAKDOWN_CONFIG.maxFailures)
     if (e instanceof BreakdownRejected) await deps.store.recordBreakdownFailure(paper.id);
     throw e;
   }

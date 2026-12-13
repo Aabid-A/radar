@@ -6,7 +6,7 @@ import type { Paper } from "@/sources/arxiv/types";
 import { createStore } from "@/store";
 import { openSqlite } from "@/store/sqlite";
 import type { Judged } from "@/store/types";
-import { explainPapers, parseExplainArgs } from "./explain-papers";
+import { explainPapers, explainSummaryLine, parseExplainArgs } from "./explain-papers";
 import { FAILURES_IN_A_ROW } from "./judge-papers";
 
 const good = JSON.stringify(GOOD_ANSWER);
@@ -130,7 +130,7 @@ describe("giving judged papers their breakdowns", () => {
     expect(r.skipped).toBe(4);
   });
 
-  it("leaves a paper alone once its answers failed the check on 3 runs, unless it is named", async () => {
+  it("leaves a paper alone once its answers failed the check 3 times, unless it is named", async () => {
     const store = await storeWith({ a: 9, b: 8 });
     const bad = () => scriptedModel("bad", "bad", good);
     for (let run = 1; run <= 3; run++) {
@@ -165,5 +165,16 @@ describe("explain:papers arguments", () => {
     expect(() => parseExplainArgs(["--limit", "0"])).toThrow(/--limit/);
     expect(() => parseExplainArgs(["--limit=2.5"])).toThrow(/--limit/);
     expect(() => parseExplainArgs(["--all"])).toThrow(/Unknown option/);
+  });
+});
+
+describe("the Explain summary line", () => {
+  it("says what was made, the quotes found, what is left and why it stopped, leaving out what is zero", () => {
+    expect(explainSummaryLine({ explained: 5, skipped: 1, waiting: 380, quotaReached: true, quotes: { found: 40, of: 45 } })).toBe(
+      "5 papers given breakdowns, 40 of 45 quotes found on their pages (89%), 1 skipped, 380 judged papers still without one, the model's quota is used up for now",
+    );
+    expect(explainSummaryLine({ explained: 0, skipped: 0, waiting: 0, quotaReached: false, quotes: { found: 0, of: 0 }, stopped: "no model key" })).toBe(
+      "0 papers given breakdowns, stopped: no model key",
+    );
   });
 });

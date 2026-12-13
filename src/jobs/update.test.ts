@@ -83,7 +83,7 @@ describe("runUpdate", () => {
       countWaiting: ok.countWaiting,
     });
     expect(order).toEqual(["import", "judge", "rejudge", "embed", "enrich", "explain"]);
-    expect(r.lines.at(-1)).toBe("Explain: 5 papers given breakdowns, 40 of 45 quotes found, 1 skipped, 380 wait, the model's quota is used up for now");
+    expect(r.lines.at(-1)).toBe("Explain: 5 papers given breakdowns, 40 of 45 quotes found on their pages (89%), 1 skipped, 380 judged papers still without one, the model's quota is used up for now");
     expect(r.waiting).toBe(0);
     expect(updateOutcome(r)).toBe("ok");
   });
@@ -112,7 +112,7 @@ describe("runUpdate", () => {
       explain: async () => ({ explained: 0, skipped: 3, waiting: 40, quotaReached: false, quotes: { found: 0, of: 0 }, stopped: "3 papers failed in a row" }),
     });
     expect(updateOutcome(stopped)).toBe("ok");
-    expect(stopped.lines.at(-1)).toBe("Explain: 0 papers given breakdowns, 3 skipped, 40 wait, stopped: 3 papers failed in a row");
+    expect(stopped.lines.at(-1)).toBe("Explain: 0 papers given breakdowns, 3 skipped, 40 judged papers still without one, stopped: 3 papers failed in a row");
   });
 
   it("says nothing about breakdowns when there were none to make", async () => {

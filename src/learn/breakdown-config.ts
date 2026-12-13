@@ -21,8 +21,8 @@ export const BREAKDOWN_CONFIG = {
    * appendices). About 40,000 tokens, well under Gemini's per-minute limit on the free tier.
    */
   maxTextChars: 160_000,
-  /** Runs a paper's answers may fail the check on before the update leaves it alone. */
-  maxFailedRuns: 3,
+  /** Times a paper's answers may fail the check, in the update, `explain:papers` or the reader, before the update leaves it alone. */
+  maxFailures: 3,
   /** Papers the update gives breakdowns per run, best first, after judging and judging again. */
   maxPapersPerRun: 25,
 } as const;

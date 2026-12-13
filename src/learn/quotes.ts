@@ -3,23 +3,33 @@ import { BREAKDOWN_CONFIG } from "./breakdown-config";
 /**
  * A text reduced to what a quote must match: letters and digits only, lower case, with ligatures and other compatibility
  * forms spelled out ("ﬁ" is "fi"). `at` gives, for each character kept, where it was in the original text, so a match
- * can be read back in the page's own words. Spaces, line breaks, hyphens and punctuation drop out, so a quote matches
+ * can be read back in the page's own words. `chars` holds one entry per code point, so a letter outside the basic plane
+ * (a math italic like "𝐷") keeps `chars` and `at` in step. Spaces, line breaks, hyphens and punctuation drop out, so a quote matches
  * across a line break or a word split by a hyphen at a line's end ("net-\nwork").
  */
-function reduce(text: string): { chars: string; at: number[] } {
-  let chars = "";
+function reduce(text: string): { chars: string[]; at: number[] } {
+  const chars: string[] = [];
   const at: number[] = [];
   let i = 0;
   for (const ch of text) {
     for (const c of ch.normalize("NFKC").toLowerCase()) {
       if (/[\p{L}\p{N}]/u.test(c)) {
-        chars += c;
+        chars.push(c);
         at.push(i);
       }
     }
     i += ch.length;
   }
   return { chars, at };
+}
+
+/** Where `want` first starts in `chars`, entry by entry, or -1. */
+function indexOf(chars: readonly string[], want: readonly string[]): number {
+  outer: for (let i = 0; i + want.length <= chars.length; i++) {
+    for (let j = 0; j < want.length; j++) if (chars[i + j] !== want[j]) continue outer;
+    return i;
+  }
+  return -1;
 }
 
 /**
@@ -31,7 +41,7 @@ export function findQuote(pageText: string, quote: string): string | undefined {
   const want = reduce(quote).chars;
   if (want.length < BREAKDOWN_CONFIG.minQuoteChars) return undefined;
   const page = reduce(pageText);
-  const start = page.chars.indexOf(want);
+  const start = indexOf(page.chars, want);
   if (start < 0) return undefined;
   const from = page.at[start]!;
   const lastChar = page.at[start + want.length - 1]!;
